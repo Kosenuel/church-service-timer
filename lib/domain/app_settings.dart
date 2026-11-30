@@ -346,6 +346,7 @@ String exportBackup(
     ..remove('seenVersion')
     ..remove('slidesTab')
     ..remove('slidesOpen')
+    ..remove('bibleEnterSends')
     ..remove('settingsLock')
     ..remove('clickerControls')
     ..remove('fullScreenLayout')
