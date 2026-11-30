@@ -155,43 +155,81 @@ pieces laid out on their own).
 - **Slides** (middle): Today's plan, the item's title with its list
   line under it and Edit, the slide grid, and the keys as one quiet line
   under it (on a touch screen, "Tap a slide to show it").
-- **On the screens now** (right; on a phone the preview card, the rows
-  card and the bar along the bottom): the preview; a one-line status
-  (`maxLines: 1`, never wrapped: "Amazing Grace · Verse 2 · 2 of 4",
-  "Psalm 23:1-3", "Black on the screens", with "· on no screen" when
-  no screen is chosen); one row of **Previous**, **Next** (widest,
-  filled), **Clear** and **Black** (black while on). The four never
-  wrap: the keys under the words are dropped first, then the four words
-  shrink together (to at most 60%, then a FittedBox). Above them a small
-  **Next box** shows the slide Next will put up (or says there is none),
-  and under them a second, shorter row holds **Go back** (Backspace) and
-  **Panic** (P). Then four rows with hairlines between:
-  - **Screens**: the chosen targets as text and **Change**, which opens
-    the existing Send to chips and note in place (not remembered). The
-    send-to state and logic are unchanged. "The second screen is not
-    showing" stays visible with the row closed.
-  - **Background**: a swatch, the background's name and a chevron; opens
-    to the picker with a chip for each group (Designs, Nature, People,
-    Your picture; the current background's group first), the tiles, the
-    note and Photo credits.
-  - **Look**: a summary built from the look ("Dim 70% · Medium · Centre
-    · Gentle · Countdown", "Not dimmed" on Linen, and "Two verses" and so
-    on when Verses per slide is not Fill the screen); opens to Dim, Text
-    size, **Verses per slide**, Align, Motion and Countdown in the corner
-    (now a switch).
-  - **Standby**: the choice's name ("Welcome", or "Welcome · no logo yet");
-    opens to the five choices as chips, the note where to add a logo, the
-    sermon title box, what Panic shows and **Show it on the screens now**.
-  In a narrow card the value goes under the row's name.
-- Background, Look and Standby start closed; which are open is
-  `AppState.slidesOpen` (`background`, `look`, `standby`). Both it and the tab are
-  kept on this device only, like `dismissedHints`: removed in
-  `exportBackup`, untouched by a restore, and a missing or unknown value
-  reads as the default. The panel keeps its own copy, so a tap shows at
-  once even while a save is under way, and saves after it.
-- Keys: each row's header is one focusable button (Tab reaches it) that
-  a screen reader hears as expanded or collapsed. Enter opens and
-  closes it; Space does too while the header has the keyboard
+- **On the screens now** (right; on a phone one card with the pane's parts
+  and the bar along the bottom). Top to bottom
+  (`lib/lyrics/screens_now_parts.dart`, put together in `lyrics_page.dart`):
+  - **Header**: the label, one **state pill** and a compact button naming
+    the screens that show slides ("Church Auditorium", "2 groups", "No
+    screens"), which opens the Screens section below. The pill says
+    **LIVE** (a slide is up), **STANDBY** (cleared, a Panic screen, or
+    nothing put up yet) or **BLACK** (Black on, including Panic set to
+    Black), in the theme's error, warning and muted colours with the word
+    in the pill, so colour is never the only sign. LIVE also puts a round
+    outline of the same colour on the preview (the room for it is always
+    kept, so the picture never moves). In a narrow card the pill and the
+    screens button go on a second line under the label.
+  - The **preview** as before.
+  - **Slide marks** under it (`SlideMarks`): one mark for each slide of
+    the item on the screens, or of the one chosen in the Library with
+    nothing up. The showing one is lit (and taller), earlier ones are
+    dimmer, and a click or tap goes to that slide. Each has a tooltip and
+    a screen reader name ("Go to Chorus", "Go to verse 16"). Past the end
+    of a Bible passage no mark is lit and all are dimmed. **More than 24
+    slides are grouped**: the bar never has more than 24 marks, each then
+    standing for a run of slides (tooltip "Slides 31 to 33") and going to
+    the first of them, so a mark stays wide enough to hit.
+  - **One status line** (`maxLines: 1`, never wrapped): title and part at
+    the left ("Amazing Grace · Verse 2", "Psalm 23:1-3 · verses 1-3",
+    "Black on the screens", "Standby · Welcome", "Panic · Logo", with
+    "· on no screen" when no screen is chosen), "2 of 4" at the right.
+    Past a passage a small gold **Beyond the passage** tag is on the same
+    line (it replaced the two-line gold note; the full sentence is the
+    tag's tooltip).
+  - The **Next box** keeps its small picture: the thumbnail, a small NEXT
+    label, the slide's name and under it the song or passage (or "Starts
+    with Verse 1", "After the passage you asked for"); with nothing up it
+    says what Next starts, and "Nothing comes after this".
+  - **Next** (the big filled button) with **Previous** beside it, about
+    1 : 2.2, each with its key hint; then **one strip of four equal, quiet
+    buttons**: **Clear** (Esc), **Black** (B), **Panic** (P, in the
+    warning colour) and **Go back** (Backspace). The one in force (cleared,
+    black or panic) stays lit, with a fill and bolder words as well as
+    colour, and says "on" to a screen reader; Go back is off with nothing
+    to go back to. On a phone these six are in the bar along the bottom,
+    as before (Panic lit there too).
+  - **Panic can be held** (see Panic below).
+  - **A strip of four settings**: **Screens**, **Background**, **Look**
+    and **Standby**, each cell with its name and what is chosen now (cut
+    with an ellipsis). A tap opens that section in place below the strip,
+    one at a time; the same cell again, or **Esc**, closes it (Esc closes a
+    section before it clears anything: `LyricsController.paneSection`).
+    A section that has just opened is scrolled into view in the pane's own
+    scroll. On a narrow card (a phone, large text) the strip is two rows
+    of two. What each section holds is what the rows held:
+    - **Screens**: the chosen targets, the existing Send to chips and
+      note. "No screens are showing slides" and "The second screen is not
+      showing" stay visible with the strip closed.
+    - **Background**: the picker with a chip for each group (Designs,
+      Nature, People, Your picture; the current background's group first),
+      the tiles, the note and Photo credits.
+    - **Look**: a summary built from the look ("Dim 70% · Medium · Centre
+      · Gentle · Countdown", "Not dimmed" on Linen, "Two verses" and so on)
+      in the cell; opens to Dim, Text size, **Verses per slide**, Align,
+      Motion and Countdown in the corner.
+    - **Standby**: the choice's name ("Welcome", or "Welcome · no logo
+      yet"); opens to the five choices as chips, the note where to add a
+      logo, the sermon title box, **Panic (P) shows** and **Show it on the
+      screens now**.
+  - **Fit**: at 1366 x 768 with a service running and every section closed
+    the whole pane is in view with nothing to scroll (a test holds it);
+    with a section open the pane scrolls inside itself.
+- Which section is open is not remembered (it is closed on a fresh
+  start); the Library's tab is kept on this device only, like
+  `dismissedHints`. `AppState.slidesOpen`, which kept the open rows
+  before the strip, is still read and written but no longer used.
+- Keys: each cell of the strip is one focusable button (Tab reaches it)
+  that a screen reader hears as expanded or collapsed. Enter opens and
+  closes it; Space does too while it has the keyboard
   (`slidesFoldHasFocus`), and moves to the next slide everywhere else.
   The arrows, Esc, B, / and Ctrl+F work as before.
 
@@ -820,12 +858,33 @@ puts the choice up with nothing showing, to try it.
 ### Panic (P)
 
 Replaces whatever is on the screens, a slide, Black or a standby, with the
-safe screen: **the logo if the church has one, otherwise the sermon title
-if one is typed, otherwise Welcome** (the owner's order; the mockup's last
-step, the countdown, is not used: Welcome always exists). It works
-whatever the Standby choice is. The button is on a second row under the
-four, with Go back, and in Commands. It does not fire while a text box has
-the keyboard.
+safe screen. **What it shows is chosen** (`LyricsLook.panic`, a key of
+`panicChoices`, one setting for the whole app saved and backed up with the
+look as the Standby choice is; left out at the default, so old saved state
+and old backups read as Automatic):
+
+- **Automatic** (the default): the logo if the church has one, otherwise the
+  sermon title if one is typed, otherwise Welcome (the owner's order).
+- **Logo**, **Sermon title**, **Welcome**, **Clock** (the time of day, drawn
+  as the Clock standby is) and **Black** (the Black every screen already
+  knows; the Black button is lit too, and Black again, or Go back, brings
+  the screens back).
+- A choice that cannot be shown (Logo with no logo, Sermon title with none
+  typed) **falls back exactly as Automatic does**, so Panic never puts up
+  an empty screen (`LyricsController.panicShown`); the chooser's note says
+  so ("Logo cannot show yet, because no logo is set. Panic shows Welcome
+  instead, as Automatic does.").
+
+Where to choose: **press and hold Panic** for about half a second (a touch,
+or the mouse button held), or **right-click** it, to open **Panic shows**
+under the settings strip (on a phone, a sheet from the bottom) without
+changing the screens and without firing Panic when let go; a short press
+still fires it. Or the **Panic (P) shows** row of the Standby section. The
+Panic button's tooltip says it can be held. P and the Commands entry use
+the choice. No new snapshot field: Clock goes as the Clock standby does and
+Black as Black does, so a screen of an older version shows what it shows
+for those today. The button is in the strip of four, and in Commands. It
+does not fire while a text box has the keyboard.
 
 ### Go back (Backspace)
 

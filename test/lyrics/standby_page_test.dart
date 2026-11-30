@@ -161,7 +161,7 @@ void main() {
   });
 
   group('Panic and Go back', () {
-    testWidgets('are buttons with their keys, under the four', (t) async {
+    testWidgets('are in the strip of four, under Previous and Next', (t) async {
       await page(t);
       final row = find.byKey(k('lyrics-safety'));
       expect(row, findsOneWidget);
@@ -173,7 +173,7 @@ void main() {
         find.descendant(of: row, matching: find.text('P')),
         findsOneWidget,
       );
-      // Under the four, the same width in all.
+      // Under Previous and Next, the same width.
       final four = t.getRect(find.byKey(k('lyrics-transport')));
       final two = t.getRect(row);
       expect(two.top, greaterThan(four.bottom));
@@ -205,8 +205,7 @@ void main() {
       final c = await openLyrics(t);
       c.lyrics.selectedId = 'amazing';
       await settle(t);
-      OutlinedButton button(String key) =>
-          t.widget<OutlinedButton>(find.byKey(k(key)));
+      TextButton button(String key) => t.widget<TextButton>(find.byKey(k(key)));
       expect(button('lyrics-back').onPressed, isNull);
       expect(button('lyrics-panic').onPressed, isNotNull);
       await t.tap(find.byKey(k('lyrics-panic')));
@@ -266,7 +265,7 @@ void main() {
     testWidgets('shows what Next will put up, by its name', (t) async {
       final c = await page(t);
       expect(find.byKey(k('lyrics-next-box')), findsOneWidget);
-      expect(textOf(t, 'lyrics-next-title'), 'Next: Verse 3');
+      expect(textOf(t, 'lyrics-next-title'), 'Verse 3');
       expect(textOf(t, 'lyrics-next-detail'), 'Amazing Grace');
       expect(
         find.descendant(
@@ -278,7 +277,7 @@ void main() {
       await t.tap(find.byKey(k('lyrics-next')));
       await settle(t);
       expect(c.lyrics.index, 2);
-      expect(textOf(t, 'lyrics-next-title'), 'Next: Verse 4');
+      expect(textOf(t, 'lyrics-next-title'), 'Verse 4');
       await t.tap(find.byKey(k('lyrics-next')));
       await settle(t);
       expect(c.lyrics.index, 3, reason: 'the last of four');
@@ -300,7 +299,7 @@ void main() {
       await t.tap(find.byKey(k('lyrics-item-holy')));
       await settle(t);
       expect(c.lyrics.selectedId, 'holy');
-      expect(textOf(t, 'lyrics-next-title'), 'Next: Holy, Holy, Holy');
+      expect(textOf(t, 'lyrics-next-title'), 'Holy, Holy, Holy');
       expect(textOf(t, 'lyrics-next-detail'), 'Starts with Verse 1');
     });
 
@@ -400,20 +399,15 @@ void main() {
         desktop: false,
         logo: true,
       );
-      final scroll = find
-          .descendant(
-            of: find.byKey(k('lyrics-column-narrow')),
-            matching: find.byType(Scrollable),
-          )
-          .first;
       await reveal(t, 'lyrics-standby-header');
+      // Clear of the page's top bar, as a person scrolls it.
+      await t.drag(find.byKey(k('lyrics-column-narrow')), const Offset(0, 200));
+      await settle(t);
       await t.tap(find.byKey(k('lyrics-standby-header')));
       await settle(t);
-      await t.scrollUntilVisible(
-        find.byKey(k('lyrics-standby-try')),
-        200,
-        scrollable: scroll,
-      );
+      await t.ensureVisible(find.byKey(k('lyrics-standby-try')));
+      // The section, clear of the page's top bar.
+      await t.drag(find.byKey(k('lyrics-column-narrow')), const Offset(0, 420));
       await settle(t);
       expect(c.lyrics.panicking, isFalse);
       expect(t.takeException(), isNull);
