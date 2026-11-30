@@ -750,3 +750,95 @@ BibleReference parseBibleReference(String input) {
     corrected: corrected,
   );
 }
+
+/// One piece of a pasted list of references: what was typed, and either the
+/// reference it was read as or what is wrong with it.
+class ReferenceLine {
+  final String text;
+  final BibleReference? reference;
+  final String? problem;
+  const ReferenceLine(this.text, {this.reference, this.problem});
+
+  bool get understood => reference != null;
+}
+
+/// The most references taken from one paste; the rest are ignored.
+const referenceListLimit = 60;
+
+final _listBullet = RegExp(r'^\s*(?:[-•*–—]|\d{1,2}[.)])\s+');
+final _listSplit = RegExp(r'[;\r\n]+|,(?=\s|[A-Za-z])|,\s*$');
+final _listOnlyTag = RegExp(
+  r'^\(?\s*(?:kjv|nkjv|niv|esv|nlt|asv|nasb|amp|msg|csb|web|nrsv|rsv|cev|gnt|erv|ylt|nirv|hcsb|tlb|lsb|bsb|net|ncv|nab|ceb|king james(?: version)?)\s*\)?$',
+  caseSensitive: false,
+);
+final _listVerses = RegExp(
+  r'^(?:(vv?)\.?\s*)?(\d+)(?:\s*[-–—]\s*(\d+))?$',
+  caseSensitive: false,
+);
+final _listChapterVerse = RegExp(r'^(\d+)\s*:\s*(\d+)(?:\s*[-–—]\s*(\d+))?$');
+
+/// Reads a pasted list of references, such as a preacher's notes: "John
+/// 3:16; Rom 8:28-30, Ps 23", or one to a line. Pieces are separated by
+/// semicolons, new lines and commas (a comma between two numbers is "3,16",
+/// the chapter and verse, so it does not separate); each is read by
+/// [parseBibleReference], so abbreviations, misspelt books and "v." and
+/// "vv." work as they do in the search box. A piece that is only numbers
+/// carries on from the one before it: after "John 3:16", "18" or "v. 18" is
+/// John 3:18, "4:1-3" is John 4:1-3, and after "Psalm 23", "24" is Psalm 24.
+/// Lines come back in order, one for each piece, the ones not understood
+/// with what to fix.
+List<ReferenceLine> parseReferenceList(String input) {
+  final lines = <ReferenceLine>[];
+  BibleReference? previous;
+  for (final raw in input.split(_listSplit)) {
+    var piece = raw.replaceFirst(_listBullet, '').trim();
+    // "John 3:16ff" means the verses after it too; the verse is what is shown.
+    piece = piece.replaceFirst(RegExp(r'(?<=\d)\s*ff?\.?$'), '');
+    if (piece.isEmpty || _listOnlyTag.hasMatch(piece)) continue;
+    if (lines.length >= referenceListLimit) break;
+    final read = _carryOn(piece, previous);
+    if (read != null) {
+      lines.add(ReferenceLine(piece, reference: read));
+      previous = read;
+      continue;
+    }
+    try {
+      final r = parseBibleReference(piece);
+      lines.add(ReferenceLine(piece, reference: r));
+      previous = r;
+    } on RuleError catch (e) {
+      lines.add(ReferenceLine(piece, problem: e.message));
+      // What follows a line that was not understood may belong to it.
+      previous = null;
+    }
+  }
+  return lines;
+}
+
+/// A piece of only numbers, read against the reference before it; null
+/// when it is not one (it is read on its own).
+BibleReference? _carryOn(String piece, BibleReference? before) {
+  final cv = _listChapterVerse.firstMatch(piece);
+  final vs = _listVerses.firstMatch(piece);
+  if (cv == null && vs == null) return null;
+  if (before == null) return null;
+  int n(String? s) => int.parse(s!);
+  if (cv != null) {
+    final to = cv.group(3);
+    return BibleReference(
+      before.book,
+      n(cv.group(1)),
+      verse: n(cv.group(2)),
+      endVerse: to == null ? null : n(to),
+    );
+  }
+  final m = vs!;
+  final first = n(m.group(2)), to = m.group(3) == null ? null : n(m.group(3));
+  final chapter = before.endChapter ?? before.chapter;
+  // "v. 18", or a number after a verse: more verses of the same chapter;
+  // after a whole chapter, the next chapter.
+  if (m.group(1) != null || before.verse != null) {
+    return BibleReference(before.book, chapter, verse: first, endVerse: to);
+  }
+  return BibleReference(before.book, first, endChapter: to);
+}

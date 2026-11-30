@@ -8,6 +8,7 @@ import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
+import 'package:church_service_timer/lyrics/todays_plan.dart';
 
 /// The kinds of screen a slide is drawn for, which differ in how they get
 /// Your picture. Which screens show slides is up to their group (see
@@ -62,7 +63,7 @@ class LyricsController {
   OutVerse? _out;
 
   /// A prepared passage on the screens that is not in the library: what
-  /// the Ready tray sends. Kept in memory with the rest of what is showing.
+  /// Today's plan sends. Kept in memory with the rest of what is showing.
   LyricItem? _transient;
 
   /// Whether the screens showing Slides are on a standby screen: after
@@ -306,6 +307,8 @@ class LyricsController {
     }
     final fresh = id != _itemId;
     _itemId = id;
+    // Anything in Today's plan that goes up is done.
+    TodaysPlan.of(app).markShown(id);
     _index = slideIndex;
     _out = null;
     _standby = false;
@@ -317,8 +320,8 @@ class LyricsController {
     _black = false;
     _changed();
     // A saved passage of the bundled Bible put on the screens is one of
-    // the passages sent lately (see [ScriptureMemory]); one from Ready is
-    // noted when Ready sends it.
+    // the passages sent lately (see [ScriptureMemory]); one from the plan is
+    // noted when the plan sends it.
     if (fresh && passage != null && library.byId(id) != null) {
       ScriptureMemory.of(app).sent(BibleReading(i.title, i.version, i.verses));
     }
@@ -449,7 +452,7 @@ class LyricsController {
 
   /// Runs a change to what is on the screens and keeps what was there
   /// before for Go back, unless nothing changed. A change made of other
-  /// changes (a passage from Ready) is kept once.
+  /// changes (a passage from the plan) is kept once.
   void _recorded(void Function() change) {
     final before = _shot;
     _recording++;
@@ -669,6 +672,27 @@ class LyricsController {
           Future<void>.delayed(const Duration(milliseconds: 20)));
     }
     return app.commit(change);
+  }
+
+  /// Today's plan as it is, saved on this device only. Changes made while a
+  /// save is under way are saved after it, newest last, so the plan kept is
+  /// always the latest.
+  TodaysPlanData? _planToKeep;
+  bool _planDirty = false, _keepingPlan = false;
+  Future<void> keepPlan(TodaysPlanData? plan) async {
+    _planToKeep = plan;
+    _planDirty = true;
+    if (_keepingPlan) return;
+    _keepingPlan = true;
+    try {
+      while (_planDirty) {
+        _planDirty = false;
+        final next = _planToKeep;
+        await _commit((draft, _) => draft.todaysPlan = next);
+      }
+    } finally {
+      _keepingPlan = false;
+    }
   }
 
   Future<bool> setLook(LyricsLook next) async {

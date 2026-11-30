@@ -6,7 +6,7 @@ import 'dart:isolate';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
-import 'package:church_service_timer/lyrics/ready_tray.dart';
+import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -261,9 +261,9 @@ class ScriptureSearchController extends ChangeNotifier {
     return _highlight < e.length ? e[_highlight] : null;
   }
 
-  /// Takes a Bible hit to the tray; with [send] puts it on the screens.
-  /// Returns the tray's entry.
-  ReadyPassage? addToReady(SearchHit hit, {bool send = false}) {
+  /// Puts a Bible hit on the end of today's plan; with [send] also on the
+  /// screens. Returns the plan's entry.
+  PlanEntry? addToPlan(SearchHit hit, {bool send = false}) {
     final index = ScriptureIndex.of();
     if (index == null) return null;
     final BibleReading reading;
@@ -275,13 +275,14 @@ class ScriptureSearchController extends ChangeNotifier {
     return openReading(reading, send: send);
   }
 
-  /// Puts [reading] in the tray, and on the screens with [send]. What a
-  /// number typed next is read against is this passage either way.
-  ReadyPassage openReading(BibleReading reading, {bool send = false}) {
-    final tray = ReadyTray.of(app);
-    final entry = tray.addReady(reading);
+  /// Puts [reading] on the end of today's plan, and on the screens with
+  /// [send]. What a number typed next is read against is this passage
+  /// either way.
+  PlanEntry openReading(BibleReading reading, {bool send = false}) {
+    final plan = TodaysPlan.of(app);
+    final entry = plan.addReady(reading);
     ScriptureMemory.of(app).readied(reading);
-    if (send) tray.send(app, entry.number);
+    if (send) plan.send(entry.number);
     return entry;
   }
 
