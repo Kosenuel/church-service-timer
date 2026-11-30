@@ -50,6 +50,18 @@ Newest first. Each release links to its full guide in `docs/history/`. Dates are
   - **Scripture text always fits.** Slides are cut once by the host, so every screen shows the same verses on the same slide, and a screen of another shape scales the words down to fit. With the countdown in the corner, a Bible slide sits a little lower so it never touches it. Paired screens and web screens on an older version show the same words, with their verse numbers as before and the footer as one line naming the verses showing.
   - **Paste from another translation.** The Add row is now **+ Song** and **+ Announcement**, because searching finds and saves King James passages. On the **Bible verses** tab, **Paste from another translation** opens the paste box for a translation that does not come with the app (NLT, NIV, ESV). Passages you saved before still open with **Edit**.
 
+## 0.40.0-beta.2, 30/November/2026
+
+A second test version of 0.40, with fixes for what the first one showed. Please try these on the PC and phone:
+
+- **Dragging a row with a finish on.** On **Cashmere** (and one or two other finishes), drag a row in **Today's plan** and a segment in the **Programs** editor. The window must not turn white, and the row you hold should look like a small lifted card.
+- **Drag from anywhere.** Press and drag anywhere on a row with the mouse. On a phone, press and hold a row, then drag. A plain click or tap should still select it, and Send, the arrows and the time box should still work as buttons.
+- **Messages leave by themselves.** Add something to the plan, then clear the plan: each message should go after about six seconds, or with its **x**.
+- **Recent passages.** Use **Clear** on the RECENT line, and the **x** on a single passage.
+- **Enter on a search.** With **Enter sends to the screens** on, Enter should show the passage and leave Today's plan alone. **Add to plan** beside its title adds it if you want it.
+
+The full notes for these are under **Unreleased** above and move into 0.40.0.
+
 ## 0.40.0-beta.1, 30/November/2026
 
 A first test version of 0.40. Please try these on the PC and phone before the real 0.40.0:
