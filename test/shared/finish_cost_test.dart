@@ -105,6 +105,8 @@ void main() {
   /// The area each call of [box]'s drawing covers, as a share of the box:
   /// a band (a shadow, an edge, a fade) is drawn as triangles and counted
   /// as none here; the test below checks that they leave the middle clear.
+  /// A panel's body with its light (steel's sheen, Plastic's gloss) is
+  /// triangles too, drawn [BlendMode.dstOver], and covers all of it.
   List<(Symbol, double)> coverage(RenderFinishPaint box) {
     final canvas = TestRecordingCanvas();
     box.paint(TestRecordingPaintingContext(canvas), Offset.zero);
@@ -137,6 +139,10 @@ void main() {
                   #drawImageRect => area(i.invocation.positionalArguments[2]),
                   #drawImageNine => area(i.invocation.positionalArguments[2]),
                   #drawPaint || #drawColor => whole,
+                  #drawVertices
+                      when i.invocation.positionalArguments[1] ==
+                          BlendMode.dstOver =>
+                    whole,
                   _ => 0.0,
                 } /
                 whole,
@@ -160,11 +166,12 @@ void main() {
             final names = [for (final (m, _) in calls) m];
             expect(names, isNot(contains(#drawImageNine)), reason: finish);
             final whole = calls.where((c) => c.$2 > .5).length;
-            // The material; on brushed steel its sheen and on Glass its
-            // frost, which lie over the whole panel.
+            // The material, once: brushed steel's sheen and Plastic's
+            // gloss are in the same pass, and Glass's card has its frost
+            // made into it. Only a glass pane is two: the wall behind it,
+            // and its frost.
             final allowed = switch (box.part) {
-              FinishPart.panel =>
-                finish == 'console' || finish == 'glass' ? 2 : 1,
+              FinishPart.panel => finish == 'glass' && !box.look.isCard ? 2 : 1,
               _ => 0,
             };
             expect(
@@ -174,6 +181,25 @@ void main() {
             );
           }
         }
+      });
+    }
+  });
+
+  group('the wall is one pass', () {
+    // It lies under the whole window, on every frame. Plastic's grain is
+    // drawn over triangles coloured by its table-top light, not over a
+    // gradient drawn first (0.39.0 drew the window twice).
+    for (final finish in everyFinish) {
+      testWidgets(finish, (t) async {
+        await app(t, finish);
+        final wall = t
+            .renderObjectList<RenderFinishPaint>(find.byType(FinishPaint))
+            .firstWhere((b) => b.part == FinishPart.wall);
+        final draws = [
+          for (final (m, _) in coverage(wall))
+            if (!const {#clipRect}.contains(m)) m,
+        ];
+        expect(draws, hasLength(1), reason: '$finish: $draws');
       });
     }
   });

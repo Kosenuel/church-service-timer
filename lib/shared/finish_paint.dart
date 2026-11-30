@@ -396,8 +396,9 @@ class _Art {
       _panel = _fill(
         material.panel,
         // Glass's frost is laid over the pane, so it has no colour of its
-        // own; the others are the panel colour with the texture in it.
-        glass ? null : look.panel,
+        // own; the others, and Glass's solid card, are the panel colour with
+        // the texture in it, one pass.
+        glass && !look.isCard ? null : look.panel,
         look.panelLight * _panelShare.$1,
         look.panelDark * _panelShare.$2,
         material.panelTile,
@@ -892,6 +893,16 @@ class _Art {
 
 const _stripLength = 256;
 
+/// Brushed steel's broad soft band of light, across a plate.
+List<Color> _sheen(FinishLook l) => [
+  Colors.white.withValues(alpha: 0),
+  Colors.white.withValues(alpha: l.panelLight * .45),
+  Colors.white.withValues(alpha: 0),
+  Colors.white.withValues(alpha: l.panelLight * .25),
+  Colors.white.withValues(alpha: 0),
+];
+const _sheenStops = [.05, .3, .55, .78, 1.0];
+
 /// [strip] laid from [from] to [to]: across that line it runs through its
 /// colours, and beyond either end it keeps the colour at that end.
 Paint _along(ui.Image strip, Offset from, Offset to) {
@@ -1032,6 +1043,80 @@ List<Offset> _contour(RRect r) {
 }
 
 const _arc = 6;
+
+/// The colour of the gradient [colors] at [stops] at [t] (0 to 1 along it),
+/// keeping the colour at either end beyond it, as a clamped gradient does.
+Color _gradientAt(List<Color> colors, List<double> stops, double t) {
+  if (t <= stops.first) return colors.first;
+  for (var i = 1; i < stops.length; i++) {
+    if (t <= stops[i]) {
+      final span = stops[i] - stops[i - 1];
+      return Color.lerp(
+        colors[i - 1],
+        colors[i],
+        span <= 0 ? 1 : (t - stops[i - 1]) / span,
+      )!;
+    }
+  }
+  return colors.last;
+}
+
+/// The convex outline [points] as triangles, each corner coloured by the
+/// gradient [colors] at [stops] laid from [from] to [to]: the outline is cut
+/// along each stop, so between two cuts the colour changes evenly and the
+/// GPU's blending of the corners' colours draws the gradient exactly. Drawn
+/// with an image shader, the two are one pass (see [_paintPanel]): the
+/// colours over the texture with [BlendMode.dstOver] (a sheen or a gloss on
+/// a panel), or the texture over them with [BlendMode.srcOver] (Plastic's
+/// grain over its table-top light), where a gradient drawn on its own would
+/// be a second pass over the whole area.
+@visibleForTesting
+ui.Vertices finishShadedVertices(
+  List<Offset> points,
+  Offset from,
+  Offset to,
+  List<Color> colors,
+  List<double> stops,
+) {
+  final d = to - from;
+  final len2 = math.max(d.dx * d.dx + d.dy * d.dy, 1e-9);
+  double at(Offset p) => ((p - from).dx * d.dx + (p - from).dy * d.dy) / len2;
+  // Keep the part of [poly] where at() is above (keep > 0) or below a cut.
+  List<Offset> cut(List<Offset> poly, double value, bool above) {
+    final out = <Offset>[];
+    for (var i = 0; i < poly.length; i++) {
+      final a = poly[i], b = poly[(i + 1) % poly.length];
+      final ta = at(a) - value, tb = at(b) - value;
+      final ina = above ? ta >= 0 : ta <= 0, inb = above ? tb >= 0 : tb <= 0;
+      if (ina) out.add(a);
+      if (ina != inb) out.add(Offset.lerp(a, b, ta / (ta - tb))!);
+    }
+    return out;
+  }
+
+  final positions = <Offset>[], vertexColors = <Color>[], indices = <int>[];
+  final bounds = [double.negativeInfinity, ...stops, double.infinity];
+  for (var k = 0; k < bounds.length - 1; k++) {
+    var piece = points;
+    if (bounds[k].isFinite) piece = cut(piece, bounds[k], true);
+    if (bounds[k + 1].isFinite) piece = cut(piece, bounds[k + 1], false);
+    if (piece.length < 3) continue;
+    final o = positions.length;
+    for (final p in piece) {
+      positions.add(p);
+      vertexColors.add(_gradientAt(colors, stops, at(p)));
+    }
+    for (var i = 1; i < piece.length - 1; i++) {
+      indices.addAll([o, o + i, o + i + 1]);
+    }
+  }
+  return ui.Vertices(
+    VertexMode.triangles,
+    positions,
+    colors: vertexColors,
+    indices: indices,
+  );
+}
 
 /// The triangles laid over the edge of a panel's content, which is cut off
 /// along the plain rectangle [cut]: the corners of [cut] outside [inner]
@@ -1334,17 +1419,35 @@ class RenderFinishPaint extends RenderBox {
       return;
     }
     if (l.id == 'plastic') {
-      // A faint lift at the top, as light on a table top.
-      c.drawRect(
-        area,
-        Paint()
-          ..shader = ui.Gradient.linear(area.topCenter, area.bottomCenter, [
-            l.wall,
-            l.palette.background,
-          ]),
-      );
+      // A faint lift at the top, as light on a table top, with the moulded
+      // grain over it: one pass, the grain drawn over triangles coloured
+      // by the light (see [finishShadedVertices]).
+      final light = [l.wall, l.palette.background];
       final grain = _art.wallFill;
-      if (grain != null) c.drawRect(area, grain);
+      if (grain == null) {
+        c.drawRect(
+          area,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              area.topCenter,
+              area.bottomCenter,
+              light,
+            ),
+        );
+        return;
+      }
+      FinishPaintCount.bandArea += area.width * area.height;
+      c.drawVertices(
+        finishShadedVertices(
+          [area.topLeft, area.topRight, area.bottomRight, area.bottomLeft],
+          area.topCenter,
+          area.bottomCenter,
+          light,
+          const [0, 1],
+        ),
+        BlendMode.srcOver,
+        grain,
+      );
       return;
     }
     c.drawRect(area, _art.wallFill ?? (Paint()..color = l.wall));
@@ -1361,8 +1464,9 @@ class RenderFinishPaint extends RenderBox {
     final plain = Paint()..color = l.panel;
     switch (l.id) {
       case 'glass' when l.isCard:
-        // A frosted plate, solid: see FinishLook.card.
-        return [(plain, rr), if (art.panelFill case final frost?) (frost, rr)];
+        // A frosted plate, solid (see FinishLook.card): its frost is made
+        // over its colour, so it is drawn in one pass.
+        return [(art.panelFill ?? plain, rr)];
       case 'glass':
         final (at, wall) = _onWall();
         final (_, pane) = art.glass(wall);
@@ -1433,17 +1537,7 @@ class RenderFinishPaint extends RenderBox {
           (art.panelFill ?? plain, rr),
           (
             _along(
-              art.strip(
-                'sheen',
-                [
-                  Colors.white.withValues(alpha: 0),
-                  Colors.white.withValues(alpha: l.panelLight * .45),
-                  Colors.white.withValues(alpha: 0),
-                  Colors.white.withValues(alpha: l.panelLight * .25),
-                  Colors.white.withValues(alpha: 0),
-                ],
-                const [.05, .3, .55, .78, 1],
-              ),
+              art.strip('sheen', _sheen(l), _sheenStops),
               area.topLeft,
               Offset(area.left + math.min(area.width, 700), area.bottom),
             ),
@@ -1455,6 +1549,39 @@ class RenderFinishPaint extends RenderBox {
     }
   }
 
+  /// The light laid over a panel's material, as the gradient [_fills]
+  /// draws it in its own pass: brushed steel's sheen and Plastic's gloss
+  /// and shade. Null for the others.
+  ({Offset from, Offset to, List<Color> colors, List<double> stops})? _light(
+    Rect area,
+  ) {
+    final l = _look;
+    switch (l.id) {
+      case 'console':
+        return (
+          from: area.topLeft,
+          to: Offset(area.left + math.min(area.width, 700), area.bottom),
+          colors: _sheen(l),
+          stops: _sheenStops,
+        );
+      case 'plastic':
+        final h = area.height;
+        final top = math.min(h * .5, 90.0), foot = math.min(h * .2, 30.0);
+        return (
+          from: area.topCenter,
+          to: area.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: l.panelLight * .6),
+            Colors.white.withValues(alpha: 0),
+            Colors.black.withValues(alpha: 0),
+            Colors.black.withValues(alpha: l.panelDark * .6),
+          ],
+          stops: [0, top / h, (h - foot) / h, 1],
+        );
+    }
+    return null;
+  }
+
   void _paintPanel(Canvas c) {
     final l = _look, art = _art, area = Offset.zero & size;
     final rr = _corners.toRRect(area);
@@ -1464,8 +1591,36 @@ class RenderFinishPaint extends RenderBox {
       final sh = art.shadow(_corners);
       _drawNine(c, sh.image, sh.centre, area.inflate(sh.reach), 1);
     }
-    for (final (paint, shape) in _fills(rr)) {
-      c.drawRRect(shape, paint);
+    final fills = _fills(rr);
+    final light = _light(area);
+    final body = fills.first.$1;
+    if (light != null && body.shader != null && rr.width > 8 && rr.height > 8) {
+      // The material and the light over it in one pass: the light as the
+      // colours of triangles over the texture, inside a pixel of the edge.
+      // The outermost pixel and a half, where the edge is smoothed, is a
+      // thin ring drawn first as before; the triangles cover its inner
+      // side, so no pixel is drawn half one way and half the other.
+      final ring = rr.deflate(1.5);
+      for (final (paint, _) in fills) {
+        c.drawDRRect(rr, ring, paint);
+      }
+      final inner = rr.deflate(1);
+      FinishPaintCount.bandArea += inner.width * inner.height;
+      c.drawVertices(
+        finishShadedVertices(
+          _contour(inner),
+          light.from,
+          light.to,
+          light.colors,
+          light.stops,
+        ),
+        BlendMode.dstOver,
+        body,
+      );
+    } else {
+      for (final (paint, shape) in fills) {
+        c.drawRRect(shape, paint);
+      }
     }
     if ((l.id == 'walnut' || l.id == 'oak') && !_strip && !l.isCard) {
       c.drawDRRect(
