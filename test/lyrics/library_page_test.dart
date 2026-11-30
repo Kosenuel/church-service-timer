@@ -766,6 +766,7 @@ void main() {
             'size',
             'align',
             'motion',
+            'shadow',
             'chip',
             'chipOver',
           }),
