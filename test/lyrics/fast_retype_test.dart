@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/widget_setup.dart';
-import 'lyrics_page_test.dart' show openLyrics, settle;
+import 'lyrics_page_test.dart' show openLyrics, openScriptureEditor, settle;
 
 Finder field(String key) => find.byKey(ValueKey(key));
 String textOf(WidgetTester t, String key) =>
@@ -98,9 +98,10 @@ void main() {
         'Bible verses, pasted',
         (t) => on(t, () async {
           await openLyrics(t, size: const Size(1366, 900));
-          await t.tap(field('lyrics-add-scripture'));
+          // The way a person gets here: the Bible verses tab's paste button.
+          await t.tap(find.byKey(const ValueKey('lyrics-tab-scripture')));
           await settle(t);
-          await t.tap(find.text('Paste your own'));
+          await t.tap(find.byKey(const ValueKey('lyrics-paste-translation')));
           await settle(t);
           await hammer(t, 'lyrics-editor-title', a: 'Romans 8:28');
           await hammer(t, 'lyrics-editor-version', a: 'NIV');
@@ -112,9 +113,8 @@ void main() {
       testWidgets(
         'Bible verses, found in the KJV',
         (t) => on(t, () async {
-          await openLyrics(t, size: const Size(1366, 900));
-          await t.tap(field('lyrics-add-scripture'));
-          await settle(t);
+          final c = await openLyrics(t, size: const Size(1366, 900));
+          await openScriptureEditor(t, c);
           await hammer(t, 'lyrics-editor-reference', a: 'John 3:16');
           await t.tap(field('lyrics-editor-find'));
           await t.pump(quick);

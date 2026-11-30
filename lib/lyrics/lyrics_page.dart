@@ -304,13 +304,18 @@ class _LyricsPanelState extends State<LyricsPanel>
     setState(() => c.lyrics.selectedId = item.id);
   }
 
-  Future<void> _edit([LyricItem? item, String kind = 'song']) async {
+  Future<void> _edit([
+    LyricItem? item,
+    String kind = 'song',
+    bool pasted = false,
+  ]) async {
     final saved = await Navigator.of(context).push<LyricItem>(
       MaterialPageRoute(
         builder: (_) => LyricEditorPage(
           controller: c,
           item: item,
           kind: item?.kind ?? kind,
+          pasted: pasted,
         ),
       ),
     );
@@ -458,6 +463,12 @@ class _LyricsPanelState extends State<LyricsPanel>
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: [
               ScriptureSearchLauncher(query: _bible.query, onTap: _openSearch),
+              ScriptureQuickRow(
+                controller: _bible,
+                app: c,
+                enabled: enabled,
+                onPicked: _takeKeys,
+              ),
               const SizedBox(height: 12),
               if (!ReadyTray.of(c).isEmpty) ...[
                 ReadyTrayPanel(controller: c, enabled: enabled),
@@ -555,9 +566,21 @@ class _LyricsPanelState extends State<LyricsPanel>
     if (send) _takeKeys();
   }
 
-  void _chooseEntry(SearchEntry e, {required bool send}) => e.isBible
-      ? _chooseBible(e.hit!, send: send)
-      : _chooseLibrary(e.item!, send: send);
+  /// Enter in the box (Ctrl+Enter with [control]): a passage is sent to
+  /// the screens or put in Ready, whichever the setting Enter sends to the
+  /// screens says, and Ctrl does the other; a Library line is chosen, and
+  /// sent with Ctrl.
+  void _chooseEntry(SearchEntry e, {required bool control}) {
+    if (!e.isBible) {
+      _chooseLibrary(e.item!, send: control);
+      return;
+    }
+    // The box is emptied and keeps the keyboard, ready for just a verse
+    // number (see followOnReference); Esc hands the keyboard to the slides.
+    _bible.addToReady(e.hit!, send: c.state.bibleEnterSends != control);
+    _clearSearch();
+    _bible.focus.requestFocus();
+  }
 
   void _clearSearch() => setState(() {
     _search.clear();
@@ -580,6 +603,12 @@ class _LyricsPanelState extends State<LyricsPanel>
     // The wide column's box searches the Library and the Bible together;
     // the phone's sheet picker keeps a Library-only box.
     final both = picked == null;
+    final quick = ScriptureQuickRow(
+      controller: _bible,
+      app: c,
+      enabled: enabled,
+      onPicked: _takeKeys,
+    );
     final field = ScriptureSearchKeys(
       key: const ValueKey('lyrics-search-keys'),
       controller: _bible,
@@ -611,11 +640,13 @@ class _LyricsPanelState extends State<LyricsPanel>
     if (both && _search.text.trim().isNotEmpty) {
       return [
         field,
+        quick,
         const SizedBox(height: 10),
         ScriptureResults(
           controller: _bible,
           app: c,
           enabled: enabled,
+          enterSends: c.state.bibleEnterSends,
           onLibrary: _chooseLibrary,
           onBible: _chooseBible,
           onBook: (b) {
@@ -633,7 +664,9 @@ class _LyricsPanelState extends State<LyricsPanel>
     final searching = _search.text.trim().isNotEmpty;
     return [
       field,
+      if (both) quick,
       if (!searching) _libraryTabs() else const SizedBox(height: 10),
+      if (!searching && _kind == 'scripture') _pasteButton(),
       if (found.isEmpty)
         Padding(
           key: const ValueKey('lyrics-library-empty'),
@@ -657,16 +690,16 @@ class _LyricsPanelState extends State<LyricsPanel>
         'song' =>
           'No songs yet. Add one with + Song; it stays here for every service.',
         'scripture' =>
-          'No Bible verses saved yet. Search the Bible above, or add a passage with + Bible verses.',
+          'No Bible verses saved yet. Search the Bible above and send or save a passage; it stays here for every service.',
         'announcement' => 'No announcements yet. Add one with + Announcement.',
         _ =>
-          'Nothing stored yet. Add a song, Bible verses or an announcement; they stay here for every service.',
+          'Nothing stored yet. Add a song or an announcement, or find Bible verses in the search box; they stay here for every service.',
       };
     }
     return switch (_kind) {
       'song' => 'No songs yet. Add one with + Song.',
       'scripture' =>
-        'No Bible verses saved yet. Search the Bible above, or add a passage with + Bible verses.',
+        'No Bible verses saved yet. Search the Bible above and save a passage from Ready, or paste one from another translation.',
       _ => 'No announcements yet. Add one with + Announcement.',
     };
   }
@@ -744,7 +777,8 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
-  /// + Song, + Bible verses and + Announcement in one quiet row.
+  /// + Song and + Announcement in one quiet row. King James passages are
+  /// found and saved from the search box, so there is no button for them.
   Widget _addRow() => SlidesAddRow(
     buttons: [
       SlidesAdd(
@@ -755,13 +789,6 @@ class _LyricsPanelState extends State<LyricsPanel>
         enabled ? () => _edit() : null,
       ),
       SlidesAdd(
-        'lyrics-add-scripture',
-        '+ Bible verses',
-        '+ Verses',
-        'Add Bible verses',
-        enabled ? () => _edit(null, 'scripture') : null,
-      ),
-      SlidesAdd(
         'lyrics-add-announcement',
         '+ Announcement',
         '+ Notice',
@@ -769,6 +796,23 @@ class _LyricsPanelState extends State<LyricsPanel>
         enabled ? () => _edit(null, 'announcement') : null,
       ),
     ],
+  );
+
+  /// On the Bible verses tab: the one way to add verses by hand, for a
+  /// translation that does not come with the app (the King James does, and
+  /// is searched above).
+  Widget _pasteButton() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Tooltip(
+      message:
+          'For a translation that does not come with the app, such as the NLT or NIV',
+      child: OutlinedButton.icon(
+        key: const ValueKey('lyrics-paste-translation'),
+        onPressed: enabled ? () => _edit(null, 'scripture', true) : null,
+        icon: const Icon(Icons.content_paste, size: 18),
+        label: const Text('Paste from another translation'),
+      ),
+    ),
   );
 
   Widget _storedRow(LyricItem item, bool chosen, {VoidCallback? picked}) {
@@ -824,8 +868,8 @@ class _LyricsPanelState extends State<LyricsPanel>
                       ),
                       Text(
                         live
-                            ? 'On the screens · ${item.summary}'
-                            : item.summary,
+                            ? 'On the screens · ${item.summaryFor(c.lyrics.look.versesPerSlide)}'
+                            : item.summaryFor(c.lyrics.look.versesPerSlide),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -959,7 +1003,7 @@ class _LyricsPanelState extends State<LyricsPanel>
                 ),
               ),
               Text(
-                item.summary,
+                item.summaryFor(c.lyrics.look.versesPerSlide),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: colors.muted),
@@ -992,8 +1036,11 @@ class _LyricsPanelState extends State<LyricsPanel>
       );
     }
     final l = c.lyrics;
+    final slides = l.slidesOf(item);
     final live = l.item?.id == item.id ? l.index : null;
     final next = live == null ? 0 : live + 1;
+    // Showing a verse beyond the passage, there is no next slide to mark.
+    final beyond = l.beyond && l.item?.id == item.id;
     return LayoutBuilder(
       builder: (context, space) {
         final count = columns ?? math.max(1, (space.maxWidth / 170).floor());
@@ -1001,10 +1048,10 @@ class _LyricsPanelState extends State<LyricsPanel>
         final width = (space.maxWidth - gap * (count - 1)) / count;
         Widget card(int i) => LyricSlideCard(
           key: ValueKey('lyrics-slide-$i'),
-          slide: item.slides[i],
+          slide: slides[i],
           number: i + 1,
           live: i == live,
-          next: i == next && !(l.black && live == null),
+          next: i == next && !(l.black && live == null) && !beyond,
           onTap: enabled
               ? () {
                   _takeKeys();
@@ -1014,7 +1061,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         );
         return LyricSlideRows(
           key: const ValueKey('lyrics-slides'),
-          count: item.slides.length,
+          count: slides.length,
           columns: count,
           width: width,
           gap: gap,
@@ -1107,14 +1154,21 @@ class _LyricsPanelState extends State<LyricsPanel>
     final l = c.lyrics, colors = appColors(context);
     final on = l.showing;
     final item = l.item, index = l.index;
-    final where = item != null && index != null && item.slides.length > 1
-        ? ' · ${index + 1} of ${item.slides.length}'
+    final slides = item == null ? const <LyricSlide>[] : l.slidesOf(item);
+    final slide = l.slide;
+    // A Bible slide says what was asked for and what is showing, as the
+    // screens' footer does.
+    final scripture = slide != null && slide.passage.isNotEmpty;
+    final where = scripture
+        ? ' · ${slide.shown}'
+        : item != null && index != null && slides.length > 1
+        ? ' · ${index + 1} of ${slides.length}'
         : '';
     final nowhere = on && _targetNames().isEmpty ? ' · on no screen' : '';
     final text = l.black
         ? 'Black on the screens$nowhere'
         : on
-        ? '${l.statusLine}$where$nowhere'
+        ? '${scripture ? item!.title : l.statusLine}$where$nowhere'
         : c.state.session.active
         ? 'Showing the countdown'
         : 'No slide on the screens';
@@ -1151,12 +1205,31 @@ class _LyricsPanelState extends State<LyricsPanel>
         ],
       ),
     );
-    if (c.screens.slideGroups.isNotEmpty) return row;
+    // Past the end of the passage that was asked for, said plainly.
+    final note = l.beyond && !l.black
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Beyond the passage you asked for. Next and Previous carry on one verse at a time.',
+              key: const ValueKey('lyrics-beyond'),
+              style: TextStyle(fontSize: 13, color: colors.warning),
+            ),
+          )
+        : null;
+    if (c.screens.slideGroups.isNotEmpty) {
+      return note == null
+          ? row
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [row, note],
+            );
+    }
     // Beside the status, where the operator looks while clicking slides.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         row,
+        ?note,
         _noGroupsFix(
           key: const ValueKey('lyrics-no-groups-top'),
           button: const ValueKey('lyrics-fix-groups-top'),
@@ -1499,6 +1572,43 @@ class _LyricsPanelState extends State<LyricsPanel>
             'l': 'L',
           }, (v) => look.copyWith(size: v)),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Verses per slide'),
+              const SizedBox(height: 6),
+              Wrap(
+                key: const ValueKey('lyrics-verses-per-slide'),
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final e in versesPerSlideChoices.entries)
+                    ChoiceChip(
+                      key: ValueKey('lyrics-verses-${e.key}'),
+                      label: Text(e.value),
+                      selected: look.versesPerSlide == e.key,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: const StadiumBorder(),
+                      onSelected: enabled
+                          ? (_) =>
+                                _setLook(look.copyWith(versesPerSlide: e.key))
+                          : null,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'For Bible passages from the King James Version. Fill the screen takes as many whole verses as read well; it never goes past the passage you asked for. Pasted text keeps its own slides.',
+                key: const ValueKey('lyrics-verses-note'),
+                style: muted,
+              ),
+            ],
+          ),
+        ),
         option(
           'Align',
           _segments('align', look.align, const {
@@ -1632,6 +1742,7 @@ class LyricSlideCard extends StatelessWidget {
         : next
         ? colors.accent
         : colors.border;
+    const cardStyle = TextStyle(fontSize: 13, height: 1.35);
     final words = [
       if (slide.title.isNotEmpty) slide.title,
       if (slide.text.isNotEmpty) slide.text,
@@ -1716,11 +1827,13 @@ class LyricSlideCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      words.replaceAll(RegExp('[⁰¹²³⁴⁵⁶⁷⁸⁹]+ '), ''),
+                    // A slide of several verses has their numbers as small
+                    // raised digits, as the screens draw them.
+                    Text.rich(
+                      lyricLine(words, cardStyle, number: colors.accent),
                       maxLines: 7,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, height: 1.35),
+                      style: cardStyle,
                     ),
                   ],
                 ),

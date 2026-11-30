@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/ready_tray.dart';
+import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
@@ -94,14 +95,18 @@ class HighlightedVerse extends StatelessWidget {
 }
 
 /// The text field's keys for the results: Up and Down move the highlight,
-/// Enter adds it to Ready, Ctrl+Enter sends it, Esc clears the box.
+/// Enter chooses it, with Ctrl held it chooses it the other way (what
+/// Enter does is the setting Enter sends to the screens: it sends a
+/// passage, or with the setting off puts it in Ready), Esc clears the box.
 class ScriptureSearchKeys extends StatelessWidget {
   final ScriptureSearchController controller;
   final VoidCallback onClear;
 
   /// Esc in an empty box: hand the keyboard back to the slides.
   final VoidCallback? onRelease;
-  final void Function(SearchEntry entry, {required bool send}) onChoose;
+
+  /// A line was chosen with Enter; [control] is whether Ctrl was held.
+  final void Function(SearchEntry entry, {required bool control}) onChoose;
   final Widget child;
   const ScriptureSearchKeys({
     super.key,
@@ -142,7 +147,7 @@ class ScriptureSearchKeys extends StatelessWidget {
           key == LogicalKeyboardKey.numpadEnter) {
         final entry = controller.current;
         if (entry != null && event is KeyDownEvent) {
-          onChoose(entry, send: HardwareKeyboard.instance.isControlPressed);
+          onChoose(entry, control: HardwareKeyboard.instance.isControlPressed);
         }
         return KeyEventResult.handled;
       }
@@ -150,6 +155,128 @@ class ScriptureSearchKeys extends StatelessWidget {
     },
     child: child,
   );
+}
+
+/// Saves the setting Enter sends to the screens, kept on this device only
+/// (not in backups), after any save already under way so a quick tap is not
+/// lost.
+Future<void> setBibleEnterSends(AppController app, bool on) async {
+  for (var i = 0; i < 50 && app.busy; i++) {
+    await (app.pendingWrite ??
+        Future<void>.delayed(const Duration(milliseconds: 20)));
+  }
+  await app.commit((draft, _) => draft.bibleEnterSends = on);
+}
+
+/// What sits under the search box: the Enter sends to the screens setting
+/// with a line saying what Enter and Ctrl+Enter do, a hint about typing
+/// just a verse number after a passage, and the passages sent lately as
+/// one-tap chips (which give way to the results while a search is under way).
+class ScriptureQuickRow extends StatelessWidget {
+  final ScriptureSearchController controller;
+  final AppController app;
+  final bool enabled;
+
+  /// A chip was tapped and its passage sent or readied.
+  final VoidCallback? onPicked;
+  const ScriptureQuickRow({
+    super.key,
+    required this.controller,
+    required this.app,
+    this.enabled = true,
+    this.onPicked,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final memory = ScriptureMemory.of(app);
+    return ListenableBuilder(
+      listenable: Listenable.merge([app, memory, controller]),
+      builder: (context, _) {
+        final colors = appColors(context);
+        final muted = TextStyle(fontSize: 12, color: colors.muted);
+        final sends = app.state.bibleEnterSends;
+        final last = memory.last;
+        String? stay;
+        if (last != null && !controller.active) {
+          try {
+            final r = parseBibleReference(last.reference);
+            stay =
+                'Type just a verse, such as 18, to stay in ${singularBook(r.book)} ${r.chapter}.';
+          } on RuleError {
+            stay = null;
+          }
+        }
+        return Column(
+          key: const ValueKey('scripture-quick'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 6),
+            MergeSemantics(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Enter sends to the screens',
+                      style: TextStyle(fontSize: 13, color: colors.text),
+                    ),
+                  ),
+                  Switch(
+                    key: const ValueKey('scripture-enter-sends'),
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    value: sends,
+                    onChanged: enabled
+                        ? (v) => unawaited(setBibleEnterSends(app, v))
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              sends
+                  ? 'Enter or a tap shows a passage on the screens. Ctrl+Enter, or the button on it, only puts it in Ready.'
+                  : 'Enter or a tap puts a passage in Ready. Ctrl+Enter, or the play button on it, shows it on the screens.',
+              key: const ValueKey('scripture-enter-note'),
+              style: muted,
+            ),
+            if (stay != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  stay,
+                  key: const ValueKey('scripture-followon-hint'),
+                  style: muted,
+                ),
+              ),
+            if (!controller.active && memory.recents.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('RECENT', style: sectionLabelStyle(context)),
+              const SizedBox(height: 6),
+              Wrap(
+                key: const ValueKey('scripture-recents'),
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final (i, r) in memory.recents.indexed)
+                    ActionChip(
+                      key: ValueKey('recent-$i'),
+                      visualDensity: VisualDensity.compact,
+                      label: Text(r.reference),
+                      onPressed: enabled
+                          ? () {
+                              controller.openReading(r, send: sends);
+                              onPicked?.call();
+                            }
+                          : null,
+                    ),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
 }
 
 /// The results of the box: Library items and Bible passages, grouped.
@@ -162,8 +289,13 @@ class ScriptureResults extends StatelessWidget {
   /// Ctrl+Enter).
   final void Function(LyricItem item, {required bool send}) onLibrary;
 
-  /// A Bible line was added to Ready, or sent.
+  /// A Bible line was sent to the screens or put in Ready: a tap does what
+  /// Enter does (see [enterSends]), the button on the line does the other.
   final void Function(SearchHit hit, {required bool send}) onBible;
+
+  /// Whether a tap sends the passage (the setting Enter sends to the
+  /// screens); off, a tap puts it in Ready and the button sends it.
+  final bool enterSends;
 
   /// A book was chosen from the candidates.
   final ValueChanged<String> onBook;
@@ -174,6 +306,7 @@ class ScriptureResults extends StatelessWidget {
     required this.onLibrary,
     required this.onBible,
     required this.onBook,
+    this.enterSends = true,
     this.enabled = true,
   });
 
@@ -266,6 +399,15 @@ class ScriptureResults extends StatelessWidget {
                     style: TextStyle(color: colors.error),
                   ),
                 ),
+              if (controller.followOn case final f?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    'Showing ${f.understood} · after ${f.after}',
+                    key: const ValueKey('search-followon'),
+                    style: TextStyle(color: colors.muted, fontSize: 13),
+                  ),
+                ),
               if (r != null && r.books.isNotEmpty && !r.byReference)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -303,9 +445,10 @@ class ScriptureResults extends StatelessWidget {
                   highlighted: controller.highlight == bibleStart + i,
                   onTap: () {
                     controller.highlightAt(bibleStart + i);
-                    onBible(hits[i], send: false);
+                    onBible(hits[i], send: enterSends);
                   },
-                  onSend: () => onBible(hits[i], send: true),
+                  onOther: () => onBible(hits[i], send: !enterSends),
+                  enterSends: enterSends,
                   enabled: enabled,
                 ),
               if (controller.hasMore)
@@ -481,20 +624,22 @@ class _LibraryRow extends StatelessWidget {
 }
 
 /// One Bible result: the reference in the accent colour, the words with
-/// the match marked, and a button that sends it straight away.
+/// the match marked, and a button that does the other of sending it and
+/// putting it in Ready than a tap does.
 class _BibleRow extends StatefulWidget {
   final SearchHit hit;
   final AppController app;
-  final bool highlighted, enabled;
-  final VoidCallback onTap, onSend;
+  final bool highlighted, enabled, enterSends;
+  final VoidCallback onTap, onOther;
   const _BibleRow({
     super.key,
     required this.hit,
     required this.app,
     required this.highlighted,
     required this.enabled,
+    required this.enterSends,
     required this.onTap,
-    required this.onSend,
+    required this.onOther,
   });
 
   @override
@@ -504,13 +649,18 @@ class _BibleRow extends StatefulWidget {
 class _BibleRowState extends State<_BibleRow> {
   Timer? _armed;
 
-  /// A second tap soon after the first sends it, without making the first
-  /// wait to see whether a second is coming.
+  /// With the setting off, a tap puts the passage in Ready and a second
+  /// tap soon after sends it, without making the first wait to see whether
+  /// a second is coming. With it on, a tap sends and nothing waits.
   void _tap() {
+    if (widget.enterSends) {
+      widget.onTap();
+      return;
+    }
     if (_armed != null) {
       _armed!.cancel();
       _armed = null;
-      widget.onSend();
+      widget.onOther();
       return;
     }
     _armed = Timer(const Duration(milliseconds: 450), () => _armed = null);
@@ -603,10 +753,18 @@ class _BibleRowState extends State<_BibleRow> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Send now',
+                  key: ValueKey('search-other-${widget.hit.reference}'),
+                  tooltip: widget.enterSends
+                      ? 'Put in Ready, without showing it'
+                      : 'Send now',
                   visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.play_arrow_rounded, color: colors.accent),
-                  onPressed: widget.enabled ? widget.onSend : null,
+                  icon: Icon(
+                    widget.enterSends
+                        ? Icons.playlist_add
+                        : Icons.play_arrow_rounded,
+                    color: colors.accent,
+                  ),
+                  onPressed: widget.enabled ? widget.onOther : null,
                 ),
               ],
             ),
@@ -712,8 +870,13 @@ class _SearchSheetState extends State<_SearchSheet> {
   void initState() {
     super.initState();
     c.prepare();
-    if (_text.text.isNotEmpty)
-      c.setQuery(_text.text, widget.library(_text.text));
+    // After this frame: the page's own listeners must not be told to
+    // rebuild while the sheet is being built.
+    if (_text.text.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) c.setQuery(_text.text, widget.library(_text.text));
+      });
+    }
   }
 
   @override
@@ -725,11 +888,11 @@ class _SearchSheetState extends State<_SearchSheet> {
 
   void _set(String v) => c.setQuery(v, widget.library(v));
 
-  void _choose(SearchEntry e, {required bool send}) {
+  void _choose(SearchEntry e, {required bool control}) {
     if (e.isBible) {
-      c.addToReady(e.hit!, send: send);
+      c.addToReady(e.hit!, send: widget.app.state.bibleEnterSends != control);
     } else {
-      widget.onLibrary(e.item!, send: send);
+      widget.onLibrary(e.item!, send: control);
     }
     Navigator.of(context).pop();
   }
@@ -762,7 +925,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                   onChanged: _set,
                   onSubmitted: (_) {
                     final e = c.current;
-                    if (e != null) _choose(e, send: false);
+                    if (e != null) _choose(e, control: false);
                   },
                   decoration: InputDecoration(
                     isDense: true,
@@ -783,6 +946,15 @@ class _SearchSheetState extends State<_SearchSheet> {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ScriptureQuickRow(
+                controller: c,
+                app: widget.app,
+                enabled: widget.enabled,
+                onPicked: () => Navigator.of(context).pop(),
+              ),
+            ),
             Expanded(
               child: ListenableBuilder(
                 listenable: c,
@@ -794,6 +966,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                             controller: c,
                             app: widget.app,
                             enabled: widget.enabled,
+                            enterSends: widget.app.state.bibleEnterSends,
                             onLibrary: (item, {required send}) {
                               widget.onLibrary(item, send: send);
                               Navigator.of(context).pop();
@@ -813,12 +986,16 @@ class _SearchSheetState extends State<_SearchSheet> {
                           ),
                         ],
                       )
-                    : Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          'Type a reference, such as John 3:16 or Psalm 23, or any words from a verse. Tap a verse to put it in Ready.',
-                          style: TextStyle(color: colors.muted),
-                        ),
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                        children: [
+                          Text(
+                            widget.app.state.bibleEnterSends
+                                ? 'Type a reference, such as John 3:16 or Psalm 23, or any words from a verse. Tap a verse to show it on the screens.'
+                                : 'Type a reference, such as John 3:16 or Psalm 23, or any words from a verse. Tap a verse to put it in Ready.',
+                            style: TextStyle(color: colors.muted),
+                          ),
+                        ],
                       ),
               ),
             ),

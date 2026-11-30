@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/widget_setup.dart';
-import 'lyrics_page_test.dart' show openLyrics, settle;
+import 'lyrics_page_test.dart' show openLyrics, openScriptureEditor, settle;
 
 Finder field(String key) => find.byKey(ValueKey(key));
 
@@ -110,11 +110,11 @@ void main() {
       });
 
       testOn('Bible fields clear and retype', (t) async {
-        await openLyrics(t, size: const Size(1366, 900));
-        await openNew(t, 'lyrics-add-scripture');
+        final c = await openLyrics(t, size: const Size(1366, 900));
+        await openScriptureEditor(t, c);
         await t.enterText(field('lyrics-editor-reference'), 'John 3:16');
         await clearAndRetype(t, 'lyrics-editor-reference', 'Psalm 23');
-        await t.tap(find.text('Paste your own'));
+        await t.tap(find.text('Another translation'));
         await settle(t);
         for (final k in [
           'lyrics-editor-title',
@@ -147,9 +147,9 @@ void main() {
       });
 
       testOn('Enter and Space press the focused choice and button', (t) async {
-        await openLyrics(t, size: const Size(1366, 900));
-        await openNew(t, 'lyrics-add-scripture');
-        // Tab to Paste your own (the second stop in the source control).
+        final c = await openLyrics(t, size: const Size(1366, 900));
+        await openScriptureEditor(t, c);
+        // Tab to Another translation (the second stop in the source control).
         for (var i = 0; i < 3; i++) {
           await press(t, LogicalKeyboardKey.tab);
         }
