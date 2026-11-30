@@ -294,6 +294,8 @@ class AppState {
     ],
     DisplaySettings(end: null),
     Session(id: 'idle', anchor: now),
+    // A new install starts on Cashmere; saved settings keep theirs.
+    appearance: AppearancePreferences(finish: newInstallFinish),
   );
   factory AppState.fromJson(Json j, {Stamp? now}) {
     require(

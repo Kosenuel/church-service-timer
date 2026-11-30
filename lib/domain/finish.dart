@@ -3,7 +3,7 @@
 ///
 /// Every id a backup or saved look may name is listed here, so a look saved
 /// by a later version still loads; one this version does not know draws as
-/// [defaultFinish]. They are listed, and shown, in this order: Flat, the
+/// Flat (see [finishValue]). They are listed, and shown, in this order: Flat, the
 /// cloths (Leather with them, a hide that is stitched like Denim), Glass,
 /// the woods, Plastic, the metals, Marble and then the rest.
 const finishIds = [
@@ -20,7 +20,18 @@ const finishIds = [
   'marble',
   'brick',
 ];
-const defaultFinish = 'flat';
+
+/// The finish a new install starts with ([newInstallFinish]) and a reset to
+/// the default look returns to. Until 0.40 it was Flat; an appearance that
+/// names no finish is still Flat (see [finishValue]), so settings saved
+/// before keep what they hold.
+const defaultFinish = 'cashmere';
+
+/// The finish a fresh install's settings are made with: [defaultFinish].
+/// The tests set it to Flat (test/flutter_test_config.dart), so the app's
+/// pictures and layouts there are those of an install on Flat unless a test
+/// says it is a new one.
+String newInstallFinish = defaultFinish;
 
 /// How much of the material shows: Subtle is half, for long services.
 const finishStrengths = ['subtle', 'full'];
@@ -78,12 +89,16 @@ String finishDescription(String id) => switch (id) {
   'leather' => 'Stitched hide, like a good notebook',
   'marble' => 'Polished stone with fine veins',
   'carbon' => 'A fine woven black weave with a sheen',
-  _ => 'Plain panels, as now',
+  _ => 'Plain panels, no texture',
 };
 
-/// A stored id this version can draw, else Flat.
+/// A stored id this version can draw, else Flat: a setting saved with none
+/// was saved before finishes existed, or is a plain saved look, which leaves
+/// it out; both were Flat, and stay Flat now that a new install starts on
+/// [defaultFinish]. One from a later version that this one cannot draw is
+/// Flat too, as before.
 String finishValue(dynamic value) =>
-    value is String && finishIds.contains(value) ? value : defaultFinish;
+    value is String && finishIds.contains(value) ? value : 'flat';
 
 /// A stored strength this version knows, else null: none chosen, so the
 /// finish's own default.
