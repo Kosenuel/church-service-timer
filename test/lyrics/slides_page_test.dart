@@ -182,7 +182,8 @@ void main() {
       final status = find.byKey(k('lyrics-status'));
       // It used to read "Psalm 23:1-3 · Psalm 23:1-3 · on full screen…".
       expect(c.lyrics.statusLine, 'Psalm 23:1-3');
-      expect(t.widget<Text>(status).data, 'Psalm 23:1-3');
+      // The passage asked for, and the verses showing.
+      expect(t.widget<Text>(status).data, 'Psalm 23:1-3 · verses 1-3');
       expect(t.widget<Text>(status).maxLines, 1);
       expect(t.widget<Text>(status).softWrap, isFalse);
 
@@ -626,13 +627,11 @@ void main() {
         find.descendant(of: add, matching: find.byType(RichText)),
         'Add row',
       );
-      for (final b in [
-        'lyrics-add-song',
-        'lyrics-add-scripture',
-        'lyrics-add-announcement',
-      ]) {
+      for (final b in ['lyrics-add-song', 'lyrics-add-announcement']) {
         expect(find.byKey(k(b)), findsOneWidget);
       }
+      // King James passages are found in the search box.
+      expect(find.byKey(k('lyrics-add-scripture')), findsNothing);
       // Searching in the sheet finds an announcement from the Songs tab.
       await c.lyrics.save(
         LyricItem(
@@ -660,7 +659,7 @@ void main() {
       for (final size in const [Size(1366, 768), Size(1920, 1080)]) {
         await openLyrics(t, size: size, running: false);
         final add = find.byKey(k('lyrics-add-row'));
-        for (final words in ['+ Song', '+ Bible verses', '+ Announcement']) {
+        for (final words in ['+ Song', '+ Announcement']) {
           expect(
             find.descendant(of: add, matching: find.text(words)),
             findsOneWidget,
@@ -714,11 +713,7 @@ void main() {
     );
     expect(preview.data['text'], shown);
     for (final target in LyricTarget.values) {
-      expect(
-        c.lyrics.field(target)!['text'],
-        shown,
-        reason: '$target',
-      );
+      expect(c.lyrics.field(target)!['text'], shown, reason: '$target');
     }
     expect(c.stageWindowSnapshot()['lyrics']['text'], shown);
     expect(webLyrics(c.lyrics.field(LyricTarget.web)!)['text'], shown);

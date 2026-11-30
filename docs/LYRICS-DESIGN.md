@@ -52,8 +52,12 @@ depends on a Bible file being present later (and a backup carries it).
 
 `LyricSlide` is what one slide shows: `label` (Verse 1, Chorus, Slide 3,
 John 3:16-17), `text`, and for verses a `reference` line ("John 3:16 ·
-KJV"), for announcements `title` and `detail`. Slides are worked out
-from the item every time (`LyricItem.slides`), never saved.
+KJV"), for announcements `title` and `detail`. A slide of a looked-up
+Bible passage also has `passage` ("Zechariah 1:9-10 · KJV", what was
+asked for), `shown` ("verses 9-10") and `beyond` (a verse past the
+passage); see Bible passages on the screens. Slides are worked out from
+the item every time (`LyricItem.slidesFor(mode)`, with `slides` the
+default cut), never saved.
 
 ### Song words to slides (`parseSongSlides`)
 
@@ -94,14 +98,16 @@ from the item every time (`LyricItem.slides`), never saved.
   without case or full stops. Bad input gets a message that says what to
   fix ("There is no chapter 40 in John: it has 21.", "Try a book and
   chapter, such as John 3 or Psalm 23.").
-- Slides: one or more verses per slide, fitted by length (about 280
-  characters, never splitting a verse unless one alone is very long,
-  when it is split at a sentence or clause). Verse numbers are small
-  superscripts when a slide has more than one verse. The reference line
-  under the text names that slide's verses: "John 3:16-17 · KJV".
+- Slides: see Bible passages on the screens below. The old fit by about
+  280 characters (`scriptureSlides`) is kept only for pasted text and for
+  verses of a translation that does not come with the app.
 - No copyrighted translation is bundled (the NLT belongs to Tyndale).
-  **Paste your own** takes any text with its own reference line, split
-  into slides at blank lines and by length.
+  **Paste from another translation** (the Bible verses tab; it opens the
+  Add Bible verses editor on its paste box, with no KJV lookup, since
+  search does that) takes any text with its own reference line, split
+  into slides at blank lines and by length. Saved Bible verses items,
+  and their Edit with **Find in the KJV** / **Another translation**, work
+  as before.
 
 ### Announcements
 
@@ -123,11 +129,14 @@ pieces laid out on their own).
   the names do not fit (a phone, large text) the row scrolls sideways
   instead of squeezing or cutting a name. While searching, the tabs go
   and the search covers every kind. Each tab has its own empty line. The
-  three Add buttons are one quiet row pinned to the bottom of the card
-  (**+ Song**, **+ Bible verses**, **+ Announcement**); only when the
-  full words do not fit on one row do they become + Song, + Verses and
-  + Notice, and only if those do not fit either do they wrap. Their
-  tooltips and screen-reader names always say the whole thing.
+  two Add buttons are one quiet row pinned to the bottom of the card
+  (**+ Song**, **+ Announcement**); only when the full words do not fit
+  on one row do they become + Song and + Notice, and only if those do not
+  fit either do they wrap. Their tooltips and screen-reader names always
+  say the whole thing. King James passages are found and saved from the
+  search box (Save to Library in Ready), so there is no button for them;
+  the **Bible verses** tab has **Paste from another translation** at the
+  top of its list instead.
 - **Slides** (middle): the Ready tray, the item's title with its list
   line under it and Edit, the slide grid, and the keys as one quiet line
   under it (on a touch screen, "Tap a slide to show it").
@@ -149,8 +158,10 @@ pieces laid out on their own).
     Your picture; the current background's group first), the tiles, the
     note and Photo credits.
   - **Look**: a summary built from the look ("Dim 70% · Medium · Centre
-    · Gentle · Countdown", "Not dimmed" on Linen); opens to Dim, Text
-    size, Align, Motion and Countdown in the corner (now a switch).
+    · Gentle · Countdown", "Not dimmed" on Linen, and "Two verses" and so
+    on when Verses per slide is not Fill the screen); opens to Dim, Text
+    size, **Verses per slide**, Align, Motion and Countdown in the corner
+    (now a switch).
   In a narrow card the value goes under the row's name.
 - Background and Look start closed; which are open is
   `AppState.slidesOpen` (`background`, `look`). Both it and the tab are
@@ -191,7 +202,9 @@ the simulator all show it the same way, whatever version they run.
 - `look`: the screen look: `background` (default `mountain_dusk`),
   `dim` (0 to 90, default 70), `size` (`s`, `m`, `l`), `align`
   (`center`, `left`), `chip` (countdown in the corner, default on),
-  `motion` (`gentle` or `still`), and Send to: `second` (on), `web` (on),
+  `motion` (`gentle` or `still`), `versesPerSlide` (`fill`, `1`, `2` or
+  `3`; left out of the saved look while it is `fill`, and a missing or
+  odd value reads as `fill`), and Send to: `second` (on), `web` (on),
   `stage` (**off**).
 
 A missing `lyrics` key reads as an empty library with the default look,
@@ -203,6 +216,12 @@ library has anything in it, as schema version 12; plain backups stay
 version 11 or lower and readable by earlier versions. "Your picture" is
 not in backups: it is a file on this device (see below), and a restored
 look that named one falls back to Midnight.
+
+Kept on this device only, like `slidesTab` (in `AppState`, removed in
+`exportBackup`, untouched by a restore, missing reads as the default):
+`bibleEnterSends`, the Enter sends to the screens setting (default on).
+Kept in memory only, with the app's controller and like the Ready tray: the
+last passage sent or readied and the last ten sent (`ScriptureMemory`).
 
 What is showing now (the item, the slide, Black) is kept in memory only
 (`LyricsController`): it is not saved, so a restart starts with no
@@ -228,9 +247,18 @@ still sent as before. The field:
   "v": 1, "key": "<item>:<slide>:<black>", "kind": "song",
   "label": "Verse 2", "text": "...", "reference": "", "title": "", "detail": "",
   "bg": "mountain_dusk", "dim": 70, "size": "m", "align": "center",
-  "motion": true, "chip": "12:34", "chipOver": false
+  "motion": true, "chip": "12:34", "chipOver": false,
+  "passage": "Zechariah 1:9-10 · KJV", "shown": "verses 9-10", "beyond": true
 }
 ```
+
+`passage`, `shown` and `beyond` are optional, sent only for a looked-up
+Bible passage (`beyond` only past the passage). An older screen ignores
+them and draws `reference`, which names the verses showing ("Zechariah
+1:9-10 · KJV"), under the same `text`, so it shows the right words on every
+slide, only without the two-part footer. Verse numbers still travel in the
+`text` as raised digits, as they always did. Web screens are given them by
+`webLyrics`, and their page draws the footer as the app does.
 
 `black: true` replaces the slide fields while Black is on. `chip` is the
 time left, only while a service runs and the countdown chip is on.
@@ -256,9 +284,20 @@ clock, a cue, the end screen or black.
   may be), found by measuring: every line fits across without a word
   being broken and the whole fits the height. Each typed line stays one
   line when that costs at most a fifth of the size; otherwise a long line
-  wraps into lines of nearly equal length. Verse numbers are drawn as
-  small gold digits (Roboto has no raised 4 to 9). Nothing is clipped
-  or scaled out of shape. Slides cross-fade, except with reduced motion.
+  wraps into lines of nearly equal length. Verse numbers are drawn in
+  gold with the font's own numerator figures (`numr`), small and raised
+  (Roboto has no raised 4 to 9 as characters). Nothing is clipped or
+  scaled out of shape: the size search goes down as far as it must
+  (words never overflow on any shape of screen), and a last `FittedBox`
+  guards against any overflow at all. Slides cross-fade, except with
+  reduced motion.
+- A Bible slide's footer is one line with two parts: the passage asked for
+  on the left, what is showing on the right; where both do not fit side by
+  side at the chosen size, the second goes under the first (`LyricBlock.aside`).
+  A slide from an older host has only the reference, drawn alone as before.
+- With the countdown chip showing, a Bible slide sits `.08 × width − padding`
+  lower, so its first line (often a full one on a slide of several verses)
+  never touches the chip. Songs and announcements keep their room.
 - The same sizing in the web page's script, measured in the browser.
 - The picker groups them as Designs (12), Nature (16), People (7) and
   Your picture, and shows the small copies, never decoding full HD.
@@ -431,7 +470,9 @@ ReadyTray.of(controller).addReady(reading, source: 'search', heardAs: null)
 `reading` is a `BibleReading`; `source` is `search`, or `listening` for a
 suggestion from the verse listener, which also passes `heardAs`, the words
 it heard; the row shows "Suggested while listening · heard as “…”".
-Adding a passage already there moves it to the front. The tray is kept
+Adding a passage already there moves it to the front. (Sending from the
+tray, a search result or a chip also records the passage in
+`ScriptureMemory`; see Bible passages on the screens.) The tray is kept
 while the app is open, so leaving and returning to the Slides page keeps
 it, and it is **not** saved: a restart starts empty (a passage prepared
 for last Sunday is not wanted this Sunday, and the search is two keys
@@ -439,7 +480,11 @@ away).
 
 A row has **Send**, **+ next verse** (the next chapter's first verse at a
 chapter's end), **Whole chapter**, **Save to Library** (as Bible verses,
-once) and remove. Send goes through `LyricsController`, which gained one
+once) and remove. **+ next verse** and **Whole chapter** are kept beside
+Next walking on past the passage: they change the passage that was asked
+for (its title, the footer's left side, where "beyond" starts, and what Fill
+the screen may take), and keep the slide showing; Next past the end only
+looks at the following verses and never changes the passage. Send goes through `LyricsController`, which gained one
 small method, `showTransient`: the passage is a `LyricItem` that is not in
 the library (so a Send never fills it), kept by the controller while it is
 on the screens, and from there everything is the library's own path
@@ -452,21 +497,31 @@ keeps its slide and gives the screens the new words.
 
 On the Slides page, **/** or **Ctrl+F** puts the keyboard in the box (on
 a phone with a keyboard, opens the sheet); Ctrl+F also from inside it.
-In the box: **Up** and **Down** move the highlight, **Enter** puts the
-highlighted result in Ready (or selects a Library item), **Ctrl+Enter**
-sends it, **Esc** clears the box; a second Esc (box empty) hands the keyboard back to
-the slides, so the arrow keys work without a click (and it never clears the
-slide on the screens: that is the third Esc). Tapping a result prepares
-it, a second tap within 0.45 s or the play button sends it. **Search the
+In the box: **Up** and **Down** move the highlight, **Enter** chooses the
+highlighted result (a Bible passage is **sent to the screens**, or with
+the setting Enter sends to the screens off, put in Ready; a Library line
+is selected), **Ctrl+Enter** does the other of the two for a passage (and
+sends a Library line), **Esc** clears the box; a second Esc (box empty) hands
+the keyboard back to the slides, so the arrow keys work without a click (and
+it never clears the slide on the screens: that is the third Esc). After
+Enter on a passage the box is emptied and keeps the keyboard, ready for
+just a verse number. Tapping a result does what Enter does, and the small
+button on it does the other (a playlist icon, "Put in Ready, without
+showing it", with the setting on; the play button, "Send now", with it off,
+where a second tap soon after the first also sends, as before). **Search the
 Bible** is in Commands under Go to. Neither key clashes with an existing
-one (`/` was unused; `?` is Shift+/).
+one (`/` was unused; `?` is Shift+/). Before 0.40 Enter put a passage in
+Ready and Ctrl+Enter sent it; the setting brings that back.
 
 ### Phone
 
 The Slides page starts with a search field. It opens a full-height sheet
 (its own box, results below, the keyboard above them); tapping a verse
-puts it in Ready and closes the sheet, the play button sends it and
-closes it. Ready sits under the field, only when it has something in it.
+does what Enter does (sends it, or readies it with the setting off) and
+closes the sheet, the button on it does the other. The Enter sends setting,
+a hint about typing just a verse and the recent chips are under the field on
+the page and in the sheet; Ready sits under them, only when it has
+something in it.
 
 ### Known weak spots
 
@@ -480,6 +535,102 @@ closes it. Ready sits under the field, only when it has something in it.
   book; if the book has no match the words are searched everywhere.
 - Very common phrases return many equally good verses; the 79 well-known
   verses are lifted, the rest follow canonical order.
+
+## Bible passages on the screens (0.40)
+
+Code: `lib/domain/scripture_flow.dart` (plain Dart), `lib/app/lyrics_controller.dart`,
+`lib/lyrics/scripture_memory.dart`.
+
+### Verses per slide
+
+One setting for the whole app, in the Look row (`LyricsLook.versesPerSlide`,
+saved and in backups with the rest of the look; Fill the screen by default).
+It cuts a looked-up passage of the bundled Bible: an item of kind
+`scripture` that has `verses` and the version `KJV` (`bundledBibleCodes`) is
+a `ScripturePassage`; pasted text and verses of any other translation keep
+`scriptureSlides`. Search results sent, Ready, and passages saved in the
+Library all go through the same cut. No cut crosses a chapter.
+
+- **Fill the screen** takes as many whole verses as the budget holds, never
+  past the end of the passage asked for. **One verse**, **Two**, **Three**
+  take that many (the last slide takes what is left).
+- **The budget**, decided once by counting and not by each screen measuring:
+  the main slides screen (16:9) at the smallest text size (S), 7 lines of
+  38 letters, counted by wrapping the slide's words (with their raised
+  numbers) word by word at 38 letters (`budgetLines`, `fillLines`,
+  `fillLineChars`). Why those numbers: at S the words get 86% of the width
+  and, under the footer, 7.07 lines of 1.22 spacing of 4.5% of the width; the
+  King James text averages about 40 letters a line in Roboto, so 38 leaves
+  a little over. Checked by measuring: every one of the 23,102 slides that
+  Fill makes from all 1,189 chapters, 3 lines and more, fits at S or larger
+  on a 1920 × 1080 screen (`test/lyrics/scripture_stage_test.dart` repeats
+  it on a large sample). With the countdown chip showing the room is a
+  third of a line shorter (see Rendering), so a full 7-line slide is then set
+  about 4% under S. Every screen shows the same verses for the same
+  slide; one of another shape (4:3, an upright phone, an ultra-wide strip)
+  scales the words to fit, as all slides always have.
+- **A verse too long** for the budget (Esther 8:9 is 15 lines) is split at
+  its punctuation into the fewest parts that fit and are of about the same
+  length ("verse 9 · 1 of 3", slide label "Esther 8:9 (1)"); in One verse as
+  well as Fill. With Two or Three, verses stay together as asked and the
+  size scales down.
+- **Changing it** while a passage is on the screens keeps the slide holding
+  the verse the old slide started with: the controller keeps a verse as its
+  place (`anchor`), not a slide number, so the slide on the screens is found
+  again in whatever cut is current.
+
+### Walking past the passage
+
+`ScripturePassage.step` moves one slide at a time through the cut. Past the
+last slide Next goes on **one verse at a time** (`Bible.verseAfter`: the rest
+of the chapter, the next chapter, the next book, to the end of Revelation)
+and Previous before the first slide the same way (`verseBefore`, to Genesis
+1:1, where there is nowhere to go). A long verse beyond is split into parts
+the same way. Walking back to the passage's edge verse puts its last (or
+first) slide up again. The Bible is read from `BibleLibrary.peek`, started
+when a passage is shown, so Next never waits; with it not yet read the walk
+stops at the ends. The slide cards still jump to any slide of the passage; no
+card is lit or dashed while a verse beyond shows.
+
+The footer, on every screen, says the passage asked for and what is
+showing:
+
+| Left (`passage`) | Right (`shown`) |
+|---|---|
+| `Zechariah 1:9-10 · KJV` | `verses 9-10`, `verse 11` |
+| `Zechariah 1:9-10 · KJV` | `verse 2:1` (a chapter other than the passage's) |
+| `Zechariah 1:9-10 · KJV` | `Malachi 1:1` (another book) |
+| `Esther 8:9 · KJV` | `verse 9 · 1 of 3` (a part of a long verse) |
+
+For a passage over several chapters the chapter is always shown. On the
+operator's page the line under the preview says the same ("Zechariah
+1:9-10 · verse 11") and a second line says **Beyond the passage you asked
+for** while a verse past it shows; Live's line says "(beyond the passage)".
+Slides and timer shows the slide's own verses ("Zechariah 1:11 · KJV") and the
+next verse as what comes next.
+
+### Enter, follow-on typing and Recents
+
+- **Enter sends to the screens** (`AppState.bibleEnterSends`, default on,
+  this device only): Enter or a tap on a passage in the search results
+  sends it; Ctrl+Enter or the small button puts it in Ready. Off is the
+  0.39 behaviour. Songs and announcements in the results are chosen with
+  Enter and sent with Ctrl+Enter as before.
+- **Follow-on typing** (`followOnReference`). With a last passage (one sent
+  or readied by search, Ready, a chip or a saved passage put on the screens)
+  and a text that is only digits as `18`, `18-20`, `4:2` or `4:2-5`
+  (a trailing `-` or `:` while typing is ignored), the search runs for that
+  verse in the last passage's book (and its first chapter, for a bare verse
+  or range), and the box says "Showing John 3:18 · after John 3:16-18". It
+  applies only when that verse and range exist, so a hymn number such as
+  250 or a verse past the chapter's end is searched as it always was; words,
+  and anything with a book name in it, never take it. The Library's matches
+  are still listed under the verse (a song called "Hymn 18" is one tap
+  away), but the passage is the highlighted line.
+- **Recents**: the last ten passages sent, newest first, each once
+  (`ScriptureMemory`), as chips under the box (when the box is empty); one
+  tap sends the passage (or readies it with the setting off). Memory only:
+  an app restart starts empty, like Ready.
 
 ## Phase split
 

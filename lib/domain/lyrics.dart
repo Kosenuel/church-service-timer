@@ -37,20 +37,40 @@ class LyricSlide {
 
   /// An announcement's title and its date, time or place line.
   final String title, detail;
+
+  /// For a slide of a looked-up Bible passage, the footer in two parts:
+  /// [passage] is what was asked for ("Zechariah 1:9-10 · KJV") and
+  /// [shown] what is showing ("verses 9-10", "verse 11"). A screen that
+  /// has them draws one on each side; an older screen draws [reference],
+  /// which names the verses showing, so it is never wrong.
+  final String passage, shown;
+
+  /// Whether it is a verse after or before the passage that was asked for.
+  final bool beyond;
   const LyricSlide({
     required this.label,
     this.text = '',
     this.reference = '',
     this.title = '',
     this.detail = '',
+    this.passage = '',
+    this.shown = '',
+    this.beyond = false,
   });
 
+  /// Every field is optional on the wire: a screen that does not know one
+  /// leaves it out.
   Json toJson() => {
     'label': label,
     'text': text,
     if (reference.isNotEmpty) 'reference': reference,
     if (title.isNotEmpty) 'title': title,
     if (detail.isNotEmpty) 'detail': detail,
+    if (passage.isNotEmpty && shown.isNotEmpty) ...{
+      'passage': passage,
+      'shown': shown,
+    },
+    if (beyond) 'beyond': true,
   };
 
   /// What the operator's search and the slide cards read.
@@ -160,9 +180,26 @@ class LyricItem {
     require(slides.length <= 200, 'Keep it to at most 200 slides.');
   }
 
-  /// The slides it makes, worked out each time, never saved.
-  late final List<LyricSlide> slides = switch (kind) {
-    'scripture' => scriptureSlides(this),
+  /// The slides it makes with the default Verses per slide (Fill the
+  /// screen), worked out each time, never saved. See [slidesFor].
+  late final List<LyricSlide> slides = _slidesFor('fill');
+
+  final _bySetting = <String, List<LyricSlide>>{};
+  final _passages = <String, ScripturePassage?>{};
+
+  /// The slides it makes with the Verses per slide choice [mode] (a key
+  /// of [versesPerSlideChoices]): it only changes a looked-up passage of
+  /// the bundled Bible; everything else makes the same slides.
+  List<LyricSlide> slidesFor(String mode) =>
+      kind != 'scripture' ? slides : _bySetting[mode] ??= _slidesFor(mode);
+
+  /// The passage this is, cut by [mode], or null when it is not a
+  /// looked-up passage of the bundled Bible.
+  ScripturePassage? passageFor(String mode) =>
+      _passages.putIfAbsent(mode, () => ScripturePassage.of(this, mode));
+
+  List<LyricSlide> _slidesFor(String mode) => switch (kind) {
+    'scripture' => passageFor(mode)?.slides ?? scriptureSlides(this),
     'announcement' => [
       if (title.trim().isNotEmpty || words.trim().isNotEmpty)
         LyricSlide(
@@ -175,8 +212,11 @@ class LyricItem {
     _ => parseSongSlides(words, linesPerSlide: linesPerSlide),
   };
 
-  /// The line under its title in the list: "John Newton · 4 slides".
-  String get summary {
+  /// The line under its title in the list: "John Newton · 4 slides". With
+  /// [mode] a Bible passage counts its slides as that Verses per slide
+  /// makes them.
+  String summaryFor([String mode = 'fill']) {
+    final slides = slidesFor(mode);
     final count = slides.length == 1 ? '1 slide' : '${slides.length} slides';
     return switch (kind) {
       'scripture' => '${version.isEmpty ? 'Bible verses' : version} · $count',
@@ -184,6 +224,8 @@ class LyricItem {
       _ => by.isEmpty ? count : '$by · $count',
     };
   }
+
+  String get summary => summaryFor();
 
   /// Whether a search for [query] finds it, by its title or its words.
   bool matches(String query) {
@@ -508,6 +550,10 @@ bool lyricBackgroundKnown(String id, Set<String> photos) =>
 /// How the slides look and where they go. Saved, and in backups.
 class LyricsLook {
   final String background, size, align, motion;
+
+  /// How many verses a slide of a Bible passage holds: `fill`, `1`, `2` or
+  /// `3` (see [versesPerSlideChoices]). One setting for the whole app.
+  final String versesPerSlide;
   final int dim;
   final bool chip, toSecond, toWeb, toStage;
   const LyricsLook({
@@ -517,6 +563,7 @@ class LyricsLook {
     this.align = 'center',
     this.chip = true,
     this.motion = 'gentle',
+    this.versesPerSlide = 'fill',
     this.toSecond = true,
     this.toWeb = true,
     this.toStage = false,
@@ -532,6 +579,7 @@ class LyricsLook {
     String? align,
     bool? chip,
     String? motion,
+    String? versesPerSlide,
     bool? toSecond,
     bool? toWeb,
     bool? toStage,
@@ -542,6 +590,7 @@ class LyricsLook {
     align: align ?? this.align,
     chip: chip ?? this.chip,
     motion: motion ?? this.motion,
+    versesPerSlide: versesPerSlide ?? this.versesPerSlide,
     toSecond: toSecond ?? this.toSecond,
     toWeb: toWeb ?? this.toWeb,
     toStage: toStage ?? this.toStage,
@@ -554,6 +603,9 @@ class LyricsLook {
     'align': align,
     'chip': chip,
     'motion': motion,
+    // Left out at the default, so a look that never changed it is saved
+    // and backed up exactly as before.
+    if (versesPerSlide != 'fill') 'versesPerSlide': versesPerSlide,
     'second': toSecond,
     'web': toWeb,
     'stage': toStage,
@@ -594,6 +646,11 @@ class LyricsLook {
         'motion',
         d.motion,
         (v) => const {'gentle', 'still'}.contains(v),
+      ),
+      versesPerSlide: pick<String>(
+        'versesPerSlide',
+        d.versesPerSlide,
+        versesPerSlideChoices.containsKey,
       ),
       toSecond: pick<bool>('second', d.toSecond, (_) => true),
       toWeb: pick<bool>('web', d.toWeb, (_) => true),

@@ -47,6 +47,73 @@ class Bible {
     return Bible(head[1], head[2], head.length > 3 ? head[3] : '', books, text);
   }
 
+  /// The verse [chapter]:[verse] of [book], or null when there is none.
+  LyricVerse? verseAt(String book, int chapter, int verse) {
+    final b = books.indexOf(book);
+    if (b < 0 || chapter < 1 || chapter > text[b].length) return null;
+    final c = text[b][chapter - 1];
+    return verse < 1 || verse > c.length
+        ? null
+        : LyricVerse(chapter, verse, c[verse - 1]);
+  }
+
+  /// The verse after [chapter]:[verse] of [book]: the next in the chapter,
+  /// else the first of the next chapter, else the first of the next book.
+  /// Null after the last verse of the Bible.
+  ({String book, LyricVerse verse})? verseAfter(
+    String book,
+    int chapter,
+    int verse,
+  ) {
+    var b = books.indexOf(book);
+    if (b < 0) return null;
+    if (verseAt(book, chapter, verse + 1) case final next?) {
+      return (book: book, verse: next);
+    }
+    if (chapter < text[b].length) {
+      return (book: book, verse: verseAt(book, chapter + 1, 1)!);
+    }
+    // A book with no chapters is skipped, so a damaged file cannot stop it.
+    for (b++; b < books.length; b++) {
+      if (verseAt(books[b], 1, 1) case final first?) {
+        return (book: books[b], verse: first);
+      }
+    }
+    return null;
+  }
+
+  /// The verse before [chapter]:[verse] of [book]: the one before it in
+  /// the chapter, else the last of the chapter before, else the last of
+  /// the book before. Null before the first verse of the Bible.
+  ({String book, LyricVerse verse})? verseBefore(
+    String book,
+    int chapter,
+    int verse,
+  ) {
+    var b = books.indexOf(book);
+    if (b < 0) return null;
+    if (verse > 1) {
+      if (verseAt(book, chapter, verse - 1) case final before?) {
+        return (book: book, verse: before);
+      }
+    }
+    if (chapter > 1) {
+      final n = text[b][chapter - 2].length;
+      if (verseAt(book, chapter - 1, n) case final last?) {
+        return (book: book, verse: last);
+      }
+    }
+    for (b--; b >= 0; b--) {
+      final chapters = text[b].length;
+      if (chapters == 0) continue;
+      final n = text[b][chapters - 1].length;
+      if (verseAt(books[b], chapters, n) case final last?) {
+        return (book: books[b], verse: last);
+      }
+    }
+    return null;
+  }
+
   /// The verses [reference] names, or a [RuleError] that says what to
   /// fix.
   BibleReading read(String reference) {
@@ -104,6 +171,11 @@ class Bible {
     return BibleReading(title, code, verses, corrected: r.corrected);
   }
 }
+
+/// The translations that come with the app, by code. Verses of any other
+/// translation were pasted by the operator and are shown as they were
+/// pasted (see [scriptureSlides]).
+const bundledBibleCodes = {'KJV'};
 
 /// What a lookup found: its reference as it should be shown, the
 /// translation and the verses.

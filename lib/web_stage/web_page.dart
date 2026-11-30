@@ -142,7 +142,9 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
 @media (prefers-reduced-motion: reduce) { #lyr .bgl, #lyr .fx i { animation:none !important; } }
 #lyr .words { position:absolute; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; color:#fff; font-family:Roboto, system-ui, "Segoe UI", sans-serif; font-weight:500; line-height:1.22; text-shadow:0 .2cqw 1.2cqw rgba(0,0,0,.65); }
 #lyr .words div { max-width:100%; white-space:normal; overflow-wrap:normal; word-break:normal; text-wrap:balance; }
-#lyr .words .num { font-size:.55em; font-weight:700; color:var(--ly-accent); }
+#lyr .words .num { font-size:.55em; font-weight:700; color:var(--ly-accent); vertical-align:super; line-height:0; }
+#lyr .words .foot { width:100%; display:flex; flex-wrap:wrap; justify-content:space-between; column-gap:1em; }
+#lyr .words .foot .r { margin-left:auto; }
 #lyr .words .acc { color:var(--ly-accent); }
 #lyr.left .words { align-items:flex-start; text-align:left; }
 #lyr.dark .words { color:#1b2420; text-shadow:none; }
@@ -1161,7 +1163,7 @@ function renderLyrics(s) {
   const w = window.innerWidth, h = window.innerHeight;
   // A cue band over the slide (see renderSlideCue): the words keep clear.
   const cueEdge = s.slideCue ? s.slideCue.position : '';
-  const key = [l.key, l.text, l.title, l.detail, l.reference, l.bg, l.dim, l.size, l.align, l.motion, cueEdge, w, h].join('|');
+  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, cueEdge, w, h].join('|');
   if (lyr.dataset.key === key) return true;
   lyr.dataset.key = key;
   const bg = String(l.bg || 'black'), dark = bg === 'linen';
@@ -1174,8 +1176,11 @@ function renderLyrics(s) {
   $('lyrDim').style.opacity = dark ? 0 : Math.min(90, Math.max(0, Number(l.dim) || 0)) / 100;
   const box = $('lyrWords'); clear(box);
   const padX = w * .07, padY = Math.min(w * .06, h * .1);
-  box.style.left = box.style.right = padX + 'px'; box.style.top = box.style.bottom = padY + 'px';
-  if (cueEdge === 'top') box.style.top = h * .2 + padY + 'px';
+  // A Bible slide is set a little lower while the countdown chip shows,
+  // clear of it, as the app draws it.
+  const chipClear = l.kind === 'scripture' && l.chip ? Math.max(0, w * .08 - padY) : 0;
+  box.style.left = box.style.right = padX + 'px'; box.style.top = padY + chipClear + 'px'; box.style.bottom = padY + 'px';
+  if (cueEdge === 'top') box.style.top = h * .2 + padY + chipClear + 'px';
   if (cueEdge === 'bottom') box.style.bottom = h * .2 + padY + 'px';
   const blocks = [];
   if (l.kind === 'announcement') {
@@ -1184,15 +1189,22 @@ function renderLyrics(s) {
     if (l.detail) blocks.push([l.detail, .62, 'acc', 500]);
   } else {
     if (l.text) blocks.push([l.text, 1, '', 500]);
-    if (l.reference) blocks.push([l.reference, .55, 'acc', 500]);
+    // A Bible slide's footer in two parts: the passage asked for on the
+    // left, what is showing on the right (under it where they do not fit
+    // on one line). An older host sends only the reference.
+    if (l.passage && l.shown) blocks.push([l.passage, .55, 'acc', 500, l.shown]);
+    else if (l.reference) blocks.push([l.reference, .55, 'acc', 500]);
   }
-  blocks.forEach(([text, scale, cls, weight], i) => {
-    String(text).split('\n').forEach((line) => { const d = lyLine(line, cls); d.style.fontSize = scale + 'em'; d.style.fontWeight = String(weight); box.append(d); });
+  blocks.forEach(([text, scale, cls, weight, aside], i) => {
+    if (aside) {
+      const d = el('div', 'foot ' + cls); d.style.fontSize = scale + 'em'; d.style.fontWeight = String(weight);
+      d.append(el('span', '', text), el('span', 'r', aside)); box.append(d);
+    } else String(text).split('\n').forEach((line) => { const d = lyLine(line, cls); d.style.fontSize = scale + 'em'; d.style.fontWeight = String(weight); box.append(d); });
     // The space after a block, as the app leaves it.
     if (i < blocks.length - 1) { const gap = el('div'); gap.style.height = (l.kind === 'announcement' && i === 0 ? .55 : .65) + 'em'; box.append(gap); }
   });
   const basis = Math.min(w, h * 16 / 9);
-  lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - (cueEdge ? h * .2 : 0));
+  lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - chipClear - (cueEdge ? h * .2 : 0));
   return true;
 }
 // A cue over a slide, for a group that shows cues: a band across the top
