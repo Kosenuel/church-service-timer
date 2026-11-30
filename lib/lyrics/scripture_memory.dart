@@ -6,7 +6,8 @@ import 'package:flutter/foundation.dart';
 /// only (a restart starts empty, like the Ready tray): the last one sent or
 /// readied, which a number typed alone is read against (see
 /// [followOnReference]), and the last ten sent, newest first, as one-tap
-/// chips under the search box.
+/// chips under the search box (each can be taken away, or all of them with
+/// the last passage).
 class ScriptureMemory extends ChangeNotifier {
   static final _memories = Expando<ScriptureMemory>('ScriptureMemory');
 
@@ -47,9 +48,32 @@ class ScriptureMemory extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clear() {
+  /// Forgets every chip and the last passage (so a number typed alone has
+  /// nothing to be read against, and the hint saying so goes). Returns what
+  /// was held, for [restore].
+  ({BibleReading? last, List<BibleReading> recents}) clear() {
+    final before = (last: _last, recents: List.of(_recents));
     _last = null;
     _recents.clear();
+    notifyListeners();
+    return before;
+  }
+
+  /// Puts back what [clear] returned.
+  void restore(({BibleReading? last, List<BibleReading> recents}) before) {
+    _last = before.last;
+    _recents
+      ..clear()
+      ..addAll(before.recents);
+    notifyListeners();
+  }
+
+  /// Takes one chip away. The last passage stays: a number typed alone is
+  /// still read against it.
+  void forget(BibleReading reading) {
+    _recents.removeWhere(
+      (r) => r.reference == reading.reference && r.version == reading.version,
+    );
     notifyListeners();
   }
 }

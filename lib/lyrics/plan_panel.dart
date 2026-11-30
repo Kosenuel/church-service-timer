@@ -7,6 +7,7 @@ import 'package:church_service_timer/lyrics/plan_paste.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
+import 'package:church_service_timer/shared/row_drag.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
 import 'package:flutter/material.dart';
 
@@ -16,24 +17,21 @@ void planSay(
   BuildContext context,
   String message, {
   VoidCallback? undo,
-  Duration duration = const Duration(seconds: 5),
-}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: duration,
-        action: undo == null
-            ? null
-            : SnackBarAction(
-                key: const ValueKey('plan-undo'),
-                label: 'Undo',
-                onPressed: undo,
-              ),
-      ),
-    );
-}
+  Duration duration = appSnackDuration,
+}) => showAppSnack(
+  ScaffoldMessenger.of(context),
+  appSnackBar(
+    content: Text(message),
+    duration: duration,
+    action: undo == null
+        ? null
+        : SnackBarAction(
+            key: const ValueKey('plan-undo'),
+            label: 'Undo',
+            onPressed: undo,
+          ),
+  ),
+);
 
 /// The icon of a kind of item, as the Library rows draw it.
 IconData planKindIcon(String kind) => switch (kind) {
@@ -170,6 +168,7 @@ class TodaysPlanPanel extends StatelessWidget {
                       ? const NeverScrollableScrollPhysics()
                       : null,
                   buildDefaultDragHandles: false,
+                  proxyDecorator: dragProxy,
                   itemCount: items.length,
                   onReorderItem: plan.reorder,
                   itemBuilder: (context, i) {
@@ -373,14 +372,16 @@ class PlanRow extends StatelessWidget {
         Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13),
       ),
     );
-    final sendButton = FilledButton(
-      key: ValueKey('plan-send-${entry.number}'),
-      style: FilledButton.styleFrom(
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+    final sendButton = NoRowDrag(
+      child: FilledButton(
+        key: ValueKey('plan-send-${entry.number}'),
+        style: FilledButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+        onPressed: enabled ? () => plan.send(entry.number) : null,
+        child: const Text('Send'),
       ),
-      onPressed: enabled ? () => plan.send(entry.number) : null,
-      child: const Text('Send'),
     );
     // Up and down: side by side under the words on a phone, one above the
     // other beside them where there is room.
@@ -391,39 +392,45 @@ class PlanRow extends StatelessWidget {
         height: size,
       );
       return [
-        IconButton(
-          key: ValueKey('plan-up-${entry.number}'),
-          tooltip: 'Move “$title” up',
-          visualDensity: VisualDensity.compact,
-          constraints: box,
-          padding: EdgeInsets.zero,
-          icon: Icon(Icons.keyboard_arrow_up, size: stacked ? 20 : 22),
-          onPressed: enabled && index > 0
-              ? () => plan.move(entry.number, -1)
-              : null,
+        NoRowDrag(
+          child: IconButton(
+            key: ValueKey('plan-up-${entry.number}'),
+            tooltip: 'Move “$title” up',
+            visualDensity: VisualDensity.compact,
+            constraints: box,
+            padding: EdgeInsets.zero,
+            icon: Icon(Icons.keyboard_arrow_up, size: stacked ? 20 : 22),
+            onPressed: enabled && index > 0
+                ? () => plan.move(entry.number, -1)
+                : null,
+          ),
         ),
-        IconButton(
-          key: ValueKey('plan-down-${entry.number}'),
-          tooltip: 'Move “$title” down',
-          visualDensity: VisualDensity.compact,
-          constraints: box,
-          padding: EdgeInsets.zero,
-          icon: Icon(Icons.keyboard_arrow_down, size: stacked ? 20 : 22),
-          onPressed: enabled && index < count - 1
-              ? () => plan.move(entry.number, 1)
-              : null,
+        NoRowDrag(
+          child: IconButton(
+            key: ValueKey('plan-down-${entry.number}'),
+            tooltip: 'Move “$title” down',
+            visualDensity: VisualDensity.compact,
+            constraints: box,
+            padding: EdgeInsets.zero,
+            icon: Icon(Icons.keyboard_arrow_down, size: stacked ? 20 : 22),
+            onPressed: enabled && index < count - 1
+                ? () => plan.move(entry.number, 1)
+                : null,
+          ),
         ),
       ];
     }
 
-    final remove = IconButton(
-      key: ValueKey('plan-remove-${entry.number}'),
-      tooltip: 'Remove “$title” from the plan',
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(width: 30, height: 34),
-      padding: EdgeInsets.zero,
-      icon: const Icon(Icons.close, size: 18),
-      onPressed: enabled ? () => _remove(context, title) : null,
+    final remove = NoRowDrag(
+      child: IconButton(
+        key: ValueKey('plan-remove-${entry.number}'),
+        tooltip: 'Remove “$title” from the plan',
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 30, height: 34),
+        padding: EdgeInsets.zero,
+        icon: const Icon(Icons.close, size: 18),
+        onPressed: enabled ? () => _remove(context, title) : null,
+      ),
     );
     Widget lead() => SizedBox(
       width: 22,
@@ -506,110 +513,122 @@ class PlanRow extends StatelessWidget {
             '${index + 1} of $count, ${_kindWords(kind)}, $title${status == null ? '' : ', $status'}',
         child: Opacity(
           opacity: done ? .62 : 1,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
-            decoration: BoxDecoration(
-              color: onScreens ? colors.accent.withValues(alpha: .14) : null,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: onScreens
-                    ? colors.accent
-                    : isNext
-                    ? colors.accent.withValues(alpha: .5)
-                    : colors.border,
+          child: RowDrag(
+            index: index,
+            enabled: enabled,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
+              decoration: BoxDecoration(
+                color: onScreens ? colors.accent.withValues(alpha: .14) : null,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: onScreens
+                      ? colors.accent
+                      : isNext
+                      ? colors.accent.withValues(alpha: .5)
+                      : colors.border,
+                ),
               ),
-            ),
-            child: LayoutBuilder(
-              builder: (context, space) {
-                // A phone, or large text: the buttons go under the words.
-                final narrow = space.maxWidth < 340;
-                final head = Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (drag)
-                      ReorderableDragStartListener(
-                        index: index,
-                        child: Tooltip(
-                          message: 'Drag to move “$title”',
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.grab,
-                            child: Icon(
-                              Icons.drag_indicator,
-                              key: ValueKey('plan-drag-${entry.number}'),
-                              size: 20,
-                              color: colors.muted,
+              child: LayoutBuilder(
+                builder: (context, space) {
+                  // A phone, or large text: the buttons go under the words.
+                  final narrow = space.maxWidth < 340;
+                  final head = Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (drag)
+                        NoRowDrag(
+                          child: ReorderableDragStartListener(
+                            index: index,
+                            child: Tooltip(
+                              message: 'Drag to move “$title”',
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.grab,
+                                child: Icon(
+                                  Icons.drag_indicator,
+                                  key: ValueKey('plan-drag-${entry.number}'),
+                                  size: 20,
+                                  color: colors.muted,
+                                ),
+                              ),
                             ),
                           ),
                         ),
+                      lead(),
+                      const SizedBox(width: 6),
+                      Icon(
+                        planKindIcon(kind),
+                        size: 18,
+                        color: colors.muted,
+                        semanticLabel: _kindWords(kind),
                       ),
-                    lead(),
-                    const SizedBox(width: 6),
-                    Icon(
-                      planKindIcon(kind),
-                      size: 18,
-                      color: colors.muted,
-                      semanticLabel: _kindWords(kind),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: words),
-                    if (!narrow) ...[
-                      const SizedBox(width: 8),
-                      sendButton,
-                      const SizedBox(width: 2),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: moves(stacked: true),
-                      ),
-                      remove,
+                      const SizedBox(width: 10),
+                      Expanded(child: words),
+                      if (!narrow) ...[
+                        const SizedBox(width: 8),
+                        sendButton,
+                        const SizedBox(width: 2),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: moves(stacked: true),
+                        ),
+                        remove,
+                      ],
                     ],
-                  ],
-                );
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    head,
-                    if (narrow)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          sendButton,
-                          ...moves(stacked: false),
-                          remove,
-                        ],
-                      ),
-                    if (!entry.inLibrary)
-                      Wrap(
-                        children: [
-                          TextButton(
-                            key: ValueKey('plan-next-${entry.number}'),
-                            style: compactButtons,
-                            onPressed: enabled ? () => _extend(context) : null,
-                            child: const Text('+ next verse'),
+                  );
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      head,
+                      if (narrow)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            sendButton,
+                            ...moves(stacked: false),
+                            remove,
+                          ],
+                        ),
+                      if (!entry.inLibrary)
+                        NoRowDrag(
+                          child: Wrap(
+                            children: [
+                              TextButton(
+                                key: ValueKey('plan-next-${entry.number}'),
+                                style: compactButtons,
+                                onPressed: enabled
+                                    ? () => _extend(context)
+                                    : null,
+                                child: const Text('+ next verse'),
+                              ),
+                              TextButton(
+                                key: ValueKey('plan-chapter-${entry.number}'),
+                                style: compactButtons,
+                                onPressed: enabled
+                                    ? () => _extend(context, whole: true)
+                                    : null,
+                                child: const Text('Whole chapter'),
+                              ),
+                              TextButton(
+                                key: ValueKey('plan-save-${entry.number}'),
+                                style: compactButtons,
+                                onPressed: enabled && !entry.saved
+                                    ? () => _save(context)
+                                    : null,
+                                child: Text(
+                                  entry.saved
+                                      ? 'In Library'
+                                      : 'Save to Library',
+                                ),
+                              ),
+                            ],
                           ),
-                          TextButton(
-                            key: ValueKey('plan-chapter-${entry.number}'),
-                            style: compactButtons,
-                            onPressed: enabled
-                                ? () => _extend(context, whole: true)
-                                : null,
-                            child: const Text('Whole chapter'),
-                          ),
-                          TextButton(
-                            key: ValueKey('plan-save-${entry.number}'),
-                            style: compactButtons,
-                            onPressed: enabled && !entry.saved
-                                ? () => _save(context)
-                                : null,
-                            child: Text(
-                              entry.saved ? 'In Library' : 'Save to Library',
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                );
-              },
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

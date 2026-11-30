@@ -261,18 +261,59 @@ class ScriptureSearchController extends ChangeNotifier {
     return _highlight < e.length ? e[_highlight] : null;
   }
 
-  /// Puts a Bible hit on the end of today's plan; with [send] also on the
-  /// screens. Returns the plan's entry.
-  PlanEntry? addToPlan(SearchHit hit, {bool send = false}) {
+  /// The reading a Bible hit stands for, or null when it cannot be read.
+  BibleReading? _readingOf(SearchHit hit) {
     final index = ScriptureIndex.of();
     if (index == null) return null;
-    final BibleReading reading;
     try {
-      reading = index.bible.read(referenceText(hit.passage));
+      return index.bible.read(referenceText(hit.passage));
     } on RuleError {
       return null;
     }
+  }
+
+  /// What Enter, a tap, Ctrl+Enter or the button on a found passage does:
+  /// [send] is true for the one that shows it on the screens. With Enter
+  /// sends to the screens on, that only shows it (and keeps it in Recent):
+  /// the plan is added to by the other one. With the setting off, adding to
+  /// the plan is what Enter and a tap do, and the other also shows it.
+  PlanEntry? choose(SearchHit hit, {required bool send}) {
+    final reading = _readingOf(hit);
+    return reading == null ? null : chooseReading(reading, send: send);
+  }
+
+  /// [choose] for a passage that is already read (a Recent chip).
+  PlanEntry? chooseReading(BibleReading reading, {required bool send}) {
+    if (send && app.state.bibleEnterSends) {
+      showReading(reading);
+      return null;
+    }
     return openReading(reading, send: send);
+  }
+
+  /// Puts a Bible hit on the end of today's plan; with [send] also on the
+  /// screens. Returns the plan's entry.
+  PlanEntry? addToPlan(SearchHit hit, {bool send = false}) {
+    final reading = _readingOf(hit);
+    return reading == null ? null : openReading(reading, send: send);
+  }
+
+  /// Puts [reading] on the screens and in Recent without putting it in
+  /// today's plan. A passage the plan has already is sent from there.
+  void showReading(BibleReading reading) {
+    final plan = TodaysPlan.of(app);
+    for (final e in plan.items) {
+      if (!e.inLibrary &&
+          e.reference == reading.reference &&
+          e.version == reading.version) {
+        plan.send(e.number);
+        return;
+      }
+    }
+    app.lyrics
+      ..selectedId = null
+      ..showTransient(shownPassage(reading), 0);
+    ScriptureMemory.of(app).sent(reading);
   }
 
   /// Puts [reading] on the end of today's plan, and on the screens with

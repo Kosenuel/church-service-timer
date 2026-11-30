@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:church_service_timer/shared/finish.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
+import 'package:church_service_timer/shared/row_drag.dart';
 import 'package:church_service_timer/live/running_service_bar.dart';
 import 'package:church_service_timer/shared/time_picker.dart';
 import 'package:church_service_timer/shared/choice_field.dart';
@@ -588,8 +589,7 @@ class TemplateEditorState extends State<TemplateEditor> {
             ),
           ),
           // Only when there is something to reorder.
-          if (segments.length > 1)
-            Text('Drag the handle to reorder', style: muted),
+          if (segments.length > 1) Text('Drag a row to reorder', style: muted),
         ],
       ),
       // Only when past services can actually suggest something;
@@ -625,6 +625,7 @@ class TemplateEditorState extends State<TemplateEditor> {
           child: ReorderableListView.builder(
             shrinkWrap: true,
             buildDefaultDragHandles: false,
+            proxyDecorator: dragProxy,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: segments.length,
             onReorderItem: (a, b) => change(() {
@@ -646,60 +647,71 @@ class TemplateEditorState extends State<TemplateEditor> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (i > 0) const AppDivider(),
-                    InkWell(
-                      onTap: () => segment(index: i),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
-                        child: Row(
-                          children: [
-                            ReorderableDragStartListener(
-                              index: i,
-                              child: Padding(
-                                padding: const EdgeInsets.all(10),
-                                child: Icon(
-                                  Icons.drag_indicator,
-                                  color: colors.muted,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    s.name,
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
+                    RowDrag(
+                      index: i,
+                      child: InkWell(
+                        onTap: () => segment(index: i),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+                          child: Row(
+                            children: [
+                              NoRowDrag(
+                                child: ReorderableDragStartListener(
+                                  index: i,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(10),
+                                    child: Icon(
+                                      Icons.drag_indicator,
+                                      color: colors.muted,
                                     ),
                                   ),
-                                  if (detail.isNotEmpty)
-                                    Text(detail, style: muted),
-                                ],
-                              ),
-                            ),
-                            ActionChip(
-                              key: ValueKey('segment-duration-$i'),
-                              label: Text(
-                                formatTime(s.durationMs),
-                                style: const TextStyle(
-                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
-                              onPressed: () => editDuration(i),
-                            ),
-                            IconButton(
-                              tooltip: 'Remove segment',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () =>
-                                  change(() => segments.removeAt(i)),
-                              icon: Icon(
-                                Icons.close,
-                                size: 18,
-                                color: colors.muted,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.name,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if (detail.isNotEmpty)
+                                      Text(detail, style: muted),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                              NoRowDrag(
+                                child: ActionChip(
+                                  key: ValueKey('segment-duration-$i'),
+                                  label: Text(
+                                    formatTime(s.durationMs),
+                                    style: const TextStyle(
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  onPressed: () => editDuration(i),
+                                ),
+                              ),
+                              NoRowDrag(
+                                child: IconButton(
+                                  tooltip: 'Remove segment',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () =>
+                                      change(() => segments.removeAt(i)),
+                                  icon: Icon(
+                                    Icons.close,
+                                    size: 18,
+                                    color: colors.muted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

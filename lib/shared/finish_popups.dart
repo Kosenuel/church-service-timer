@@ -28,7 +28,14 @@ class FinishPopups extends InheritedTheme {
   @override
   Widget wrap(BuildContext context, Widget child) => FinishPopups(
     wallKey: wallKey,
-    child: FinishPopupFrame(wallKey: wallKey, child: child),
+    // Only a route (a dialog, sheet or menu) is a popup. The dragged copy of
+    // a row of a reorderable list is also built with these themes captured,
+    // but it is a bare entry of the overlay: a frame round it breaks the
+    // overlay's layout (its Positioned needs the overlay as its parent), and
+    // the whole window went blank for as long as the row was held.
+    child: ModalRoute.of(context) == null
+        ? child
+        : FinishPopupFrame(wallKey: wallKey, child: child),
   );
 
   @override

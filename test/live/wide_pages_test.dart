@@ -180,7 +180,8 @@ void main() {
     await standingBy(t);
     await t.tap(find.byKey(const ValueKey('desktop-tab-3')));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('settings-three-columns')),
+    expect(
+      find.byKey(const ValueKey('settings-three-columns')),
       findsOneWidget,
     );
     expect(t.takeException(), isNull);

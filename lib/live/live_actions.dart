@@ -277,13 +277,11 @@ extension LiveActions on HomeState {
     if (!await c.act('start', revision: revision) || !mounted) return;
     final id = c.state.session.id;
     final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
+    showAppSnack(
+      messenger,
+      appSnackBar(
         key: const ValueKey('undo-start'),
         duration: const Duration(seconds: 8),
-        // An action normally keeps a snackbar up until tapped.
-        persist: false,
         content: Text(
           '${c.state.session.timeline!.segments.first.name} started',
         ),

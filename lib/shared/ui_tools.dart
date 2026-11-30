@@ -1,6 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 
+/// How long a message at the foot of the page stays when it has no choice
+/// of its own.
+const appSnackDuration = Duration(seconds: 6);
+
+/// A message at the foot of the page that leaves by itself after
+/// [duration] and has a small close button. Flutter keeps a snack bar that
+/// has an action up until it is tapped unless told not to; every message
+/// with an action is built here so none of them stays for ever.
+SnackBar appSnackBar({
+  Key? key,
+  required Widget content,
+  SnackBarAction? action,
+  Duration duration = appSnackDuration,
+}) => SnackBar(
+  key: key,
+  content: content,
+  action: action,
+  duration: duration,
+  persist: false,
+  showCloseIcon: true,
+);
+
+/// Shows [bar] in place of any message still showing, so a newer message
+/// does not wait behind an older one.
+void showAppSnack(ScaffoldMessengerState messenger, SnackBar bar) => messenger
+  ..hideCurrentSnackBar()
+  ..showSnackBar(bar);
+
 /// A focusable explanation for a disabled action. The real control stays
 /// disabled; tapping or activating this wrapper never executes its action.
 class UnavailableAction extends StatelessWidget {
