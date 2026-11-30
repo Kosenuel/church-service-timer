@@ -45,6 +45,20 @@ Newest first. Each release links to its full guide in `docs/history/`. Dates are
   - **Scripture text always fits.** Slides are cut once by the host, so every screen shows the same verses on the same slide, and a screen of another shape scales the words down to fit. With the countdown in the corner, a Bible slide sits a little lower so it never touches it. Paired screens and web screens on an older version show the same words, with their verse numbers as before and the footer as one line naming the verses showing.
   - **Paste from another translation.** The Add row is now **+ Song** and **+ Announcement**, because searching finds and saves King James passages. On the **Bible verses** tab, **Paste from another translation** opens the paste box for a translation that does not come with the app (NLT, NIV, ESV). Passages you saved before still open with **Edit**.
 
+## 0.40.0-beta.1, 30/November/2026
+
+A first test version of 0.40. Please try these on the PC and phone before the real 0.40.0:
+
+- **Speed with a finish on.** On **Cashmere**, **Plastic**, **Bridge console** and **Glass**, scroll Reports and Settings and move from page to page. The first visit to each page should no longer hitch. Open a Settings sub-page too and say if that one still feels heavy.
+- **Bible passages.** On Slides, type a passage and press **Enter**: it should be on the screens. Then type just `18` to stay in the same chapter. Try **Verses per slide** in Look (Fill the screen, One, Two, Three), and press **Next** past the end of a passage: it should carry on one verse at a time, with the passage you asked for at the bottom left and the verses showing at the bottom right.
+- **Standby, Panic and Go back.** Choose a **Standby** screen, press **Clear** and check the screens show it. Press **P** for Panic (the church logo, or the sermon title, or Welcome) and **Backspace** to go back. The **Next** box should show what Next will put up.
+- **Today's plan.** Add songs and passages to the plan, reorder them with the arrows (and by dragging on the PC), and use **Next in plan** (or **N**). Try **Paste the preacher's references** with a list such as `John 3:16; Rom 8:28-30, Ps 23`.
+- **The Library.** Sort it, add tags, archive something, select several rows and undo. Add a song by pasting its words and check it splits into sections with an order of play. Save a set of passages from the plan. Give an announcement dates. Try **Export** and **Import** from the menu over the list: the file boxes have not been tried on a real PC or phone.
+- **On a phone.** After changing something in the Library, check you can reach **Undo**.
+- **A new install starts on Cashmere.** Yours should have kept the finish it had.
+
+The full notes for these are under **Unreleased** above and move into 0.40.0.
+
 ## 0.39.0, 24/November/2026
 
 - **Screens is one click away on a computer or tablet, and pages use the whole window.** **Screens** is now a page in the side bar (or the tabs along the top in a desktop layout), like the others, so you no longer go through Live to reach it. **The order of the pages changed:** Live, Slides, Screens, Programs, Reports, Settings, so what you use during a service comes first. **Programs** has moved to after Screens (after Slides on a phone, whose bottom bar is now Live, Slides, Programs, Reports, Settings). The Screens buttons on Live, in Slides and in Settings, and **Screens** in Commands (Ctrl+K), all take you to that same page. On a phone the bottom bar keeps its five places and Screens stays a button on Live. The Screens page used to leave the right third of a wide window empty. Its groups now sit in as many columns as fit (a group never narrower than about 340), the cards of a row share the width, and the scenes and the list of screens use the full width too, so 1366 and 1920 pixel windows are full. **Screens & devices** in Settings fills its panes the same way: the cards fill the left pane, and before you share, the web screens pane is narrow so the cards get the room. The Settings page itself now runs across a wide window, in three columns when there is room, instead of stopping at 1200 pixels.
