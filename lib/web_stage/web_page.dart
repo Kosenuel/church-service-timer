@@ -141,7 +141,8 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
 @keyframes ly-twinkle { 0%, 100% { opacity:.1; } 50% { opacity:.95; } }
 @keyframes ly-rise { 0% { opacity:0; transform:translateY(0) scale(.7); } 15% { opacity:.8; } 100% { opacity:0; transform:translateY(-45cqw) scale(1.25); } }
 @media (prefers-reduced-motion: reduce) { #lyr .bgl, #lyr .fx i { animation:none !important; } }
-#lyr .words { position:absolute; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; color:#fff; font-family:Roboto, system-ui, "Segoe UI", sans-serif; font-weight:500; line-height:1.22; text-shadow:0 .2cqw 1.2cqw rgba(0,0,0,.65); }
+#lyr .words { position:absolute; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; color:#fff; font-family:Roboto, system-ui, "Segoe UI", sans-serif; font-weight:500; line-height:1.22; text-shadow:0 .3cqw 1.8cqw rgba(0,0,0,.6), 0 .15cqw .4cqw rgba(0,0,0,.8); }
+#lyr.noshadow .words { text-shadow:none; }
 #lyr .words div { max-width:100%; white-space:normal; overflow-wrap:normal; word-break:normal; text-wrap:balance; }
 #lyr .words .num { font-size:.55em; font-weight:700; color:var(--ly-accent); vertical-align:super; line-height:0; }
 #lyr .words .foot { width:100%; display:flex; flex-wrap:wrap; justify-content:space-between; column-gap:1em; }
@@ -1164,12 +1165,12 @@ function renderLyrics(s) {
   const w = window.innerWidth, h = window.innerHeight;
   // A cue band over the slide (see renderSlideCue): the words keep clear.
   const cueEdge = s.slideCue ? s.slideCue.position : '';
-  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.logo, l.logoKey, cueEdge, w, h].join('|');
+  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.shadow, l.logo, l.logoKey, cueEdge, w, h].join('|');
   if (lyr.dataset.key === key) return true;
   lyr.dataset.key = key;
   const bg = String(l.bg || 'black'), dark = bg === 'linen';
   const motion = bg.startsWith('photo:') ? (LY_PHOTO_MOTION[bg.slice(6)] || 'zoom') : bg.startsWith('custom:') ? 'zoom' : (LY_MOTION[bg] || '');
-  lyr.classList.toggle('move', l.motion !== false); lyr.classList.toggle('dark', dark); lyr.classList.toggle('left', l.align === 'left');
+  lyr.classList.toggle('move', l.motion !== false); lyr.classList.toggle('dark', dark); lyr.classList.toggle('noshadow', l.shadow === false); lyr.classList.toggle('left', l.align === 'left');
   lyr.style.setProperty('--ly-accent', dark ? '#7a4e0c' : '#f5d88c');
   lyBackground(bg);
   const layer = $('lyrBg'); layer.className = 'bgl' + (motion && motion !== 'twinkle' && motion !== 'embers' ? ' a-' + motion : motion ? ' a-zoom' : '');

@@ -1040,6 +1040,11 @@ class LyricsLook {
   /// [standbyChoices]. One setting for the whole app.
   final String standby;
   final int dim;
+
+  /// A soft drop shadow behind every word on the slides, so they stay
+  /// readable on bright or busy pictures. One setting for the whole app,
+  /// on unless turned off.
+  final bool shadow;
   final bool chip, toSecond, toWeb, toStage;
   const LyricsLook({
     this.background = 'mountain_dusk',
@@ -1050,6 +1055,7 @@ class LyricsLook {
     this.motion = 'gentle',
     this.versesPerSlide = 'fill',
     this.standby = 'countdown',
+    this.shadow = true,
     this.toSecond = true,
     this.toWeb = true,
     this.toStage = false,
@@ -1067,6 +1073,7 @@ class LyricsLook {
     String? motion,
     String? versesPerSlide,
     String? standby,
+    bool? shadow,
     bool? toSecond,
     bool? toWeb,
     bool? toStage,
@@ -1079,6 +1086,7 @@ class LyricsLook {
     motion: motion ?? this.motion,
     versesPerSlide: versesPerSlide ?? this.versesPerSlide,
     standby: standby ?? this.standby,
+    shadow: shadow ?? this.shadow,
     toSecond: toSecond ?? this.toSecond,
     toWeb: toWeb ?? this.toWeb,
     toStage: toStage ?? this.toStage,
@@ -1095,6 +1103,7 @@ class LyricsLook {
     // and backed up exactly as before.
     if (versesPerSlide != 'fill') 'versesPerSlide': versesPerSlide,
     if (standby != 'countdown') 'standby': standby,
+    if (!shadow) 'shadow': false,
     'second': toSecond,
     'web': toWeb,
     'stage': toStage,
@@ -1142,6 +1151,7 @@ class LyricsLook {
         versesPerSlideChoices.containsKey,
       ),
       standby: pick<String>('standby', d.standby, standbyChoices.containsKey),
+      shadow: pick<bool>('shadow', d.shadow, (_) => true),
       toSecond: pick<bool>('second', d.toSecond, (_) => true),
       toWeb: pick<bool>('web', d.toWeb, (_) => true),
       toStage: pick<bool>('stage', d.toStage, (_) => true),
@@ -1385,5 +1395,6 @@ Json standbyAsSlide(Json standby) {
     'size': standby['size'],
     'align': standby['align'],
     'motion': standby['motion'],
+    if (standby.containsKey('shadow')) 'shadow': standby['shadow'],
   };
 }
