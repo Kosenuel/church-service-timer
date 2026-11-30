@@ -863,6 +863,13 @@ Json webLyrics(Map l) {
       'reference': text('reference', 120),
       'title': text('title', 120),
       'detail': text('detail', 160),
+      // A Bible slide's footer in two parts, and whether it is a verse
+      // past the passage asked for. Left out by an older host.
+      if (text('passage', 120).isNotEmpty && text('shown', 80).isNotEmpty) ...{
+        'passage': text('passage', 120),
+        'shown': text('shown', 80),
+      },
+      if (l['beyond'] == true) 'beyond': true,
     },
     'bg':
         bg is String &&
