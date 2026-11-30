@@ -4,7 +4,6 @@ import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
-import 'package:church_service_timer/shared/ui_tools.dart';
 import 'package:flutter/material.dart';
 
 // The pieces of the Slides page's output pane and Library that are laid
@@ -52,8 +51,8 @@ String lyricLookSummary(LyricsLook look) => [
   if (look.chip) 'Countdown',
 ].join(' · ');
 
-/// Marks the header of a [SlidesFold], so the page's keys can leave Space
-/// to it: Space opens and closes a focused row instead of moving on a
+/// Marks a cell of the strip of settings, so the page's keys can leave Space
+/// to it: Space opens and closes a focused cell instead of moving on a
 /// slide.
 class SlidesFoldHeader extends StatelessWidget {
   final Widget child;
@@ -62,155 +61,11 @@ class SlidesFoldHeader extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// Whether the keyboard is on the header of a row that folds open.
+/// Whether the keyboard is on a cell of the strip of settings.
 bool slidesFoldHasFocus() =>
     FocusManager.instance.primaryFocus?.context
         ?.findAncestorWidgetOfExactType<SlidesFoldHeader>() !=
     null;
-
-/// A row of the output pane that opens in place: a quiet name, what is
-/// chosen now, and a chevron (or [action], such as Change). Tab reaches
-/// it, Enter or Space opens and closes it, and a screen reader hears
-/// whether it is open.
-class SlidesFold extends StatelessWidget {
-  final String name, value;
-  final bool open;
-  final VoidCallback onToggle;
-  final Widget body;
-
-  /// Beside the value: the Background row's swatch.
-  final Widget? swatch;
-
-  /// In place of the chevron, words such as Change.
-  final String? action;
-  final Color? valueColor;
-
-  /// Set closer (a short window), so the output pane needs no scrolling.
-  final bool dense;
-  const SlidesFold({
-    super.key,
-    this.dense = false,
-    required this.name,
-    required this.value,
-    required this.open,
-    required this.onToggle,
-    required this.body,
-    this.swatch,
-    this.action,
-    this.valueColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = appColors(context);
-    final header = SlidesFoldHeader(
-      child: MergeSemantics(
-        child: Semantics(
-          button: true,
-          expanded: open,
-          child: InkWell(
-            key: key is ValueKey<String>
-                ? ValueKey('${(key as ValueKey<String>).value}-header')
-                : null,
-            borderRadius: BorderRadius.circular(8),
-            onTap: onToggle,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 4,
-                vertical: dense ? 7 : 12,
-              ),
-              child: LayoutBuilder(
-                builder: (context, space) {
-                  final label = Text(
-                    name.toUpperCase(),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: sectionLabelStyle(context),
-                  );
-                  // In a narrow card (a phone, large text) the value goes
-                  // under the name, the same for every row.
-                  final stacked =
-                      space.maxWidth <
-                      MediaQuery.textScalerOf(context).scale(380);
-                  final shown = Text(
-                    value,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: stacked ? TextAlign.left : TextAlign.right,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: valueColor ?? colors.muted,
-                    ),
-                  );
-                  return Row(
-                    children: [
-                      if (stacked)
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [label, const SizedBox(height: 2), shown],
-                          ),
-                        )
-                      else ...[
-                        label,
-                        const SizedBox(width: 12),
-                        Expanded(child: shown),
-                      ],
-                      if (swatch != null) ...[
-                        const SizedBox(width: 8),
-                        ExcludeSemantics(child: swatch!),
-                      ],
-                      const SizedBox(width: 8),
-                      if (action != null)
-                        Text(
-                          open ? 'Done' : action!,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: colors.accent,
-                          ),
-                        )
-                      else
-                        ExcludeSemantics(
-                          child: AnimatedRotation(
-                            turns: open ? .5 : 0,
-                            duration: reduceAppMotion(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 150),
-                            child: Icon(
-                              Icons.expand_more,
-                              size: 20,
-                              color: colors.muted,
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        if (open)
-          Padding(
-            key: key is ValueKey<String>
-                ? ValueKey('${(key as ValueKey<String>).value}-body')
-                : null,
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
-            child: body,
-          ),
-      ],
-    );
-  }
-}
 
 /// A hairline between the rows of the output pane.
 class SlidesHairline extends StatelessWidget {
@@ -470,6 +325,13 @@ class _Kbd extends StatelessWidget {
 class SlidesSafetyRow extends StatelessWidget {
   final bool enabled, canGoBack, keyHints;
   final VoidCallback onBack, onPanic;
+
+  /// Holding Panic, or a right-click on it, opens the choice of what it
+  /// shows.
+  final VoidCallback? onPanicChoose;
+
+  /// Panic's screen is the one showing.
+  final bool panicking;
   const SlidesSafetyRow({
     super.key,
     required this.enabled,
@@ -477,6 +339,8 @@ class SlidesSafetyRow extends StatelessWidget {
     required this.keyHints,
     required this.onBack,
     required this.onPanic,
+    this.onPanicChoose,
+    this.panicking = false,
   });
 
   @override
@@ -489,8 +353,11 @@ class SlidesSafetyRow extends StatelessWidget {
       required String tooltip,
       required VoidCallback? onPressed,
       Color? color,
+      VoidCallback? onChoose,
+      bool lit = false,
     }) {
       final style = OutlinedButton.styleFrom(
+        backgroundColor: lit ? color?.withValues(alpha: .18) : null,
         minimumSize: const Size(0, 40),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -500,31 +367,38 @@ class SlidesSafetyRow extends StatelessWidget {
             : BorderSide(color: color.withValues(alpha: .7)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       );
-      return MergeSemantics(
-        child: Tooltip(
-          message: tooltip,
-          child: OutlinedButton(
-            key: ValueKey(key),
-            style: style,
-            onPressed: onPressed,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  if (keyHints) ...[const SizedBox(width: 8), _Kbd(keyName)],
-                ],
+      final pressed = OutlinedButton(
+        key: ValueKey(key),
+        style: style,
+        onPressed: onPressed,
+        onLongPress: onChoose,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
+              if (keyHints) ...[const SizedBox(width: 8), _Kbd(keyName)],
+            ],
+          ),
+        ),
+      );
+      return MergeSemantics(
+        child: Semantics(
+          toggled: key == 'lyrics-panic' ? lit : null,
+          child: Tooltip(
+            message: tooltip,
+            child: onChoose == null
+                ? pressed
+                : GestureDetector(onSecondaryTap: onChoose, child: pressed),
           ),
         ),
       );
@@ -548,8 +422,11 @@ class SlidesSafetyRow extends StatelessWidget {
             key: 'lyrics-panic',
             label: 'Panic',
             keyName: 'P',
-            tooltip: 'Put the safe screen on every screen at once',
+            tooltip:
+                'Put the safe screen on every screen at once. Press and hold, or right-click, to choose what it shows',
             onPressed: enabled ? onPanic : null,
+            onChoose: enabled ? onPanicChoose : null,
+            lit: panicking,
             color: colors.error,
           ),
         ),
@@ -582,6 +459,12 @@ class SlidesNextBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = appColors(context);
     final field = this.field;
+    final label = TextStyle(
+      fontSize: 11,
+      letterSpacing: 1.1,
+      fontWeight: FontWeight.w600,
+      color: colors.muted,
+    );
     return Semantics(
       container: true,
       label: field == null ? empty : 'Next: $title. $detail',
@@ -599,7 +482,7 @@ class SlidesNextBox extends StatelessWidget {
               children: [
                 if (field != null) ...[
                   SizedBox(
-                    width: 80,
+                    width: 84,
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
                       child: ClipRRect(
@@ -615,46 +498,46 @@ class SlidesNextBox extends StatelessWidget {
                 ],
                 Expanded(
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: field == null ? 0 : 45,
-                    ),
+                    // The picture's height, so the box is the same height
+                    // with or without one.
+                    constraints: const BoxConstraints(minHeight: 47),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: field == null
-                          ? [
-                              Text(
-                                empty,
-                                key: const ValueKey('lyrics-next-empty'),
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: colors.muted,
-                                ),
-                              ),
-                            ]
-                          : [
-                              Text(
-                                title,
-                                key: const ValueKey('lyrics-next-title'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                detail,
-                                key: const ValueKey('lyrics-next-detail'),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colors.muted,
-                                ),
-                              ),
-                            ],
+                      children: [
+                        Text(
+                          'NEXT',
+                          key: const ValueKey('lyrics-next-label'),
+                          style: label,
+                        ),
+                        if (field == null)
+                          Text(
+                            empty,
+                            key: const ValueKey('lyrics-next-empty'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: colors.muted),
+                          )
+                        else ...[
+                          Text(
+                            title,
+                            key: const ValueKey('lyrics-next-title'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            detail,
+                            key: const ValueKey('lyrics-next-detail'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: colors.muted),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
@@ -873,21 +756,4 @@ class SlidesAddRow extends StatelessWidget {
       },
     );
   }
-}
-
-/// A small copy of the background for the Background row.
-class LyricBackgroundSwatch extends StatelessWidget {
-  final Widget thumb;
-  const LyricBackgroundSwatch({super.key, required this.thumb});
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 34,
-    height: 20,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(5),
-      border: Border.all(color: appColors(context).border),
-    ),
-    child: thumb,
-  );
 }
