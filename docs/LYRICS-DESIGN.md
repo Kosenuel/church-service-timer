@@ -134,10 +134,10 @@ pieces laid out on their own).
   on one row do they become + Song and + Notice, and only if those do not
   fit either do they wrap. Their tooltips and screen-reader names always
   say the whole thing. King James passages are found and saved from the
-  search box (Save to Library in Ready), so there is no button for them;
+  search box (Save to Library in Today's plan), so there is no button for them;
   the **Bible verses** tab has **Paste from another translation** at the
   top of its list instead.
-- **Slides** (middle): the Ready tray, the item's title with its list
+- **Slides** (middle): Today's plan, the item's title with its list
   line under it and Edit, the slide grid, and the keys as one quiet line
   under it (on a touch screen, "Tap a slide to show it").
 - **On the screens now** (right; on a phone the preview card, the rows
@@ -226,9 +226,10 @@ look that named one falls back to Midnight.
 
 Kept on this device only, like `slidesTab` (in `AppState`, removed in
 `exportBackup`, untouched by a restore, missing reads as the default):
-`bibleEnterSends`, the Enter sends to the screens setting (default on).
-Kept in memory only, with the app's controller and like the Ready tray: the
-last passage sent or readied and the last ten sent (`ScriptureMemory`).
+`bibleEnterSends`, the Enter sends to the screens setting (default on), and
+`todaysPlan`, Today's plan (see Today's plan; no plan by default).
+Kept in memory only, with the app's controller: the
+last passage sent or added to the plan and the last ten sent (`ScriptureMemory`).
 
 What is showing now (the item, the slide, Black) is kept in memory only
 (`LyricsController`): it is not saved, so a restart starts with no
@@ -348,17 +349,20 @@ those keys never touch the timer, and on Live they never change a slide.
 **P** is Panic and **Backspace** is Go back (see Standby screens, Panic and
 Go back below); like the others they do nothing while a text box has the
 keyboard, so a P or a Backspace typed into the sermon title is only typing.
+**N** is Next in plan (see Today's plan): it puts the next item of the plan on
+the screens, and does nothing at the end of the plan.
 The page shows its keys in the line under the slides, and under the
 words of each of the four buttons on a computer. Space on a focused row
 that folds open opens or closes it instead (see The Slides page).
 
-## Scripture search and the Ready tray
+## Scripture search and Today's plan
 
 A search box on the Slides page finds verses as the operator types, by
 reference or by words, entirely on the device, and puts a verse on the
 screens in one or two taps. Code: `lib/domain/bible_search.dart` (the
 index and the search, plain Dart), `lib/lyrics/scripture_search*.dart`
-(the box, its results, the phone sheet) and `lib/lyrics/ready_tray.dart`.
+(the box, its results, the phone sheet) and `lib/lyrics/todays_plan.dart`,
+`plan_panel.dart` and `plan_paste.dart` (see Today's plan).
 
 ### One box or two
 
@@ -470,41 +474,109 @@ matches); and modern translations' wording is not searched, only the
 KJV's. "Which" and "who" are one word, so a search for "who" also finds
 "which".
 
-### The Ready tray
+### Today's plan (0.40)
 
-`ReadyTray` (`ChangeNotifier`, one per app controller, kept with it in an
-`Expando` so no controller file changes) holds up to 12 prepared
-passages, newest first. The API for anything that finds passages:
+The Ready tray (found passages waiting to be sent) became **Today's plan**:
+the ordered list of what is going on the screens in this service. Songs,
+announcements and saved Bible passages are added from Library rows (the
+plus button on a row; once in the plan it shows a tick and does nothing);
+a Bible passage found by search is added wherever the page used to "ready"
+one (Ctrl+Enter, the small button on a result, a tap or Enter with
+Enter sends to the screens off) and, with the setting on, when Enter sends
+it (it goes on the screens and into the plan). A thing is in the plan once:
+adding a song or passage that is there leaves it where it is. A plan holds
+40 things; a full plan lets go of the first one already shown, else the
+first.
+
+Code: `TodaysPlan` (`lib/lyrics/todays_plan.dart`, a `ChangeNotifier`, one
+per app controller kept in an `Expando`), `PlanEntry` and `TodaysPlanData`
+(`lib/domain/lyrics_plan.dart`, plain Dart), the page's parts in
+`lib/lyrics/plan_panel.dart`, the paste box in `plan_paste.dart`.
 
 ```dart
-ReadyTray.of(controller).addReady(reading, source: 'search', heardAs: null)
+TodaysPlan.of(controller).addReady(reading, source: 'search', heardAs: null)
+TodaysPlan.of(controller).addLibrary(item)
 ```
 
-`reading` is a `BibleReading`; `source` is `search`, or `listening` for a
-suggestion from the verse listener, which also passes `heardAs`, the words
-it heard; the row shows "Suggested while listening · heard as “…”".
-Adding a passage already there moves it to the front. (Sending from the
-tray, a search result or a chip also records the passage in
-`ScriptureMemory`; see Bible passages on the screens.) The tray is kept
-while the app is open, so leaving and returning to the Slides page keeps
-it, and it is **not** saved: a restart starts empty (a passage prepared
-for last Sunday is not wanted this Sunday, and the search is two keys
-away).
+An entry is either a Library item (by its id, so editing the song changes it
+in the plan; a deleted item drops out) or a passage found by search that is
+not in the Library (its verses are copied in, as the tray's were). `source`
+is `search`, or `listening` for a suggestion from the verse listener, which
+also passes `heardAs`; the row shows "Suggested while listening · heard as
+“…”". Sending a passage also records it in `ScriptureMemory`.
 
-A row has **Send**, **+ next verse** (the next chapter's first verse at a
-chapter's end), **Whole chapter**, **Save to Library** (as Bible verses,
-once) and remove. **+ next verse** and **Whole chapter** are kept beside
-Next walking on past the passage: they change the passage that was asked
-for (its title, the footer's left side, where "beyond" starts, and what Fill
-the screen may take), and keep the slide showing; Next past the end only
-looks at the following verses and never changes the passage. Send goes through `LyricsController`, which gained one
-small method, `showTransient`: the passage is a `LyricItem` that is not in
-the library (so a Send never fills it), kept by the controller while it is
-on the screens, and from there everything is the library's own path
-(`show`, `next`, `clear`, `field` for each screen, Dim, background, Send
-to, the slide cards, Black). Long passages split into slides by the
-existing verse-to-slide rules. Extending a passage that is on the screens
-keeps its slide and gives the screens the new words.
+**A row**: its number, the kind's icon, the title, a short second line (a
+song's credit and slide count, an announcement's detail line, a passage's
+first words), **Send** (its first slide, through the same `LyricsController`
+path as a Library slide; a passage goes through `showTransient`), up and
+down, and remove. On a computer there is also a drag handle. Up and down
+are real buttons that Tab reaches, so reordering works on a phone and by
+keyboard. A passage's row also has **+ next verse** (the next chapter's
+first verse at a chapter's end), **Whole chapter** and **Save to Library**
+(as Bible verses, once). **+ next verse** and **Whole chapter** change the
+passage that was asked for (its title, the footer's left side, where
+"beyond" starts and what Fill the screen may take) and keep the slide
+showing; Next past the end only looks at the following verses and never
+changes the passage. Extending a passage that is on the screens keeps its
+slide and gives the screens the new words.
+
+**Marks**: the row on the screens is outlined in the accent colour and says
+"On the screens"; a row that has been on the screens is **done**: dimmed,
+with a tick in place of its number. `LyricsController` tells the plan
+whenever anything goes up (`TodaysPlan.markShown`), so a song shown from the
+Library counts too. The row Next in plan would send is tagged NEXT.
+
+**Stepping through the plan**: Next, Space and the arrows do what they did
+(a song stops at its last slide; a passage walks on one verse at a time past
+its end, as Bible passages on the screens says). They never jump to the next
+item of the plan by themselves. The next item is offered instead:
+**Next in plan: <title>** (the first thing in the plan panel on a wide page; in the
+bar along the bottom on a phone, or the first thing in the plan where the
+bar has no room: a phone on its side, large text), and the **N** key and a
+Commands entry do the same. "Next in plan" is the item after the one on the
+screens, or, when nothing from the plan is, the first one not yet done. It
+is not shown at the end of the plan. The mockup carries on to the next row
+with Next; the owner's brief asked for a deliberate step instead, because a
+walk past a passage's end and a song's last slide are both easy to overshoot.
+
+**Paste the preacher's references**: opens a box. The text is read by
+`parseReferenceList` (`lib/domain/bible.dart`, on top of
+`parseBibleReference`): pieces are separated by semicolons, new lines and
+commas (a comma between two numbers is "3,16", chapter and verse, so it does
+not separate); each is read as the search box reads a reference, with its
+abbreviations, "v." and "vv." and a spelling it can put right; a leading
+bullet or "1." and a trailing translation or "ff" are ignored; a piece of
+only numbers carries on from the one before ("John 3:16, 18", "John 3:16; v.
+18-20", "Rom 8:28; 4:1-3", "Psalm 23, 24"). The preview lists every line: a
+tick and the passage as it will be shown (with "You typed …" when that
+differs), or a cross, the line, and what is wrong in the words the search box
+uses; each is checked against the Bible (a chapter that is not there is a line
+not understood). Add puts the understood ones on the end of the plan, in
+order, and says how many were already there. "Save as a set" in the mockup
+belongs to the named verse sets of the Library (part 4) and is not here.
+
+**One service**: the plan is for one service, kept in memory while the app is
+open and saved on this device only (`AppState.todaysPlan`: removed in
+`exportBackup`, untouched by a restore, a missing or odd value reads as no
+plan, one bad entry is dropped and the rest kept), after every change, so a
+crash or restart in the middle of a service gets it back. It remembers the
+day it was started (the local day of its first item). **The rule**: when a
+service is running that started on a later day than the plan, the plan
+offers to be cleared ("This plan is from Sunday 22 Nov. Start fresh for
+today's service?" with **Clear the plan** and **Keep it for today**). It is
+never cleared by itself, never offered while no service runs (a plan made the
+evening before is safe), and never for a Quick timer. **Clear the plan**
+(also always at the foot of the plan) and removing one item both say so with
+an Undo.
+
+On a phone the plan is a card under the picture (so what is on the screens is
+the first thing seen, and the plan a short scroll down); its rows show all of
+them. A long plan on a wide page scrolls inside its panel (at most half of the
+window's height) so the slides below it stay in reach, and the row that has
+just gone on the screens scrolls itself into view.
+
+A passage found by search that is not in the Library has no Edit button
+(nothing to edit); a song, announcement or saved passage has.
 
 ### Keys and Commands
 
@@ -512,29 +584,29 @@ On the Slides page, **/** or **Ctrl+F** puts the keyboard in the box (on
 a phone with a keyboard, opens the sheet); Ctrl+F also from inside it.
 In the box: **Up** and **Down** move the highlight, **Enter** chooses the
 highlighted result (a Bible passage is **sent to the screens**, or with
-the setting Enter sends to the screens off, put in Ready; a Library line
+the setting Enter sends to the screens off, added to Today's plan; a Library line
 is selected), **Ctrl+Enter** does the other of the two for a passage (and
 sends a Library line), **Esc** clears the box; a second Esc (box empty) hands
 the keyboard back to the slides, so the arrow keys work without a click (and
 it never clears the slide on the screens: that is the third Esc). After
 Enter on a passage the box is emptied and keeps the keyboard, ready for
 just a verse number. Tapping a result does what Enter does, and the small
-button on it does the other (a playlist icon, "Put in Ready, without
+button on it does the other (a playlist icon, "Add to today's plan, without
 showing it", with the setting on; the play button, "Send now", with it off,
 where a second tap soon after the first also sends, as before). **Search the
 Bible** is in Commands under Go to. Neither key clashes with an existing
 one (`/` was unused; `?` is Shift+/). Before 0.40 Enter put a passage in
-Ready and Ctrl+Enter sent it; the setting brings that back.
+the Ready tray and Ctrl+Enter sent it; the setting brings that back.
 
 ### Phone
 
 The Slides page starts with a search field. It opens a full-height sheet
 (its own box, results below, the keyboard above them); tapping a verse
-does what Enter does (sends it, or readies it with the setting off) and
+does what Enter does (sends it, or adds it to the plan with the setting off) and
 closes the sheet, the button on it does the other. The Enter sends setting,
 a hint about typing just a verse and the recent chips are under the field on
-the page and in the sheet; Ready sits under them, only when it has
-something in it.
+the page and in the sheet; Today's plan sits under them, with its empty
+state telling how to add things.
 
 ### Known weak spots
 
@@ -561,7 +633,7 @@ saved and in backups with the rest of the look; Fill the screen by default).
 It cuts a looked-up passage of the bundled Bible: an item of kind
 `scripture` that has `verses` and the version `KJV` (`bundledBibleCodes`) is
 a `ScripturePassage`; pasted text and verses of any other translation keep
-`scriptureSlides`. Search results sent, Ready, and passages saved in the
+`scriptureSlides`. Search results sent, the plan, and passages saved in the
 Library all go through the same cut. No cut crosses a chapter.
 
 - **Fill the screen** takes as many whole verses as the budget holds, never
@@ -626,11 +698,11 @@ next verse as what comes next.
 
 - **Enter sends to the screens** (`AppState.bibleEnterSends`, default on,
   this device only): Enter or a tap on a passage in the search results
-  sends it; Ctrl+Enter or the small button puts it in Ready. Off is the
+  sends it; Ctrl+Enter or the small button only adds it to Today's plan. Off is the
   0.39 behaviour. Songs and announcements in the results are chosen with
   Enter and sent with Ctrl+Enter as before.
 - **Follow-on typing** (`followOnReference`). With a last passage (one sent
-  or readied by search, Ready, a chip or a saved passage put on the screens)
+  or added to the plan by search, the plan, a chip or a saved passage put on the screens)
   and a text that is only digits as `18`, `18-20`, `4:2` or `4:2-5`
   (a trailing `-` or `:` while typing is ignored), the search runs for that
   verse in the last passage's book (and its first chapter, for a bare verse
@@ -642,8 +714,8 @@ next verse as what comes next.
   away), but the passage is the highlighted line.
 - **Recents**: the last ten passages sent, newest first, each once
   (`ScriptureMemory`), as chips under the box (when the box is empty); one
-  tap sends the passage (or readies it with the setting off). Memory only:
-  an app restart starts empty, like Ready.
+  tap sends the passage (or adds it to the plan with the setting off). Memory
+  only: an app restart starts empty (the plan, unlike Recents, is saved).
 
 ## Standby screens, Panic and Go back (0.40)
 
@@ -719,7 +791,7 @@ a passage, a verse past it, Black, standby and Panic's choice), recorded by
 every change to what is showing: a slide put up, Next and Previous, Clear,
 Black and Panic. A change that leaves everything as it was (Clear with
 nothing up, Next on the last slide) is not recorded, and a change made of
-others (a passage sent from Ready, which picks the passage and then the
+others (a passage sent from the plan, which picks the passage and then the
 slide holding the verse) is one entry. Go back restores the last state;
 a state whose song was deleted, or whose slide Verses per slide no longer
 has, is passed over to the one before. Memory only.
