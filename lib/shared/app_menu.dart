@@ -27,12 +27,19 @@ class AppMenuAction<T> {
 
   /// The keyboard key that does the same, shown quietly at the right.
   final String? keys;
+
+  /// A key for the item, so a test can find it, and whether it can be
+  /// chosen (a greyed-out line explains itself better than a missing one).
+  final Key? key;
+  final bool enabled;
   const AppMenuAction(
     this.value,
     this.label, {
     this.destructive = false,
     this.checked,
     this.keys,
+    this.key,
+    this.enabled = true,
   });
 }
 
@@ -55,6 +62,8 @@ List<PopupMenuEntry<T>> appMenuEntries<T>(
         )
       else
         PopupMenuItem<T>(
+          key: actions[i].key,
+          enabled: actions[i].enabled,
           value: actions[i].value,
           height: layout.controlHeight,
           padding: layout.tileInsets,
