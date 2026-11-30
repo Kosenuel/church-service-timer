@@ -123,7 +123,8 @@ class LyricsController {
 
   /// The kind a screen is told a slide of [i] is: a set's slides are Bible
   /// slides, which every screen, of any version, already draws.
-  static String screenKind(LyricItem i) => i.kind == 'set' ? 'scripture' : i.kind;
+  static String screenKind(LyricItem i) =>
+      i.kind == 'set' ? 'scripture' : i.kind;
 
   /// The slides of [i] as Verses per slide cuts them.
   List<LyricSlide> slidesOf(LyricItem i) => i.slidesFor(look.versesPerSlide);
@@ -799,6 +800,9 @@ class LyricsController {
   static const _undoLimit = 20;
 
   bool get canUndo => _undo.isNotEmpty;
+
+  /// What Undo would take back now, in a few words.
+  String? get undoWhat => _undo.isEmpty ? null : _undo.last.what;
 
   /// Keeps [step] for Undo without changing the library (Add to plan,
   /// whose Undo only takes the plan back).

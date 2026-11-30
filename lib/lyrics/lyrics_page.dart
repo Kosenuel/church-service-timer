@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/desktop_live.dart';
+import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
@@ -224,6 +225,10 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// The Screens row's choices, open until closed again; not remembered.
   bool _screensOpen = false;
 
+  /// A short window (a laptop at 1366 x 768): the output pane is set a
+  /// little closer, so everything in it is in view without scrolling.
+  bool _short = false;
+
   /// The background group shown in the picker; at first the current
   /// background's.
   String? _bgGroup;
@@ -242,6 +247,12 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// slides instead of moving between buttons or pressing one; the slides
   /// themselves change in [LyricsPageViews.lyricsKey].
   final _focus = FocusNode(debugLabel: 'Slides panel');
+
+  /// The Library list as one stop for Tab, where the arrow keys move the
+  /// ring; its scroll; and each row built, for scrolling the ring into view.
+  final _listFocus = FocusNode(debugLabel: 'Library list');
+  final _listScroll = ScrollController();
+  final _rowContexts = <String, BuildContext>{};
 
   @override
   void initState() {
@@ -281,6 +292,8 @@ class _LyricsPanelState extends State<LyricsPanel>
     _search.dispose();
     _sermon.dispose();
     _focus.dispose();
+    _listFocus.dispose();
+    _listScroll.dispose();
     super.dispose();
   }
 
@@ -292,6 +305,18 @@ class _LyricsPanelState extends State<LyricsPanel>
             focus.findAncestorWidgetOfExactType<EditableText>() != null);
     if (event.logicalKey == LogicalKeyboardKey.space && slidesFoldHasFocus()) {
       return KeyEventResult.ignored;
+    }
+    // The Library's keys work from the page itself (after a click on a
+    // slide or a row) as from the list; with a button or a row that folds
+    // open on the keyboard, Enter and the arrows are theirs. Ctrl+Z takes
+    // back the last change to the library from anywhere on the page but a
+    // text box, which has its own.
+    if (!typing &&
+        (_focus.hasPrimaryFocus ||
+            (HardwareKeyboard.instance.isControlPressed &&
+                event.logicalKey == LogicalKeyboardKey.keyZ))) {
+      final library = _libraryKey(event);
+      if (library == KeyEventResult.handled) return library;
     }
     return !typing &&
             lyricsKeyFor(
@@ -340,36 +365,21 @@ class _LyricsPanelState extends State<LyricsPanel>
       setState(() => c.lyrics.selectedId = saved.id);
   }
 
-  Future<void> _delete(LyricItem item) async {
-    final what = switch (item.kind) {
-      'scripture' => 'these verses',
-      'announcement' => 'this announcement',
-      _ => 'this song',
-    };
-    final ok =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('Delete “${item.title}”?'),
-            content: Text(
-              'This removes $what from the library. It cannot be undone.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                key: const ValueKey('confirm-action'),
-                style: destructiveFilled(),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (ok) await c.lyrics.delete(item.id);
+  LibraryActions get _actions => LibraryActions(context, c);
+
+  /// A row's menu: Edit, Duplicate, Archive or Unarchive, Delete.
+  void _rowMenu(LyricItem item, String action) {
+    switch (action) {
+      case 'edit':
+        unawaited(_edit(item));
+      case 'duplicate':
+        unawaited(_actions.duplicate([item]));
+      case 'archive':
+      case 'unarchive':
+        unawaited(_actions.archive([item], action == 'archive'));
+      case 'delete':
+        unawaited(_actions.delete([item]));
+    }
   }
 
   @override
@@ -378,7 +388,12 @@ class _LyricsPanelState extends State<LyricsPanel>
     autofocus: true,
     onKeyEvent: _keys,
     child: AnimatedBuilder(
-      animation: Listenable.merge([c, c.liveClock, TodaysPlan.of(c)]),
+      animation: Listenable.merge([
+        c,
+        c.liveClock,
+        TodaysPlan.of(c),
+        LibraryBrowse.of(c),
+      ]),
       builder: (context, _) => LayoutBuilder(
         builder: (context, space) => space.maxWidth >= LyricsPanel.wideWidth
             ? _wide(space)
@@ -389,28 +404,35 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   // ---- Layouts ---------------------------------------------------------------
 
-  Widget _column(String name, List<Widget> children, {Key? key}) => AppPanel(
+  Widget _column(
+    String name,
+    List<Widget> children, {
+    Key? key,
+    double padding = 16,
+  }) => AppPanel(
     key: key,
     padding: EdgeInsets.zero,
     child: ListView(
       key: ValueKey('lyrics-column-$name'),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(padding),
       children: children,
     ),
   );
 
-  /// The Library: the search box, the tabs and the list scroll; the Add
-  /// row stays along the bottom of the card.
+  /// The Library: the search box, the tabs and the tools stay at the top
+  /// and the list (built only as far as it is seen, for a library of a
+  /// thousand songs) scrolls under them; the Add row stays along the
+  /// bottom of the card. While searching, the results take the list's
+  /// place.
   Widget _libraryColumn() => AppPanel(
     padding: EdgeInsets.zero,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: ListView(
-            key: const ValueKey('lyrics-column-stored'),
+          child: _libraryScroll(
+            head: [_label('Library'), ..._libraryHead()],
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            children: [_label('Library'), ..._stored()],
           ),
         ),
         const SlidesHairline(),
@@ -427,7 +449,12 @@ class _LyricsPanelState extends State<LyricsPanel>
     return _wideLayout(space);
   }
 
-  Widget _wideLayout(BoxConstraints space) => Padding(
+  Widget _wideLayout(BoxConstraints space) {
+    _short = space.maxHeight < 700;
+    return _wideColumns(space);
+  }
+
+  Widget _wideColumns(BoxConstraints space) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -460,26 +487,31 @@ class _LyricsPanelState extends State<LyricsPanel>
         const SizedBox(width: 14),
         Expanded(
           flex: 115,
-          child: _column('screens', [
-            _label('On the screens now'),
-            // On a window of 768 high or less the preview is kept to 400
-            // wide, so the buttons and what Next will show stay in view
-            // above the rows that fold.
+          child: _column('screens', padding: _short ? 12 : 16, [
+            _label('On the screens now', gap: _short ? 6 : 10),
+            // On a short window the preview is kept narrower (400 wide
+            // up to 900 high, 336 on a laptop at 768), so the buttons,
+            // what Next will show and the rows that fold are all in
+            // view without scrolling.
             Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: space.maxHeight < 900 ? 400 : double.infinity,
+                  maxWidth: _short
+                      ? 336
+                      : space.maxHeight < 900
+                      ? 400
+                      : double.infinity,
                 ),
                 child: _preview(),
               ),
             ),
             _status(),
             const SlidesHairline(),
-            const SizedBox(height: 12),
+            SizedBox(height: _short ? 8 : 12),
             _nextBox(),
-            const SizedBox(height: 10),
+            SizedBox(height: _short ? 8 : 10),
             _controls(),
-            const SizedBox(height: 12),
+            SizedBox(height: _short ? 6 : 12),
             ..._rows(),
           ]),
         ),
@@ -571,29 +603,30 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   // ---- Stored songs ------------------------------------------------------------
 
-  Widget _label(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+  Widget _label(String text, {double gap = 10}) => Padding(
+    padding: EdgeInsets.only(bottom: gap),
     child: Text(text.toUpperCase(), style: sectionLabelStyle(context)),
   );
 
+  LibraryBrowse get _browse => LibraryBrowse.of(c);
+
   /// What the list shows: the tab's kind, or, while searching, whatever
   /// matches whatever its kind, so a search never misses a thing because
-  /// another tab was open.
-  List<LyricItem> get _found {
-    final searching = _search.text.trim().isNotEmpty;
-    return [
-      for (final i in c.lyrics.library.ordered)
-        if (searching
-            ? i.matches(_search.text)
-            : _kind == 'all' || i.kind == _kind)
-          i,
-    ];
-  }
+  /// another tab was open; narrowed by the tags chosen, without archived and
+  /// expired items unless asked, in the order chosen.
+  List<LyricItem> get _found => _browse.view(_kind, _search.text);
 
-  List<LyricItem> _libraryFor(String q) => [
-    for (final i in c.lyrics.library.ordered)
-      if (i.matches(q)) i,
-  ];
+  /// The Library's matches for the search box's results: every kind, most
+  /// recently used first.
+  List<LyricItem> _libraryFor(String q) => libraryView(
+    c.lyrics.library,
+    LibraryQuery(
+      text: q,
+      tags: {..._browse.tags},
+      showHidden: _browse.showHidden,
+      today: _browse.today,
+    ),
+  );
 
   /// Library or Bible line chosen in the search results.
   void _chooseLibrary(LyricItem item, {required bool send}) {
@@ -637,91 +670,384 @@ class _LyricsPanelState extends State<LyricsPanel>
     enabled: enabled,
   ).then((_) => mounted ? setState(() {}) : null);
 
-  List<Widget> _stored({VoidCallback? picked}) {
-    final colors = appColors(context);
-    final found = _found;
-    final current = selected;
-    // The wide column's box searches the Library and the Bible together;
-    // the phone's sheet picker keeps a Library-only box.
-    final both = picked == null;
-    final quick = ScriptureQuickRow(
-      controller: _bible,
-      app: c,
-      enabled: enabled,
-      onPicked: _takeKeys,
-    );
-    final field = ScriptureSearchKeys(
-      key: const ValueKey('lyrics-search-keys'),
-      controller: _bible,
-      onClear: _clearSearch,
-      onRelease: _takeKeys,
-      onChoose: _chooseEntry,
-      child: TextField(
-        key: const ValueKey('lyrics-search'),
-        controller: _search,
-        focusNode: both ? _bible.focus : null,
-        onChanged: (v) {
-          if (both) _bible.setQuery(v, _libraryFor(v));
-          setState(() {});
-        },
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: both ? 'Search songs, Bible' : 'Search the library',
-          prefixIcon: const Icon(Icons.search, size: 20),
-          suffixIcon: _search.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear the search',
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: _clearSearch,
-                ),
-        ),
+  Widget _searchField({required bool both}) => ScriptureSearchKeys(
+    key: const ValueKey('lyrics-search-keys'),
+    controller: _bible,
+    onClear: _clearSearch,
+    onRelease: _takeKeys,
+    onChoose: _chooseEntry,
+    child: TextField(
+      key: const ValueKey('lyrics-search'),
+      controller: _search,
+      focusNode: both ? _bible.focus : null,
+      onChanged: (v) {
+        if (both) _bible.setQuery(v, _libraryFor(v));
+        setState(() {});
+      },
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: both ? 'Search songs, Bible' : 'Search the library',
+        prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: _search.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear the search',
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: _clearSearch,
+              ),
       ),
-    );
-    if (both && _search.text.trim().isNotEmpty) {
-      return [
-        field,
-        quick,
-        const SizedBox(height: 10),
-        ScriptureResults(
+    ),
+  );
+
+  /// Over the list: the search box, the tabs (not while searching), the
+  /// sort, tags and archived switch, the bar of what can be done to the
+  /// ticked rows, and on the Bible verses tab Paste from another
+  /// translation. [sheet] is the phone's Library sheet, whose box searches
+  /// the Library only.
+  List<Widget> _libraryHead({bool sheet = false}) {
+    final both = !sheet;
+    final searching = _search.text.trim().isNotEmpty;
+    final browse = _browse;
+    final ticked = browse.tickedIn(_found);
+    return [
+      _searchField(both: both),
+      if (both)
+        ScriptureQuickRow(
           controller: _bible,
           app: c,
           enabled: enabled,
-          enterSends: c.state.bibleEnterSends,
-          onLibrary: _chooseLibrary,
-          onBible: _chooseBible,
-          onBook: (b) {
-            _search.text = '$b ';
-            _search.selection = TextSelection.collapsed(
-              offset: _search.text.length,
-            );
-            _bible.setQuery(_search.text, _libraryFor(_search.text));
-            _bible.focus.requestFocus();
-            setState(() {});
-          },
+          onPicked: _takeKeys,
+        ),
+      if (!searching) _libraryTabs() else const SizedBox(height: 10),
+      if (!(both && searching)) ...[
+        LibraryTools(
+          controller: c,
+          enabled: enabled,
+          onExport: () => unawaited(_actions.export()),
+          onImport: () => unawaited(_actions.import()),
+        ),
+        const SizedBox(height: 4),
+        if (browse.selecting)
+          LibraryBulkBar(
+            count: ticked.length,
+            enabled: enabled,
+            allArchived: ticked.isNotEmpty && ticked.every((i) => i.archived),
+            canSet: ticked.any(
+              (i) =>
+                  (i.kind == 'scripture' && i.verses.isNotEmpty) ||
+                  i.kind == 'set',
+            ),
+            onAction: (a) => unawaited(_bulk(a, ticked)),
+          ),
+        if (!searching && _kind == 'scripture') _pasteButton(),
+      ],
+    ];
+  }
+
+  /// One of the bulk bar's buttons, for [items].
+  Future<void> _bulk(String action, List<LyricItem> items) async {
+    final a = _actions;
+    final browse = _browse;
+    final done = switch (action) {
+      'duplicate' => await a.duplicate(items),
+      'archive' => await a.archive(items, true),
+      'unarchive' => await a.archive(items, false),
+      'delete' => await a.delete(items),
+      'tag' => await a.addTag(items),
+      'plan' => a.toPlan(items),
+      'set' =>
+        await a.saveSet([
+              for (final i in items)
+                if (i.kind == 'set')
+                  ...i.passages
+                else if (i.kind == 'scripture' && i.verses.isNotEmpty)
+                  i,
+            ]) !=
+            null,
+      'export' => await () async {
+        await a.export(items);
+        return false;
+      }(),
+      _ => false,
+    };
+    // Done with these rows: a new change starts from a clean slate. A tag
+    // or the plan leaves them ticked, for another change to the same rows.
+    if (done && const {'duplicate', 'delete', 'set'}.contains(action)) {
+      browse.stopSelecting();
+    }
+  }
+
+  /// The Library as one scroll: [head] (the box, the tabs and the tools)
+  /// goes up with the list, and the rows are built only as far as they are
+  /// seen, for a library of a thousand songs. While searching, the results
+  /// of the box take the rows' place. With [picked] it is the phone's
+  /// sheet.
+  Widget _libraryScroll({
+    required List<Widget> head,
+    required EdgeInsets padding,
+    VoidCallback? picked,
+  }) {
+    final both = picked == null;
+    final searching = _search.text.trim().isNotEmpty;
+    final colors = appColors(context);
+    final found = _found;
+    final current = selected;
+    final browse = _browse;
+    Widget box(Widget child) => SliverPadding(
+      padding: EdgeInsets.fromLTRB(padding.left, 0, padding.right, 0),
+      sliver: SliverToBoxAdapter(child: child),
+    );
+    final List<Widget> rows;
+    if (both && searching) {
+      rows = [
+        box(
+          ScriptureResults(
+            controller: _bible,
+            app: c,
+            enabled: enabled,
+            enterSends: c.state.bibleEnterSends,
+            onLibrary: _chooseLibrary,
+            onBible: _chooseBible,
+            onBook: (b) {
+              _search.text = '$b ';
+              _search.selection = TextSelection.collapsed(
+                offset: _search.text.length,
+              );
+              _bible.setQuery(_search.text, _libraryFor(_search.text));
+              _bible.focus.requestFocus();
+              setState(() {});
+            },
+          ),
+        ),
+      ];
+    } else if (found.isEmpty) {
+      rows = [
+        box(
+          Padding(
+            key: const ValueKey('lyrics-library-empty'),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              searching
+                  ? 'Nothing matches “${_search.text.trim()}”.'
+                  : browse.tags.isNotEmpty
+                  ? 'Nothing has every tag chosen. Tap a tag again to drop it.'
+                  : _emptyTab(),
+              style: TextStyle(color: colors.muted),
+            ),
+          ),
+        ),
+      ];
+    } else {
+      rows = [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(padding.left, 0, padding.right, 0),
+          sliver: SliverList.builder(
+            itemCount: found.length,
+            itemBuilder: (context, n) {
+              final item = found[n];
+              return _row(item, found, item.id == current?.id, picked: picked);
+            },
+          ),
         ),
       ];
     }
-    final searching = _search.text.trim().isNotEmpty;
-    return [
-      field,
-      if (both) quick,
-      if (!searching) _libraryTabs() else const SizedBox(height: 10),
-      if (!searching && _kind == 'scripture') _pasteButton(),
-      if (found.isEmpty)
-        Padding(
-          key: const ValueKey('lyrics-library-empty'),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            searching
-                ? 'Nothing matches “${_search.text.trim()}”.'
-                : _emptyTab(),
-            style: TextStyle(color: colors.muted),
+    final scroll = CustomScrollView(
+      key: const ValueKey('lyrics-column-stored'),
+      controller: both ? _listScroll : null,
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            padding.left,
+            padding.top,
+            padding.right,
+            0,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: head,
+            ),
           ),
         ),
-      for (final item in found)
-        _storedRow(item, item.id == current?.id, picked: picked),
-    ];
+        ...rows,
+        SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
+      ],
+    );
+    if (!both) return scroll;
+    // The list is one stop for Tab: with it on the keyboard the arrow keys
+    // move the ring through the rows. A button or text box in it keeps its
+    // own keys.
+    return Focus(
+      focusNode: _listFocus,
+      onKeyEvent: (_, event) => _listFocus.hasPrimaryFocus
+          ? _libraryKey(event)
+          : KeyEventResult.ignored,
+      child: scroll,
+    );
+  }
+
+  Widget _row(
+    LyricItem item,
+    List<LyricItem> shown,
+    bool chosen, {
+    VoidCallback? picked,
+  }) {
+    final browse = _browse;
+    final ring =
+        picked == null &&
+        browse.cursorShown &&
+        browse.cursor == item.id &&
+        (_listFocus.hasFocus || _focus.hasPrimaryFocus);
+    return Builder(
+      builder: (rowContext) {
+        if (picked == null) _rowContexts[item.id] = rowContext;
+        return LibraryRow(
+          controller: c,
+          item: item,
+          chosen: chosen,
+          enabled: enabled,
+          ticking: browse.selecting,
+          ticked: browse.ticked.contains(item.id),
+          ring: ring,
+          onMenu: (v) => _rowMenu(item, v),
+          onLongPress: enabled
+              ? () => browse.tick(item.id, shown, range: false)
+              : null,
+          onTap: () {
+            final keys = HardwareKeyboard.instance;
+            browse.placeCursor(item.id);
+            if (browse.selecting ||
+                keys.isShiftPressed ||
+                keys.isControlPressed) {
+              browse.tick(item.id, shown, range: keys.isShiftPressed);
+              if (picked == null) _takeKeys();
+              return;
+            }
+            _select(item);
+            picked?.call();
+          },
+        );
+      },
+    );
+  }
+
+  /// The keys of the Library list, while it or the page has the keyboard
+  /// and no text box does: the arrows (with Shift, ticking as they go),
+  /// Home and End move the ring; Enter chooses the row (ticks it in select
+  /// mode); F2 edits it; Delete asks, then deletes the ticked rows or the
+  /// row with the ring; Ctrl+A ticks every row shown; Ctrl+Z takes back the
+  /// last change.
+  KeyEventResult _libraryKey(KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+    final control = keys.isControlPressed || keys.isMetaPressed;
+    if (!isLibraryKey(key, control: control) || !enabled) {
+      return KeyEventResult.ignored;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      return KeyEventResult.ignored;
+    }
+    final browse = _browse;
+    final shown = _search.text.trim().isEmpty ? _found : const <LyricItem>[];
+    if (control && key == LogicalKeyboardKey.keyZ) {
+      if (!c.lyrics.canUndo) return KeyEventResult.handled;
+      unawaited(
+        c.lyrics.undo().then((what) {
+          if (what != null && mounted) planSay(context, 'Undone: $what');
+        }),
+      );
+      return KeyEventResult.handled;
+    }
+    if (shown.isEmpty) return KeyEventResult.ignored;
+    if (control && key == LogicalKeyboardKey.keyA) {
+      browse.tickAll(shown);
+      return KeyEventResult.handled;
+    }
+    final at = shown.firstWhere(
+      (i) => i.id == browse.cursor,
+      orElse: () => selected != null && shown.contains(selected)
+          ? selected!
+          : shown.first,
+    );
+    if (event is KeyRepeatEvent &&
+        !const {'Arrow Up', 'Arrow Down'}.contains(key.keyLabel)) {
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.home ||
+        key == LogicalKeyboardKey.end) {
+      browse.cursor ??= at.id;
+      final by =
+          key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.home
+          ? -1
+          : 1;
+      final to = browse.moveCursor(
+        shown,
+        browse.cursorShown ? by : 0,
+        end: key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end,
+      );
+      if (to != null && keys.isShiftPressed) browse.tick(to, shown);
+      if (to != null) _scrollTo(to, shown, down: by > 0);
+      return KeyEventResult.handled;
+    }
+    switch (key) {
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+        if (browse.selecting) {
+          browse.tick(at.id, shown);
+        } else {
+          _select(at);
+          browse.placeCursor(at.id, shown: true);
+        }
+      case LogicalKeyboardKey.f2:
+        unawaited(_edit(at));
+      case LogicalKeyboardKey.delete:
+        final ticked = browse.tickedIn(shown);
+        unawaited(() async {
+          final gone = await _actions.delete(
+            browse.selecting && ticked.isNotEmpty ? ticked : [at],
+          );
+          if (gone && browse.selecting) browse.stopSelecting();
+        }());
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Brings the row with the ring into view. A row far off is not built
+  /// yet: the list jumps near it by the height of the rows that are, then
+  /// the row is shown whole.
+  void _scrollTo(String id, List<LyricItem> shown, {required bool down}) {
+    BuildContext? row() {
+      final r = _rowContexts[id];
+      return r != null && r.mounted ? r : null;
+    }
+
+    final built = row();
+    if (built != null) {
+      unawaited(
+        Scrollable.ensureVisible(
+          built,
+          duration: Duration.zero,
+          alignmentPolicy: down
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ),
+      );
+      return;
+    }
+    if (!_listScroll.hasClients) return;
+    final at = shown.indexWhere((i) => i.id == id);
+    final p = _listScroll.position;
+    final rows = shown.isEmpty ? 1 : shown.length;
+    final each = (p.maxScrollExtent + p.viewportDimension) / rows;
+    _listScroll.jumpTo(
+      (at * each - p.viewportDimension / 3).clamp(0, p.maxScrollExtent),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final r = row();
+      if (r != null) unawaited(Scrollable.ensureVisible(r, alignment: .3));
+    });
   }
 
   /// What an empty tab says: what goes there and how to add one.
@@ -856,118 +1182,6 @@ class _LyricsPanelState extends State<LyricsPanel>
     ),
   );
 
-  Widget _storedRow(LyricItem item, bool chosen, {VoidCallback? picked}) {
-    final colors = appColors(context);
-    final live = c.lyrics.item?.id == item.id && c.lyrics.slide != null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        // A tint over whatever the panel is made of, so it reads on a
-        // finish as on the plain card.
-        color: chosen
-            ? colors.accent.withValues(alpha: .14)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          key: ValueKey('lyrics-item-${item.id}'),
-          borderRadius: BorderRadius.circular(10),
-          onTap: () {
-            _select(item);
-            picked?.call();
-          },
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border(
-                left: BorderSide(
-                  color: chosen ? colors.accent : Colors.transparent,
-                  width: 3,
-                ),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(10, 8, 0, 8),
-            child: Row(
-              children: [
-                Icon(
-                  switch (item.kind) {
-                    'scripture' => Icons.menu_book_outlined,
-                    'announcement' => Icons.campaign_outlined,
-                    _ => Icons.music_note_outlined,
-                  },
-                  size: 18,
-                  color: colors.muted,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        live
-                            ? 'On the screens · ${item.summaryFor(c.lyrics.look.versesPerSlide)}'
-                            : item.summaryFor(c.lyrics.look.versesPerSlide),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: live ? colors.accent : colors.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                _addToPlan(item),
-                PopupMenuButton<String>(
-                  key: ValueKey('lyrics-item-menu-${item.id}'),
-                  tooltip: 'Edit or delete',
-                  enabled: enabled,
-                  onSelected: (v) {
-                    if (v == 'edit') unawaited(_edit(item));
-                    if (v == 'delete') unawaited(_delete(item));
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete…')),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// The button on a Library row that puts it on the end of today's plan.
-  Widget _addToPlan(LyricItem item) {
-    final plan = TodaysPlan.of(c);
-    final inPlan = plan.hasLibrary(item.id);
-    return IconButton(
-      key: ValueKey('lyrics-item-plan-${item.id}'),
-      tooltip: inPlan ? 'In today’s plan' : 'Add to today’s plan',
-      visualDensity: VisualDensity.compact,
-      icon: Icon(inPlan ? Icons.playlist_add_check : Icons.playlist_add),
-      color: inPlan ? appColors(context).accent : null,
-      onPressed: enabled && !inPlan
-          ? () {
-              final entry = plan.addLibrary(item);
-              if (entry == null) return;
-              planSay(
-                context,
-                'Added “${item.title}” to today’s plan.',
-                undo: () => plan.remove(entry.number),
-                duration: const Duration(seconds: 3),
-              );
-            }
-          : null,
-    );
-  }
-
   /// On a narrow screen: the chosen item, and a button that opens Stored
   /// songs in a sheet.
   Widget _picker() {
@@ -997,19 +1211,26 @@ class _LyricsPanelState extends State<LyricsPanel>
                 _search,
                 _tab,
                 TodaysPlan.of(c),
+                LibraryBrowse.of(c),
               ]),
-              builder: (sheet, _) => ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(sheet).height * .85,
-                ),
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              // The list is built only as far as it is seen, under the box
+              // and the tools, for a library of a thousand songs.
+              builder: (sheet, _) => SizedBox(
+                height: MediaQuery.sizeOf(sheet).height * .85,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _label('Library'),
-                    ..._stored(picked: () => Navigator.pop(sheet)),
-                    const SizedBox(height: 12),
-                    _addRow(),
+                    Expanded(
+                      child: _libraryScroll(
+                        head: [_label('Library'), ..._libraryHead(sheet: true)],
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        picked: () => Navigator.pop(sheet),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: _addRow(),
+                    ),
                   ],
                 ),
               ),
@@ -1263,7 +1484,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         ? 'Showing the countdown'
         : 'No slide on the screens';
     final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: EdgeInsets.symmetric(vertical: _short ? 6 : 10),
       child: Row(
         children: [
           Container(
@@ -1472,6 +1693,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     return [
       if (!first) const SlidesHairline(),
       SlidesFold(
+        dense: _short,
         key: const ValueKey('lyrics-screens-row'),
         name: 'Screens',
         value: names.isEmpty
@@ -1508,6 +1730,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         ),
       const SlidesHairline(),
       SlidesFold(
+        dense: _short,
         key: const ValueKey('lyrics-background-row'),
         name: 'Background',
         value: lyricBackgroundName(look.background),
@@ -1521,6 +1744,7 @@ class _LyricsPanelState extends State<LyricsPanel>
       ),
       const SlidesHairline(),
       SlidesFold(
+        dense: _short,
         key: const ValueKey('lyrics-look'),
         name: 'Look',
         value: lyricLookSummary(look),
@@ -1530,6 +1754,7 @@ class _LyricsPanelState extends State<LyricsPanel>
       ),
       const SlidesHairline(),
       SlidesFold(
+        dense: _short,
         key: const ValueKey('lyrics-standby'),
         name: 'Standby',
         value: _standbySummary(),

@@ -436,6 +436,10 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('../goldens/lyrics-add-song.png'),
     );
+    // A song is typed in sections now, so the form is longer: scroll to
+    // Lines on a slide.
+    await t.ensureVisible(find.byKey(const ValueKey('lyrics-editor-lines')));
+    await settle(t);
     await t.tap(
       find.descendant(
         of: find.byKey(const ValueKey('lyrics-editor-lines')),

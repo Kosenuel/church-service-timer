@@ -628,7 +628,7 @@ class AppState {
       'lyricHistory': lyricHistory.toJson(),
     if (lyricsToo &&
         (!lyrics.isEmpty ||
-        lyrics.lastUsed.isNotEmpty ||
+            lyrics.lastUsed.isNotEmpty ||
             jsonEncode(lyrics.look.toJson()) !=
                 jsonEncode(const LyricsLook().toJson())))
       'lyrics': lyrics.toJson(),
@@ -640,6 +640,7 @@ class AppState {
     'simulatorLayout': simulatorLayout,
     'overtimeAlert': overtimeAlert,
   };
+
   /// A copy to change. The library and its earlier versions are never
   /// changed in place (a change makes a new one), so they are shared rather
   /// than written out and read back: with a thousand songs that would mean

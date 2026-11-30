@@ -76,33 +76,37 @@ bool libraryTabHas(String kind, LyricItem item) =>
     (kind == 'scripture' && item.kind == 'set');
 
 /// The items the Library list shows for [q], in its order. One pass over
-/// the items with each item's search text worked out once (see
-/// [LyricItem.searchText]), then a sort: a thousand songs take well under
-/// a millisecond on a computer (see test/lyrics/library_scale_test.dart).
+/// the items, with each item's search text and its pairs of letters worked
+/// out once (see [LyricItem.searchText], [LyricItem.letterPairs]), then a
+/// sort. A thousand songs take a few milliseconds at most even in a test's
+/// unoptimised build (see test/lyrics/library_scale_test.dart).
 List<LyricItem> libraryView(LyricsLibrary library, LibraryQuery q) {
   final text = q.text.trim().toLowerCase();
+  final pairs = lyricLetterPairs(text);
   final tags = [for (final t in q.tags) t.toLowerCase()];
   final out = <LyricItem>[
     for (final i in library.items)
       if ((text.isNotEmpty || libraryTabHas(q.kind, i)) &&
           (q.showHidden || !i.hiddenOn(q.today)) &&
-          (text.isEmpty || i.searchText.contains(text)) &&
+          (text.isEmpty || (i.mayHave(pairs) && i.searchText.contains(text))) &&
           tags.every(i.hasTag))
         i,
   ];
+  // Each item's sort keys are looked up once, not at every comparison.
   final used = library.lastUsed;
-  int byUse(LyricItem a, LyricItem b) {
-    final u = (used[b.id] ?? 0).compareTo(used[a.id] ?? 0);
-    return u != 0 ? u : b.updated.compareTo(a.updated);
+  final keyed = [for (final i in out) (item: i, used: used[i.id] ?? 0)];
+  int byUse(({LyricItem item, int used}) a, ({LyricItem item, int used}) b) {
+    final u = b.used.compareTo(a.used);
+    return u != 0 ? u : b.item.updated.compareTo(a.item.updated);
   }
 
-  int byName(LyricItem a, LyricItem b) {
-    final n = a.sortTitle.compareTo(b.sortTitle);
+  int byName(({LyricItem item, int used}) a, ({LyricItem item, int used}) b) {
+    final n = a.item.sortTitle.compareTo(b.item.sortTitle);
     return n != 0 ? n : byUse(a, b);
   }
 
-  out.sort(q.sort == 'name' ? byName : byUse);
-  return out;
+  keyed.sort(q.sort == 'name' ? byName : byUse);
+  return [for (final k in keyed) k.item];
 }
 
 /// Every tag in the library, each once (spelt as it was first seen), in
@@ -408,7 +412,8 @@ mergeLibrary(
   required int wall,
 }) {
   final clashes = {
-    for (final c in libraryClashes(library, incoming)) c.incoming.id: c.existing,
+    for (final c in libraryClashes(library, incoming))
+      c.incoming.id: c.existing,
   };
   final taken = {for (final i in library.items) i.id};
   final save = <LyricItem>[];
@@ -438,9 +443,5 @@ mergeLibrary(
     added.add(id);
     save.add(i.copyWith(id: id, updated: wall));
   }
-  return (
-    library: library.savedAll(save),
-    added: added,
-    replaced: replaced,
-  );
+  return (library: library.savedAll(save), added: added, replaced: replaced);
 }

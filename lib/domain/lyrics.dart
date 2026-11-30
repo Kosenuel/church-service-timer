@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/domain.dart';
 
@@ -290,10 +291,7 @@ class LyricItem {
       lyricLinesChoices.contains(linesPerSlide),
       'Choose As typed, 2, 3 or 4 lines.',
     );
-    require(
-      tags.length <= lyricTagsLimit,
-      'Keep it to $lyricTagsLimit tags.',
-    );
+    require(tags.length <= lyricTagsLimit, 'Keep it to $lyricTagsLimit tags.');
     for (final t in tags) {
       require(
         t.trim() == t &&
@@ -303,10 +301,7 @@ class LyricItem {
         'Keep each tag to a word or two, at most $lyricTagLength letters.',
       );
     }
-    require(
-      lyricTagsFrom(tags).length == tags.length,
-      'Each tag only once.',
-    );
+    require(lyricTagsFrom(tags).length == tags.length, 'Each tag only once.');
     if (sections.isNotEmpty || order.isNotEmpty) {
       require(kind == 'song', 'Only a song has sections.');
       require(
@@ -463,6 +458,21 @@ class LyricItem {
     for (final p in passages) p.searchText,
   ].join('\n').toLowerCase();
 
+  /// Which pairs of letters (a to z, one after the other) its search text
+  /// has, as bits, worked out once. A search first passes over every item
+  /// that lacks one of the query's pairs, which is most of them once two or
+  /// three letters are typed, and only reads the words of the rest.
+  late final Uint32List letterPairs = lyricLetterPairs(searchText);
+
+  /// Whether a search for [pairs] (see [lyricLetterPairs]) might find it.
+  bool mayHave(Uint32List pairs) {
+    for (var i = 0; i < pairs.length; i++) {
+      final p = pairs[i];
+      if (p != 0 && letterPairs[i] & p != p) return false;
+    }
+    return true;
+  }
+
   /// The title in small letters, for sorting by name.
   late final String sortTitle = title.toLowerCase();
 
@@ -471,7 +481,7 @@ class LyricItem {
   bool matches(String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return true;
-    return searchText.contains(q);
+    return mayHave(lyricLetterPairs(q)) && searchText.contains(q);
   }
 
   /// Whether it has the tag [tag], whatever its capitals.
@@ -520,8 +530,12 @@ class LyricItem {
   /// Whether [other] holds the same thing, whatever its id and save time:
   /// a save that changed nothing is not kept as an earlier version.
   bool sameAs(LyricItem other) {
-    final a = toJson()..remove('id')..remove('updated');
-    final b = other.toJson()..remove('id')..remove('updated');
+    final a = toJson()
+      ..remove('id')
+      ..remove('updated');
+    final b = other.toJson()
+      ..remove('id')
+      ..remove('updated');
     return jsonEncode(a) == jsonEncode(b);
   }
 
@@ -540,15 +554,12 @@ class LyricItem {
     // saved exactly as before they existed.
     if (tags.isNotEmpty) 'tags': tags,
     if (archived) 'archived': true,
-    if (sections.isNotEmpty)
-      'sections': [for (final s in sections) s.toJson()],
+    if (sections.isNotEmpty) 'sections': [for (final s in sections) s.toJson()],
     if (order.isNotEmpty) 'order': order,
     if (from.isNotEmpty) 'from': from,
     if (until.isNotEmpty) 'until': until,
     if (passages.isNotEmpty)
-      'passages': [
-        for (final p in passages) p.toJson()..remove('updated'),
-      ],
+      'passages': [for (final p in passages) p.toJson()..remove('updated')],
   };
 
   factory LyricItem.fromJson(Json j) {
@@ -597,6 +608,26 @@ class LyricItem {
         LyricVerse.fromJson(Map<String, dynamic>.from(v as Map)),
     ],
   );
+}
+
+/// The pairs of small letters a to z found one after the other in [text],
+/// as 26 × 26 bits.
+Uint32List lyricLetterPairs(String text) {
+  final bits = Uint32List(22);
+  var last = -1;
+  for (var i = 0; i < text.length; i++) {
+    final c = text.codeUnitAt(i) - 97;
+    if (c < 0 || c > 25) {
+      last = -1;
+      continue;
+    }
+    if (last >= 0) {
+      final pair = last * 26 + c;
+      bits[pair >> 5] |= 1 << (pair & 31);
+    }
+    last = c;
+  }
+  return bits;
 }
 
 /// A new random id for a library item.
@@ -838,8 +869,9 @@ List<LyricSlide> songSectionSlides(
   }
   final inTurn =
       order.length == sections.length &&
-      [for (var i = 0; i < order.length; i++) order[i] == sections[i].name]
-          .every((x) => x);
+      [
+        for (var i = 0; i < order.length; i++) order[i] == sections[i].name,
+      ].every((x) => x);
   return (sections: sections, order: inTurn ? const [] : order);
 }
 
