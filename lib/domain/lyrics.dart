@@ -13,9 +13,24 @@ const lyricKinds = {'song', 'scripture', 'announcement'};
 /// The Library's tabs on the Slides page: one kind each, or all of them.
 const slidesTabs = {'song', 'scripture', 'announcement', 'all'};
 
-/// The Slides page's rows that fold open: the background picker and the
-/// look of the words.
-const slidesFoldRows = {'background', 'look'};
+/// The Slides page's rows that fold open: the background picker, the
+/// look of the words and the Standby screens.
+const slidesFoldRows = {'background', 'look', 'standby'};
+
+/// What the screens showing Slides show after Clear, in the order the
+/// Standby row lists them. Countdown is what they showed before Standby
+/// existed (the group's own timer), so it is the choice nothing saved
+/// reads as.
+const standbyChoices = {
+  'logo': 'Logo',
+  'welcome': 'Welcome',
+  'clock': 'Clock',
+  'countdown': 'Countdown',
+  'sermon': 'Sermon title',
+};
+
+/// The longest sermon title the Standby row takes.
+const standbyTitleLimit = 100;
 
 /// The most items the library keeps, and the longest words one may have,
 /// so the saved state stays quick to save on every change.
@@ -554,6 +569,10 @@ class LyricsLook {
   /// How many verses a slide of a Bible passage holds: `fill`, `1`, `2` or
   /// `3` (see [versesPerSlideChoices]). One setting for the whole app.
   final String versesPerSlide;
+
+  /// What the screens showing Slides show after Clear: a key of
+  /// [standbyChoices]. One setting for the whole app.
+  final String standby;
   final int dim;
   final bool chip, toSecond, toWeb, toStage;
   const LyricsLook({
@@ -564,6 +583,7 @@ class LyricsLook {
     this.chip = true,
     this.motion = 'gentle',
     this.versesPerSlide = 'fill',
+    this.standby = 'countdown',
     this.toSecond = true,
     this.toWeb = true,
     this.toStage = false,
@@ -580,6 +600,7 @@ class LyricsLook {
     bool? chip,
     String? motion,
     String? versesPerSlide,
+    String? standby,
     bool? toSecond,
     bool? toWeb,
     bool? toStage,
@@ -591,6 +612,7 @@ class LyricsLook {
     chip: chip ?? this.chip,
     motion: motion ?? this.motion,
     versesPerSlide: versesPerSlide ?? this.versesPerSlide,
+    standby: standby ?? this.standby,
     toSecond: toSecond ?? this.toSecond,
     toWeb: toWeb ?? this.toWeb,
     toStage: toStage ?? this.toStage,
@@ -606,6 +628,7 @@ class LyricsLook {
     // Left out at the default, so a look that never changed it is saved
     // and backed up exactly as before.
     if (versesPerSlide != 'fill') 'versesPerSlide': versesPerSlide,
+    if (standby != 'countdown') 'standby': standby,
     'second': toSecond,
     'web': toWeb,
     'stage': toStage,
@@ -652,6 +675,7 @@ class LyricsLook {
         d.versesPerSlide,
         versesPerSlideChoices.containsKey,
       ),
+      standby: pick<String>('standby', d.standby, standbyChoices.containsKey),
       toSecond: pick<bool>('second', d.toSecond, (_) => true),
       toWeb: pick<bool>('web', d.toWeb, (_) => true),
       toStage: pick<bool>('stage', d.toStage, (_) => true),
@@ -774,4 +798,95 @@ class LyricsLibrary {
       },
     );
   }
+}
+
+// ---- Standby screens -----------------------------------------------------------
+
+/// The standby screens the host draws itself, by the `kind` its `standby`
+/// field carries. Clock and Countdown are not here: a screen draws them
+/// with the clock and countdown it already has (see [stageResolveStandby]).
+const standbyDrawn = {'logo', 'welcome', 'sermon'};
+
+/// The standby a stage snapshot asks for, or null: no field, a field from
+/// a host that sent something else, or a slide or a quick message on top
+/// (a slide always wins, and a speaker always sees a message). An older
+/// screen never looks at the field, so it keeps showing what it showed
+/// before Standby existed.
+Json? stageStandby(Json data) {
+  final s = data['standby'];
+  if (s is! Map ||
+      data['quickMessage'] is Map ||
+      data['lyrics'] is Map ||
+      !const {...standbyDrawn, 'clock', 'countdown'}.contains(s['kind'])) {
+    return null;
+  }
+  return Map<String, dynamic>.from(s);
+}
+
+/// The snapshot as a screen draws it with its standby worked out. Clock
+/// turns the snapshot into one that shows the time of day, so the flip
+/// clock every screen already has is drawn; Countdown and a standby that
+/// is not showing leave the countdown as it is. Logo, Welcome and Sermon
+/// title keep the field for [stageStandby] to hand to the screen's own
+/// standby drawing.
+Json stageResolveStandby(Json data) {
+  final standby = stageStandby(data);
+  if (data['standby'] == null) return data;
+  final rest = Map<String, dynamic>.of(data)..remove('standby');
+  if (standby == null) return rest;
+  switch (standby['kind']) {
+    case 'clock':
+      final time = '${standby['clock'] ?? ''}';
+      if (!RegExp(r'^\d{1,2}:\d\d( [AP]M)?$').hasMatch(time)) return rest;
+      return rest
+        ..removeWhere((k, _) => stageCueKeys.contains(k))
+        ..addAll({
+          'outputMode': 'Clock',
+          'displayIsTimer': false,
+          'displayText': time,
+          'clockFace': true,
+          'blank': false,
+        });
+    case 'countdown':
+      return rest;
+  }
+  return data;
+}
+
+/// A standby field's words as a slide of the look it carries, so the
+/// screens that draw slides draw the standby screen with the same
+/// background, size and fit: Welcome, Sermon title, and Logo, whose words
+/// are the church name under the logo. A Logo with no picture to draw (the
+/// church has none, or the screen was not sent it) is the church name on
+/// its own, or Welcome.
+Json standbyAsSlide(Json standby) {
+  String text(String key) {
+    final v = standby[key];
+    return v is String
+        ? (v.length > standbyTitleLimit ? v.substring(0, standbyTitleLimit) : v)
+              .trim()
+        : '';
+  }
+
+  final kind = standby['kind'], church = text('church');
+  final logo = kind == 'logo' && standby['logo'] is String;
+  final words = switch (kind) {
+    'sermon' => (title: '', text: text('sermon')),
+    'logo' when logo => (title: '', text: church),
+    _ when church.isNotEmpty => (title: 'Welcome to', text: church),
+    _ => (title: 'Welcome', text: 'We are glad you are here.'),
+  };
+  return {
+    'v': 1,
+    'key': 'standby:$kind:${words.text}',
+    'kind': 'announcement',
+    'title': words.title,
+    'text': words.text,
+    'bg': standby['bg'],
+    'picture': standby['picture'],
+    'dim': standby['dim'],
+    'size': standby['size'],
+    'align': standby['align'],
+    'motion': standby['motion'],
+  };
 }

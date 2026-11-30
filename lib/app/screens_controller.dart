@@ -168,6 +168,7 @@ class ScreensController {
     data['stageShow'] = group.show;
     data.remove('lyrics');
     data.remove('confidence');
+    data.remove('standby');
     // A group whose screens do not show cues gets the picture as it would
     // be without the cue, and no quick message: an older screen draws
     // what it is sent, so it never sees one either.
@@ -192,6 +193,12 @@ class ScreensController {
     };
     if (slide != null) {
       data[group.show == 'slides' ? 'lyrics' : 'confidence'] = slide;
+    } else if (group.show == 'slides') {
+      // Cleared: the standby screen, if one is chosen. A group showing
+      // Slides and timer keeps its timer, which is its own standby. Older
+      // screens ignore the field and show the countdown as before.
+      final standby = app.lyrics.standbyField(kind);
+      if (standby != null) data['standby'] = standby;
     }
     return data;
   }

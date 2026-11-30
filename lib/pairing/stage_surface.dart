@@ -4,6 +4,7 @@ import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
+import 'package:church_service_timer/lyrics/standby_stage.dart';
 import 'package:church_service_timer/pairing/confidence_monitor.dart';
 import 'package:church_service_timer/pairing/countdown_face.dart';
 import 'package:church_service_timer/pairing/flip_clock.dart';
@@ -24,8 +25,26 @@ class StageSurface extends StatelessWidget {
     child: Builder(builder: picture),
   );
 
+  /// [stage], a slide or a standby screen, with a cue over it where the
+  /// group shows cues: a banner across one edge, whose words make room for
+  /// it, so both can be read.
+  Widget _overSlide(Json sent, Widget stage) {
+    if (!stageCueOverSlide(sent)) return stage;
+    final top = stageSlideCueEdge(sent) == 'top';
+    return StageBannerFrame(
+      key: const ValueKey('slide-cue'),
+      banner: stageSlideCueText(sent),
+      top: top,
+      stale: stale,
+      builder: (context, band, top) => Padding(
+        padding: EdgeInsets.only(top: top ? band : 0, bottom: top ? 0 : band),
+        child: stage,
+      ),
+    );
+  }
+
   Widget picture(BuildContext context) {
-    final sent = this.data;
+    var sent = this.data;
     if (sent['stageSharing'] == false)
       return const ColoredBox(
         color: Colors.black,
@@ -42,21 +61,15 @@ class StageSurface extends StatelessWidget {
       );
     // Lyrics from the Lyrics page, where this screen is ticked for them.
     if (stageLyrics(sent) case final lyrics?) {
-      if (!stageCueOverSlide(sent))
-        return LyricStage(data: lyrics, stale: stale);
-      // A cue on a group that shows cues: a banner across one edge of the
-      // slide, whose words make room for it, so both can be read.
-      final top = stageSlideCueEdge(sent) == 'top';
-      return StageBannerFrame(
-        key: const ValueKey('slide-cue'),
-        banner: stageSlideCueText(sent),
-        top: top,
-        stale: stale,
-        builder: (context, band, top) => Padding(
-          padding: EdgeInsets.only(top: top ? band : 0, bottom: top ? 0 : band),
-          child: LyricStage(data: lyrics, stale: stale),
-        ),
-      );
+      return _overSlide(sent, LyricStage(data: lyrics, stale: stale));
+    }
+    // After Clear or Panic on the Slides page: the standby screen. Clock
+    // and Countdown are worked out here into the snapshot the screen
+    // would show anyway; Logo, Welcome and Sermon title are drawn on the
+    // slide's background. A host from before Standby sends no field.
+    sent = stageResolveStandby(sent);
+    if (stageStandby(sent) case final standby?) {
+      return _overSlide(sent, StandbyStage(data: standby, stale: stale));
     }
     // Slides and timer: the slide's words beside the countdown.
     if (stageConfidence(sent) != null)

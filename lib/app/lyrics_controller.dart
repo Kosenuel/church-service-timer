@@ -25,6 +25,18 @@ enum LyricTarget {
   stage,
 }
 
+/// What was on the screens at one moment, for Go back.
+typedef _Shot = ({
+  String? item,
+  int? index,
+  ({int chapter, int verse, int part})? anchor,
+  OutVerse? out,
+  bool black,
+  bool standby,
+  String? panic,
+  LyricItem? transient,
+});
+
 /// What is on the screens from the Lyrics page: the item, the slide and
 /// Black. Kept in memory only, so a restart starts with no lyrics showing.
 /// Owned by [AppController], which adds [field] to each screen's picture.
@@ -52,6 +64,27 @@ class LyricsController {
   /// A prepared passage on the screens that is not in the library: what
   /// the Ready tray sends. Kept in memory with the rest of what is showing.
   LyricItem? _transient;
+
+  /// Whether the screens showing Slides are on a standby screen: after
+  /// Clear, Panic, or a slide that left because it was deleted. Anything
+  /// put up takes over again.
+  bool _standby = false;
+
+  /// The standby screen Panic chose, or null when the screens show the one
+  /// picked in the Standby row. Gone with the next thing put up, and with
+  /// Clear.
+  String? _panic;
+
+  /// The sermon title the operator typed on the Slides page, for the
+  /// Sermon title standby. Kept in memory only: it belongs to this
+  /// Sunday, and a restart starts without one.
+  String sermonTitle = '';
+
+  /// What was on the screens before each of the last changes, newest last,
+  /// for Go back. A change that leaves everything as it was is not kept.
+  final List<_Shot> _history = [];
+  static const _historyLimit = 30;
+  int _recording = 0;
 
   /// Your picture, once read, for the screens drawn in this app.
   Uint8List? pictureBytes;
@@ -111,10 +144,52 @@ class LyricsController {
   /// slide, or Black.
   bool get showing => _black || slide != null;
 
+  // ---- Standby -------------------------------------------------------------
+
+  /// Whether the church has a logo to show (Church profile).
+  bool get hasLogo => app.state.churchLogo.isNotEmpty;
+
+  /// Whether a sermon title has been typed.
+  bool get hasSermonTitle => sermonTitle.trim().isNotEmpty;
+
+  /// Whether the screens are on a standby screen: cleared or panicked, and
+  /// nothing on top.
+  bool get standingBy => _standby && !showing;
+
+  /// Whether Panic put the screen up that is showing.
+  bool get panicking => standingBy && _panic != null;
+
+  /// The standby screen [choice] (a key of [standbyChoices]) shows: Logo
+  /// with no logo set, and Sermon title with no title typed, fall back as
+  /// Panic does, so a standby screen is never empty.
+  String standbyShown(String choice) => switch (choice) {
+    'logo' when !hasLogo => hasSermonTitle ? 'sermon' : 'welcome',
+    'sermon' when !hasSermonTitle => 'welcome',
+    _ => choice,
+  };
+
+  /// The standby screen the screens show now, or would after Clear: Panic's
+  /// when it was pressed, else the one picked in the Standby row.
+  String get standbyKind => _panic ?? standbyShown(look.standby);
+
+  /// The safe screen Panic puts up: the logo if the church has one, else
+  /// the sermon title if one is typed, else Welcome.
+  String get panicKind => hasLogo
+      ? 'logo'
+      : hasSermonTitle
+      ? 'sermon'
+      : 'welcome';
+
+  /// Whether the Standby row's [choice] can be used: Logo needs a logo in
+  /// the Church profile.
+  bool standbyAvailable(String choice) => choice != 'logo' || hasLogo;
+
   /// Whether a slide or Black is on at least one screen: showing, and a
   /// group with a screen in it shows slides. This is the job the screen is
   /// kept awake for.
-  bool get onScreens => showing && app.screens.slidesReachAScreen;
+  bool get onScreens =>
+      (showing || (standingBy && standbyKind != 'countdown')) &&
+      app.screens.slidesReachAScreen;
 
   /// "Amazing Grace · Verse 2" for status lines. A Bible slide's name is
   /// its reference ("Psalm 23:1-3", "John 3:16"), which already says what
@@ -148,6 +223,41 @@ class LyricsController {
     return at != null && at + 1 < slides.length ? slides[at + 1] : null;
   }
 
+  /// What Next would put up now, for the box by the controls: the next
+  /// slide of what is showing (a verse past a passage included), or with
+  /// nothing showing the first slide of the song or passage chosen in the
+  /// library, which is what Next starts. Null where Next would do nothing.
+  ({LyricItem item, LyricSlide slide, bool starts})? upNext(String? selected) {
+    final shown = nextSlide;
+    if (slide != null) {
+      return shown == null ? null : (item: item!, slide: shown, starts: false);
+    }
+    final chosen = _find(selected);
+    if (chosen == null) return null;
+    final slides = slidesOf(chosen);
+    return slides.isEmpty
+        ? null
+        : (item: chosen, slide: slides.first, starts: true);
+  }
+
+  /// The picture field of [upNext]'s slide, drawn small: no countdown, no
+  /// motion.
+  Json? nextField(String? selected) {
+    final n = upNext(selected);
+    if (n == null) return null;
+    return {
+      'v': 1,
+      'key': 'next:${n.item.id}:${n.slide.label}',
+      'kind': n.item.kind,
+      ...n.slide.toJson(),
+      'bg': backgroundFor(LyricTarget.second),
+      'dim': look.dim,
+      'size': look.size,
+      'align': look.align,
+      'motion': false,
+    };
+  }
+
   ScripturePlace? _place(ScripturePassage passage) {
     if (_out != null) return ScripturePlace.out(_out!);
     final at = index;
@@ -171,7 +281,7 @@ class LyricsController {
     LyricItem passage, [
     int slideIndex = 0,
     ({int chapter, int verse, int part})? keeping,
-  ]) {
+  ]) => _recorded(() {
     _transient = passage;
     show(passage.id, slideIndex);
     // A passage that was widened keeps the slide holding the verse that
@@ -183,10 +293,13 @@ class LyricsController {
       _anchor = keeping;
       _changed();
     }
-  }
+  });
 
   /// Puts slide [slideIndex] of [id] on the ticked screens.
-  void show(String id, int slideIndex) {
+  void show(String id, int slideIndex) =>
+      _recorded(() => _show(id, slideIndex));
+
+  void _show(String id, int slideIndex) {
     final i = _find(id);
     if (i == null || slideIndex < 0 || slideIndex >= slidesOf(i).length) {
       return;
@@ -195,6 +308,8 @@ class LyricsController {
     _itemId = id;
     _index = slideIndex;
     _out = null;
+    _standby = false;
+    _panic = null;
     final passage = passageOf(i);
     _anchor = passage?.anchorOf(slideIndex);
     // Stepping past the passage needs the Bible: have it read by then.
@@ -222,7 +337,10 @@ class LyricsController {
   void next({String? selected}) => _step(1, selected);
   void previous({String? selected}) => _step(-1, selected);
 
-  void _step(int by, String? selected) {
+  void _step(int by, String? selected) =>
+      _recorded(() => _stepNow(by, selected));
+
+  void _stepNow(int by, String? selected) {
     final current = index;
     final id = current == null && _out == null ? selected : _itemId;
     final i = _find(id);
@@ -258,20 +376,131 @@ class LyricsController {
 
   /// Takes lyrics off every screen: each goes back to what it shows
   /// without them.
+  /// With the screens showing Slides going to the standby screen picked in
+  /// the Standby row.
   void clear() {
-    if (!showing && _itemId == null) return;
+    if (!showing && _itemId == null && _panic == null) return;
+    showStandby();
+  }
+
+  /// Puts the standby screen picked in the Standby row on the screens
+  /// showing Slides, with or without a slide on them: Clear, and the
+  /// button that tries the choice.
+  void showStandby() => _recorded(() {
     _itemId = null;
     _index = null;
     _anchor = null;
     _out = null;
     _black = false;
+    _standby = true;
+    _panic = null;
     _changed();
+  });
+
+  /// The sermon title for the Sermon title standby. A screen showing it
+  /// follows the typing.
+  void setSermonTitle(String value) {
+    final title = value.length > standbyTitleLimit
+        ? value.substring(0, standbyTitleLimit)
+        : value;
+    if (title == sermonTitle) return;
+    sermonTitle = title;
+    if (standingBy) {
+      _changed();
+    } else {
+      app.notifyChanged();
+    }
   }
 
+  /// The panic key: whatever is on the screens, slide, Black or standby,
+  /// goes at once to the safe screen ([panicKind]).
+  void panic() => _recorded(() {
+    _itemId = null;
+    _index = null;
+    _anchor = null;
+    _out = null;
+    _black = false;
+    _standby = true;
+    _panic = panicKind;
+    _changed();
+  });
+
   /// Black on the ticked screens; again brings the slide back.
-  void toggleBlack() {
+  void toggleBlack() => _recorded(() {
     _black = !_black;
     _changed();
+  });
+
+  // ---- Go back ---------------------------------------------------------------
+
+  /// Whether Go back has something to go back to.
+  bool get canGoBack => _history.isNotEmpty;
+
+  _Shot get _shot => (
+    item: _itemId,
+    index: _index,
+    anchor: _anchor,
+    out: _out,
+    black: _black,
+    standby: _standby,
+    panic: _panic,
+    transient: _transient,
+  );
+
+  /// Runs a change to what is on the screens and keeps what was there
+  /// before for Go back, unless nothing changed. A change made of other
+  /// changes (a passage from Ready) is kept once.
+  void _recorded(void Function() change) {
+    final before = _shot;
+    _recording++;
+    try {
+      change();
+    } finally {
+      _recording--;
+    }
+    if (_recording > 0 || _shot == before) return;
+    _history.add(before);
+    if (_history.length > _historyLimit) _history.removeAt(0);
+    // The change has told the screens already; the page learns Go back has
+    // something now.
+    app.notifyChanged();
+  }
+
+  /// Puts the screens back as they were before the last change: the slide,
+  /// Black or the standby screen. Anything that is no longer there (a song
+  /// deleted since) is passed over to the change before it.
+  void goBack() {
+    while (_history.isNotEmpty) {
+      final s = _history.removeLast();
+      if (_restore(s)) {
+        _changed();
+        return;
+      }
+    }
+    app.notifyChanged();
+  }
+
+  bool _restore(_Shot s) {
+    final keep = _shot;
+    _put(s);
+    // A deleted item, or one whose slides are cut differently now, no
+    // longer has this slide.
+    if (_itemId != null && slide == null) {
+      _put(keep);
+      return false;
+    }
+    return true;
+  }
+
+  void _put(_Shot s) {
+    _transient = s.transient ?? _transient;
+    _itemId = s.item;
+    _index = s.index;
+    _anchor = s.anchor;
+    _out = s.out;
+    _black = s.black;
+    _standby = s.standby;
+    _panic = s.panic;
   }
 
   /// Keeps what is showing in step with the library after an edit or a
@@ -283,6 +512,9 @@ class LyricsController {
       _index = null;
       _anchor = null;
       _out = null;
+      // A slide that went because it was deleted leaves the standby screen.
+      _standby = true;
+      _panic = null;
     }
   }
 
@@ -346,6 +578,53 @@ class LyricsController {
       },
     };
   }
+
+  /// The most of the church logo's picture data a paired screen is sent in
+  /// each picture (the pairing message holds half a megabyte): a bigger
+  /// logo shows the church name there instead.
+  static const _logoSendLimit = 150000;
+
+  /// The `standby` field for [target]'s picture: what its screens show
+  /// after Clear or Panic, or null when they are not on a standby screen
+  /// or it is Countdown (which is the group's own countdown, so the
+  /// picture is exactly what older screens get). It carries the slide look
+  /// (background, dim, size and motion), so a standby screen sits on the
+  /// same background as the slides. Web screens get the logo by address,
+  /// not in the picture.
+  Json? standbyField(LyricTarget target) {
+    if (!app.ready || !standingBy) return null;
+    final kind = standbyKind;
+    if (kind == 'countdown') return null;
+    final bg = backgroundFor(target);
+    final logo = app.state.churchLogo;
+    return {
+      'v': 1,
+      'kind': kind,
+      'church': app.state.churchName.trim(),
+      if (kind == 'sermon') 'sermon': sermonTitle.trim(),
+      if (kind == 'clock')
+        'clock': stageClockText(app.now.wall, app.state.clockFormat),
+      if (kind == 'logo' &&
+          logo.isNotEmpty &&
+          (target != LyricTarget.stage || logo.length <= _logoSendLimit))
+        'logo': logo,
+      'bg': bg,
+      if (target == LyricTarget.second &&
+          bg.startsWith('custom:') &&
+          picturePath != null)
+        'picture': picturePath,
+      'dim': look.dim,
+      'size': look.size,
+      'align': look.align,
+      'motion': look.moving,
+    };
+  }
+
+  /// What the panel's preview shows when the screens are on a standby
+  /// screen, as the second screen gets it. Null for Countdown, which the
+  /// preview draws as the group's countdown.
+  Json? previewStandby() =>
+      standbyField(LyricTarget.second)?..remove('picture');
 
   /// What the panel's preview shows: the slide as the second screen
   /// gets it, whichever groups show slides, so the operator always sees
