@@ -153,6 +153,20 @@ Future<AppController> openLyrics(
 
 HomeState home(WidgetTester t) => t.state<HomeState>(find.byType(Home));
 
+/// Opens the Bible verses editor on its own (no button on the page leads to
+/// "Find in the KJV" for new verses now: the search box finds them), as
+/// Edit on a saved passage does.
+Future<void> openScriptureEditor(WidgetTester t, AppController c) async {
+  unawaited(
+    Navigator.of(t.element(find.byType(LyricsPanel))).push<LyricItem>(
+      MaterialPageRoute(
+        builder: (_) => LyricEditorPage(controller: c, kind: 'scripture'),
+      ),
+    ),
+  );
+  await settle(t);
+}
+
 /// Settles what can settle; slide backgrounds keep moving.
 Future<void> settle(WidgetTester t) async {
   for (var i = 0; i < 6; i++) {
@@ -479,8 +493,7 @@ void main() {
         size: const Size(1366, 900),
         running: false,
       );
-      await t.tap(find.byKey(const ValueKey('lyrics-add-scripture')));
-      await settle(t);
+      await openScriptureEditor(t, c);
       await t.enterText(
         find.byKey(const ValueKey('lyrics-editor-reference')),
         'John 40',
@@ -532,8 +545,7 @@ void main() {
 
   testWidgets('a book that could be several is offered as choices', (t) async {
     final c = await openLyrics(t, size: const Size(1366, 900), running: false);
-    await t.tap(find.byKey(const ValueKey('lyrics-add-scripture')));
-    await settle(t);
+    await openScriptureEditor(t, c);
     await findReference(t, 'Jo 3:16');
     expect(find.text('Did you mean:'), findsOneWidget);
     for (final book in ['Job', 'Joel', 'John', 'Jonah', 'Joshua']) {
@@ -565,9 +577,8 @@ void main() {
   });
 
   testWidgets('a corrected spelling says what it understood', (t) async {
-    await openLyrics(t, size: const Size(1366, 900), running: false);
-    await t.tap(find.byKey(const ValueKey('lyrics-add-scripture')));
-    await settle(t);
+    final c = await openLyrics(t, size: const Size(1366, 900), running: false);
+    await openScriptureEditor(t, c);
     await findReference(t, 'Jhon 3 16');
     expect(find.text('Showing John 3:16'), findsOneWidget);
     expect(find.text('Did you mean:'), findsNothing);

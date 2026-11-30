@@ -58,12 +58,18 @@ class LyricBlock {
 
   /// The space after it, in the slide's font size.
   final double gap;
+
+  /// For a Bible slide's footer: a second line of words on the right of
+  /// the same line, [text] on the left. Where both do not fit on one line
+  /// the right one goes under the left.
+  final String? aside;
   const LyricBlock(
     this.text, {
     this.scale = 1,
     this.weight = FontWeight.w500,
     required this.color,
     this.gap = 0,
+    this.aside,
   });
 }
 
@@ -94,10 +100,28 @@ List<LyricBlock> lyricBlocks(Json slide) {
         ),
     ];
   }
+  // A Bible slide from a version that sends the footer in two parts: the
+  // passage that was asked for, and what is showing. An older host sends
+  // only the reference (the verses showing), which is drawn alone.
+  final passage = '${slide['passage'] ?? ''}',
+      shown = '${slide['shown'] ?? ''}';
+  final twoParts = passage.isNotEmpty && shown.isNotEmpty;
   return [
     if (text.isNotEmpty)
-      LyricBlock(text, color: main, gap: reference.isEmpty ? 0 : .7),
-    if (reference.isNotEmpty)
+      LyricBlock(
+        text,
+        color: main,
+        gap: reference.isEmpty && !twoParts ? 0 : .7,
+      ),
+    if (twoParts)
+      LyricBlock(
+        passage,
+        aside: shown,
+        scale: .55,
+        color: (i) => i.accent,
+        weight: FontWeight.w500,
+      )
+    else if (reference.isNotEmpty)
       LyricBlock(
         reference,
         scale: .55,
@@ -133,9 +157,12 @@ TextSpan lyricLine(String line, TextStyle style, {Color? number}) {
       TextSpan(
         text: m[0]!.split('').map((c) => _plainDigits[c]).join(),
         style: TextStyle(
-          fontSize: (style.fontSize ?? 14) * .55,
+          // The font's own numerator figures: small and raised, as a
+          // verse number is printed.
+          fontSize: (style.fontSize ?? 14) * 1.0,
           fontWeight: FontWeight.w700,
           color: number,
+          fontFeatures: const [FontFeature.numerators()],
         ),
       ),
     );
@@ -151,7 +178,11 @@ TextSpan lyricLine(String line, TextStyle style, {Color? number}) {
 class LyricFit {
   final double size;
   final List<List<double>> widths;
-  const LyricFit(this.size, this.widths);
+
+  /// For each block with an [LyricBlock.aside], whether both parts fit on
+  /// one line at this size (false for every other block).
+  final List<bool> besides;
+  const LyricFit(this.size, this.widths, [this.besides = const []]);
 }
 
 final _fits = <String, LyricFit>{};
@@ -166,7 +197,7 @@ LyricFit fitLyricBlocks(
   TextAlign align = TextAlign.center,
 }) {
   final key =
-      '${blocks.map((b) => '${b.text}|${b.scale}|${b.weight.value}|${b.gap}').join('§')}#${room.width.round()}x${room.height.round()}#${most.round()}#$lineHeight';
+      '${blocks.map((b) => '${b.text}|${b.aside}|${b.scale}|${b.weight.value}|${b.gap}').join('§')}#${room.width.round()}x${room.height.round()}#${most.round()}#$lineHeight';
   final known = _fits.remove(key);
   if (known != null) return _fits[key] = known;
 
@@ -181,13 +212,37 @@ LyricFit fitLyricBlocks(
         textScaler: TextScaler.noScaling,
       );
 
-  // The height the blocks take at [size], or null if a word is too wide.
+  // A footer of two parts: both on one line, a gap of one letter's width
+  // between them, or the second under the first. Null if a word is too
+  // wide; otherwise the height, and whether they sit side by side.
+  (double, bool)? asideHeight(LyricBlock b, double s) {
+    final left = painter(b.text, s, b.weight)..layout(maxWidth: room.width);
+    final right = painter(b.aside!, s, b.weight)..layout(maxWidth: room.width);
+    final wide =
+        left.minIntrinsicWidth > room.width + .5 ||
+        right.minIntrinsicWidth > room.width + .5;
+    final beside =
+        left.maxIntrinsicWidth + right.maxIntrinsicWidth + s <= room.width;
+    final h = beside
+        ? math.max(left.height, right.height)
+        : left.height + right.height;
+    left.dispose();
+    right.dispose();
+    return wide ? null : (h, beside);
+  }
+
   // The height the blocks take at [size], or null if a word is too wide
   // (or, with [whole], if any typed line would have to wrap).
   double? height(double size, {bool whole = false}) {
     var total = 0.0;
     for (final b in blocks) {
       final s = size * b.scale;
+      if (b.aside != null) {
+        final a = asideHeight(b, s);
+        if (a == null) return null;
+        total += a.$1 + b.gap * size;
+        continue;
+      }
       for (final line in b.text.split('\n')) {
         final p = painter(line.isEmpty ? ' ' : line, s, b.weight)
           ..layout(maxWidth: room.width);
@@ -230,9 +285,16 @@ LyricFit fitLyricBlocks(
   // Each line that wraps, at the narrowest width that keeps its number
   // of lines: the lines come out even.
   final widths = <List<double>>[];
+  final besides = <bool>[];
   for (final b in blocks) {
     final s = size * b.scale;
     final row = <double>[];
+    if (b.aside != null) {
+      besides.add(asideHeight(b, s)?.$2 ?? false);
+      widths.add([room.width]);
+      continue;
+    }
+    besides.add(false);
     for (final line in b.text.split('\n')) {
       final p = painter(line.isEmpty ? ' ' : line, s, b.weight)
         ..layout(maxWidth: room.width);
@@ -257,7 +319,7 @@ LyricFit fitLyricBlocks(
     }
     widths.add(row);
   }
-  final fit = LyricFit(size, widths);
+  final fit = LyricFit(size, widths, besides);
   _fits[key] = fit;
   while (_fits.length > 64) {
     _fits.remove(_fits.keys.first);
@@ -284,6 +346,28 @@ TextStyle lyricTextStyle(
   color: color,
   shadows: shadows,
 );
+
+/// The room the words of a slide have on a screen of [size]: clear of the
+/// edges and of the countdown chip; on a tall screen they are sized as if
+/// it were 16:9, so they never tower over a narrow width.
+Size lyricRoom(Size size) {
+  final padX = size.width * .07,
+      padY = math.min(size.width * .06, size.height * .1);
+  return Size(
+    math.max(1, size.width - padX * 2),
+    math.max(1, size.height - padY * 2),
+  );
+}
+
+/// The largest the words may be on a screen of [size] for the text size
+/// [key] (`s`, `m` or `l`).
+double lyricMostSize(Size size, Object? key) =>
+    math.min(size.width, size.height * 16 / 9) *
+    switch (key) {
+      's' => .045,
+      'l' => .064,
+      _ => .054,
+    };
 
 /// A lyric slide as every screen draws it: the background, the Dim layer,
 /// the words as large as fit, and the countdown chip. [data] is the
@@ -332,7 +416,7 @@ class LyricStage extends StatelessWidget {
                   : const Duration(milliseconds: 260),
               child: KeyedSubtree(
                 key: ValueKey(
-                  '${data['key']}|${data['text']}|${data['title']}',
+                  '${data['key']}|${data['text']}|${data['title']}|${data['shown']}',
                 ),
                 child: Opacity(
                   opacity: stale ? .4 : 1,
@@ -382,25 +466,68 @@ class LyricStage extends StatelessWidget {
     ),
   );
 
+  /// A footer of two parts: the passage asked for on the left, what is
+  /// showing on the right, or one under the other where they do not fit
+  /// side by side at this size.
+  Widget _footer(
+    LyricBlock b,
+    LyricFit fit,
+    int at,
+    LyricInk ink,
+    TextAlign align,
+    double width,
+    double lineHeight,
+  ) {
+    Text part(String text, TextAlign a) => Text.rich(
+      style: const TextStyle(letterSpacing: 0, wordSpacing: 0),
+      lyricLine(
+        text,
+        lyricTextStyle(
+          fit.size * b.scale,
+          b.weight,
+          b.color(ink),
+          ink.shadows,
+          lineHeight,
+        ),
+      ),
+      textAlign: a,
+      textScaler: TextScaler.noScaling,
+    );
+    final beside = at < fit.besides.length && fit.besides[at];
+    return SizedBox(
+      key: const ValueKey('lyric-footer'),
+      width: width,
+      child: beside
+          ? Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                part(b.text, TextAlign.left),
+                part(b.aside!, TextAlign.right),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: align == TextAlign.left
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [part(b.text, align), part(b.aside!, align)],
+            ),
+    );
+  }
+
   Widget _words(Size size, LyricInk ink) {
     final blocks = lyricBlocks(data);
     if (blocks.isEmpty) return const SizedBox.expand();
-    // Clear of the edges and of the chip; on a tall screen the words are
-    // sized as if it were 16:9, so they never tower over a narrow width.
-    final padX = size.width * .07,
-        padY = math.min(size.width * .06, size.height * .1);
-    final room = Size(
-      math.max(1, size.width - padX * 2),
-      math.max(1, size.height - padY * 2),
-    );
-    final basis = math.min(size.width, size.height * 16 / 9);
-    final most =
-        basis *
-        switch (data['size']) {
-          's' => .045,
-          'l' => .064,
-          _ => .054,
-        };
+    final base = lyricRoom(size);
+    final padX = (size.width - base.width) / 2,
+        padY = (size.height - base.height) / 2;
+    // A Bible slide often fills the height, and its first line is a long
+    // one, so with the countdown chip in the corner it is set a little
+    // lower, clear of the chip. (Songs and announcements keep their room.)
+    final clear = data['kind'] == 'scripture' && data['chip'] is String
+        ? math.max(0.0, size.width * .08 - padY)
+        : 0.0;
+    final room = Size(base.width, math.max(1, base.height - clear));
+    final most = lyricMostSize(size, data['size']);
     final left = data['align'] == 'left';
     final align = left ? TextAlign.left : TextAlign.center;
     const lineHeight = 1.22;
@@ -413,7 +540,7 @@ class LyricStage extends StatelessWidget {
     );
     final cross = left ? CrossAxisAlignment.start : CrossAxisAlignment.center;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: padX, vertical: padY),
+      padding: EdgeInsets.fromLTRB(padX, padY + clear, padX, padY),
       child: FittedBox(
         // Never needed when the fit is right; a last guard against any
         // overflow at all.
@@ -427,28 +554,34 @@ class LyricStage extends StatelessWidget {
             crossAxisAlignment: cross,
             children: [
               for (var b = 0; b < blocks.length; b++) ...[
-                for (var l = 0; l < fit.widths[b].length; l++)
-                  SizedBox(
-                    width: fit.widths[b][l],
-                    child: Text.rich(
-                      // The words' own style only, as they were measured:
-                      // never the app's letter spacing.
-                      style: const TextStyle(letterSpacing: 0, wordSpacing: 0),
-                      lyricLine(
-                        blocks[b].text.split('\n')[l],
-                        lyricTextStyle(
-                          fit.size * blocks[b].scale,
-                          blocks[b].weight,
-                          blocks[b].color(ink),
-                          ink.shadows,
-                          lineHeight,
+                if (blocks[b].aside != null)
+                  _footer(blocks[b], fit, b, ink, align, room.width, lineHeight)
+                else
+                  for (var l = 0; l < fit.widths[b].length; l++)
+                    SizedBox(
+                      width: fit.widths[b][l],
+                      child: Text.rich(
+                        // The words' own style only, as they were measured:
+                        // never the app's letter spacing.
+                        style: const TextStyle(
+                          letterSpacing: 0,
+                          wordSpacing: 0,
                         ),
-                        number: ink.accent,
+                        lyricLine(
+                          blocks[b].text.split('\n')[l],
+                          lyricTextStyle(
+                            fit.size * blocks[b].scale,
+                            blocks[b].weight,
+                            blocks[b].color(ink),
+                            ink.shadows,
+                            lineHeight,
+                          ),
+                          number: ink.accent,
+                        ),
+                        textAlign: align,
+                        textScaler: TextScaler.noScaling,
                       ),
-                      textAlign: align,
-                      textScaler: TextScaler.noScaling,
                     ),
-                  ),
                 if (blocks[b].gap > 0)
                   SizedBox(height: blocks[b].gap * fit.size),
               ],

@@ -7,6 +7,7 @@ import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/ready_tray.dart';
+import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
@@ -127,6 +128,13 @@ class ScriptureSearchController extends ChangeNotifier {
   int lastMicros = 0;
 
   SearchResult? get result => _result;
+
+  /// When the text is only a verse, a range or chapter:verse typed after a
+  /// passage, what it was read as ("John 3:18"): the search then ran for
+  /// that. Null for every other text. See [followOnReference].
+  ({String reference, String understood, String after})? get followOn =>
+      _followOn;
+  ({String reference, String understood, String after})? _followOn;
   int get highlight => _highlight;
   bool get active => _query.trim().isNotEmpty;
   bool get preparing =>
@@ -200,15 +208,26 @@ class ScriptureSearchController extends ChangeNotifier {
     final index = ScriptureIndex.of();
     if (!active) {
       _result = null;
+      _followOn = null;
       return;
     }
     if (index == null) {
       prepare();
       _result = null;
+      _followOn = null;
       return;
     }
     final sw = Stopwatch()..start();
-    _result = index.search(_query, limit: _limit);
+    final last = ScriptureMemory.of(app).last;
+    final follow = followOnReference(_query, last, index.bible);
+    _followOn = follow == null
+        ? null
+        : (
+            reference: follow.reference,
+            understood: follow.understood,
+            after: last!.reference,
+          );
+    _result = index.search(follow?.reference ?? _query, limit: _limit);
     lastMicros = sw.elapsedMicroseconds;
     final n = entries.length;
     if (_highlight >= n) _highlight = n == 0 ? 0 : n - 1;
@@ -217,6 +236,7 @@ class ScriptureSearchController extends ChangeNotifier {
   void clear() {
     _query = '';
     _result = null;
+    _followOn = null;
     _library = const [];
     _highlight = 0;
     notifyListeners();
@@ -252,8 +272,15 @@ class ScriptureSearchController extends ChangeNotifier {
     } on RuleError {
       return null;
     }
+    return openReading(reading, send: send);
+  }
+
+  /// Puts [reading] in the tray, and on the screens with [send]. What a
+  /// number typed next is read against is this passage either way.
+  ReadyPassage openReading(BibleReading reading, {bool send = false}) {
     final tray = ReadyTray.of(app);
     final entry = tray.addReady(reading);
+    ScriptureMemory.of(app).readied(reading);
     if (send) tray.send(app, entry.number);
     return entry;
   }

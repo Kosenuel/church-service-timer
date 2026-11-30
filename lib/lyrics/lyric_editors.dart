@@ -19,11 +19,16 @@ class LyricEditorPage extends StatefulWidget {
   final AppController controller;
   final LyricItem? item;
   final String kind;
+
+  /// For new Bible verses: start with the paste box, for a translation
+  /// that does not come with the app.
+  final bool pasted;
   const LyricEditorPage({
     super.key,
     required this.controller,
     this.item,
     this.kind = 'song',
+    this.pasted = false,
   });
 
   @override
@@ -44,8 +49,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   /// For verses: looked up in the KJV, or pasted from any translation.
   late bool _pasted =
       widget.kind == 'scripture' &&
-      widget.item != null &&
-      widget.item!.verses.isEmpty;
+      (widget.item != null ? widget.item!.verses.isEmpty : widget.pasted);
   late BibleReading? _reading =
       widget.item == null || widget.item!.verses.isEmpty
       ? null
@@ -219,7 +223,10 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   Widget build(BuildContext context) {
     final title = widget.item == null
         ? switch (kind) {
-            'scripture' => 'Add Bible verses',
+            'scripture' =>
+              widget.pasted
+                  ? 'Paste from another translation'
+                  : 'Add Bible verses',
             'announcement' => 'Add an announcement',
             _ => 'Add a song',
           }
@@ -430,19 +437,26 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   Widget _scriptureForm(Widget save, Widget problem, TextStyle muted) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SegmentedButton<bool>(
-        key: const ValueKey('lyrics-editor-source'),
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: false, label: Text('Find in the KJV')),
-          ButtonSegment(value: true, label: Text('Paste your own')),
-        ],
-        selected: {_pasted},
-        onSelectionChanged: (v) => setState(() {
-          _pasted = v.single;
-          _problem = null;
-        }),
-      ),
+      if (widget.pasted && widget.item == null)
+        Text(
+          'For a translation that does not come with the app, such as the NLT, NIV or ESV. King James passages are found with the search box on the Slides page.',
+          key: const ValueKey('lyrics-editor-pasted-intro'),
+          style: muted,
+        )
+      else
+        SegmentedButton<bool>(
+          key: const ValueKey('lyrics-editor-source'),
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Find in the KJV')),
+            ButtonSegment(value: true, label: Text('Another translation')),
+          ],
+          selected: {_pasted},
+          onSelectionChanged: (v) => setState(() {
+            _pasted = v.single;
+            _problem = null;
+          }),
+        ),
       const SizedBox(height: 16),
       if (!_pasted) ...[
         Row(
@@ -508,7 +522,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
         ],
         const SizedBox(height: 8),
         Text(
-          'From the King James Version (1769), which comes with the app. Other translations are under copyright and cannot be included; use Paste your own for them.',
+          'From the King James Version (1769), which comes with the app. Other translations are under copyright and cannot be included; use Another translation for them.',
           style: muted,
         ),
       ] else ...[
@@ -549,7 +563,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Paste the verses from any translation your church has the right to show. A blank line starts a new slide; long text is split by length. The reference and translation show under the words.',
+          'For a translation that does not come with the app (NLT, NIV, ESV and others): paste the verses from any translation your church has the right to show. A blank line starts a new slide; long text is split by length. The reference and translation show under the words.',
           style: muted,
         ),
       ],
@@ -562,8 +576,8 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   Widget _preview() {
     final colors = appColors(context);
     final item = _draft;
-    final slides = item.slides;
     final look = c.lyrics.look;
+    final slides = item.slidesFor(look.versesPerSlide);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

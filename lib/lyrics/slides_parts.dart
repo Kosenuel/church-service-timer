@@ -41,6 +41,13 @@ String lyricLookSummary(LyricsLook look) => [
   },
   look.align == 'left' ? 'Left' : 'Centre',
   look.moving ? 'Gentle' : 'Still',
+  // Said only when it is not the usual.
+  if (look.versesPerSlide != 'fill')
+    switch (look.versesPerSlide) {
+      '1' => 'One verse',
+      '2' => 'Two verses',
+      _ => 'Three verses',
+    },
   if (look.chip) 'Countdown',
 ].join(' · ');
 

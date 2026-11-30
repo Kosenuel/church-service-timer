@@ -142,6 +142,11 @@ class AppState {
   String slidesTab;
   Set<String> slidesOpen;
 
+  /// Whether Enter, or a tap on a Bible result, sends the passage straight
+  /// to the screens (the default); off, it is put in Ready and Ctrl+Enter
+  /// sends it. Local to this device; not part of backups.
+  bool bibleEnterSends;
+
   /// Stored songs, Bible verses and announcements, and how their slides
   /// look and where they go. In backups (except Your picture).
   LyricsLibrary lyrics;
@@ -185,6 +190,7 @@ class AppState {
     this.seenVersion,
     this.slidesTab = 'all',
     Set<String>? slidesOpen,
+    this.bibleEnterSends = true,
     this.lyrics = const LyricsLibrary(),
     this.screens,
     this.outputDestination,
@@ -413,6 +419,7 @@ class AppState {
         for (final r in (j['slidesOpen'] as List? ?? const []))
           if (slidesFoldRows.contains(r)) r as String,
       },
+      bibleEnterSends: boolSetting(j['bibleEnterSends'] ?? true),
       // Missing in saved data from before lyrics: an empty library.
       lyrics: LyricsLibrary.fromJson(j['lyrics']),
       // Missing in saved data from before groups: migrated at start.
@@ -585,6 +592,7 @@ class AppState {
     if (seenVersion != null) 'seenVersion': seenVersion,
     if (slidesTab != 'all') 'slidesTab': slidesTab,
     if (slidesOpen.isNotEmpty) 'slidesOpen': [...slidesOpen],
+    if (!bibleEnterSends) 'bibleEnterSends': false,
     if (!lyrics.isEmpty ||
         lyrics.lastUsed.isNotEmpty ||
         jsonEncode(lyrics.look.toJson()) !=
