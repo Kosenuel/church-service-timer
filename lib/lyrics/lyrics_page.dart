@@ -8,10 +8,11 @@ import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
-import 'package:church_service_timer/lyrics/ready_tray.dart';
+import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/scripture_search_ui.dart';
 import 'package:church_service_timer/lyrics/slides_parts.dart';
+import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/screens/screens_entry.dart';
 import 'package:church_service_timer/screens/screens_panel.dart';
@@ -23,10 +24,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 /// What a key does on the Lyrics page.
-enum LyricsKey { next, previous, clear, black, panic, back }
+enum LyricsKey { next, previous, clear, black, panic, back, nextInPlan }
 
 /// The Lyrics page's keys: → Space Page Down next, ← Page Up previous,
-/// Esc clear, B black, P panic, Backspace go back. They work only on the Lyrics page, so Live's own
+/// Esc clear, B black, P panic, Backspace go back, N the next item of
+/// today's plan. They work only on the Lyrics page, so Live's own
 /// meanings of Space, B and → (pause, next segment) never clash.
 LyricsKey? lyricsKeyFor(LogicalKeyboardKey key, {required bool control}) {
   if (control) return null;
@@ -42,6 +44,7 @@ LyricsKey? lyricsKeyFor(LogicalKeyboardKey key, {required bool control}) {
   if (key == LogicalKeyboardKey.keyB) return LyricsKey.black;
   if (key == LogicalKeyboardKey.keyP) return LyricsKey.panic;
   if (key == LogicalKeyboardKey.backspace) return LyricsKey.back;
+  if (key == LogicalKeyboardKey.keyN) return LyricsKey.nextInPlan;
   return null;
 }
 
@@ -104,6 +107,8 @@ extension LyricsPageViews on HomeState {
       case LyricsKey.back:
         if (!l.canGoBack) return false;
         l.goBack();
+      case LyricsKey.nextInPlan:
+        if (TodaysPlan.of(c).sendNext() == null) return false;
     }
     return true;
   }
@@ -373,7 +378,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     autofocus: true,
     onKeyEvent: _keys,
     child: AnimatedBuilder(
-      animation: Listenable.merge([c, c.liveClock, ReadyTray.of(c)]),
+      animation: Listenable.merge([c, c.liveClock, TodaysPlan.of(c)]),
       builder: (context, _) => LayoutBuilder(
         builder: (context, space) => space.maxWidth >= LyricsPanel.wideWidth
             ? _wide(space)
@@ -437,7 +442,14 @@ class _LyricsPanelState extends State<LyricsPanel>
         Expanded(
           flex: 100,
           child: _column('slides', [
-            ReadyTrayPanel(controller: c, enabled: enabled, bare: true),
+            TodaysPlanPanel(
+              controller: c,
+              enabled: enabled,
+              bare: true,
+              drag: widget.desktop,
+              showNext: true,
+              maxListHeight: (space.maxHeight * .5).clamp(190.0, 460.0),
+            ),
             const SizedBox(height: 20),
             _slidesHeader(),
             const SizedBox(height: 12),
@@ -494,10 +506,6 @@ class _LyricsPanelState extends State<LyricsPanel>
                 onPicked: _takeKeys,
               ),
               const SizedBox(height: 12),
-              if (!ReadyTray.of(c).isEmpty) ...[
-                ReadyTrayPanel(controller: c, enabled: enabled),
-                const SizedBox(height: 12),
-              ],
               // Cards in the finish's material, as Live and Settings have
               // on a phone: words always sit on a panel.
               AppPanel(
@@ -521,6 +529,14 @@ class _LyricsPanelState extends State<LyricsPanel>
                     _nextBox(),
                   ],
                 ),
+              ),
+              const SizedBox(height: 12),
+              // Under the picture, so what is on the screens stays the first
+              // thing seen, with the plan a short scroll down.
+              TodaysPlanPanel(
+                controller: c,
+                enabled: enabled,
+                showNext: !_nextInBar,
               ),
               const SizedBox(height: 12),
               AppPanel(
@@ -586,13 +602,13 @@ class _LyricsPanelState extends State<LyricsPanel>
   }
 
   void _chooseBible(SearchHit hit, {required bool send}) {
-    _bible.addToReady(hit, send: send);
+    _bible.addToPlan(hit, send: send);
     // After sending, the arrow keys and Esc work on the slides again.
     if (send) _takeKeys();
   }
 
   /// Enter in the box (Ctrl+Enter with [control]): a passage is sent to
-  /// the screens or put in Ready, whichever the setting Enter sends to the
+  /// the screens or added to today's plan, whichever the setting Enter sends to the
   /// screens says, and Ctrl does the other; a Library line is chosen, and
   /// sent with Ctrl.
   void _chooseEntry(SearchEntry e, {required bool control}) {
@@ -602,7 +618,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     }
     // The box is emptied and keeps the keyboard, ready for just a verse
     // number (see followOnReference); Esc hands the keyboard to the slides.
-    _bible.addToReady(e.hit!, send: c.state.bibleEnterSends != control);
+    _bible.addToPlan(e.hit!, send: c.state.bibleEnterSends != control);
     _clearSearch();
     _bible.focus.requestFocus();
   }
@@ -724,7 +740,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     return switch (_kind) {
       'song' => 'No songs yet. Add one with + Song.',
       'scripture' =>
-        'No Bible verses saved yet. Search the Bible above and save a passage from Ready, or paste one from another translation.',
+        'No Bible verses saved yet. Search the Bible above and save a passage from today’s plan, or paste one from another translation.',
       _ => 'No announcements yet. Add one with + Announcement.',
     };
   }
@@ -905,6 +921,7 @@ class _LyricsPanelState extends State<LyricsPanel>
                     ],
                   ),
                 ),
+                _addToPlan(item),
                 PopupMenuButton<String>(
                   key: ValueKey('lyrics-item-menu-${item.id}'),
                   tooltip: 'Edit or delete',
@@ -923,6 +940,31 @@ class _LyricsPanelState extends State<LyricsPanel>
           ),
         ),
       ),
+    );
+  }
+
+  /// The button on a Library row that puts it on the end of today's plan.
+  Widget _addToPlan(LyricItem item) {
+    final plan = TodaysPlan.of(c);
+    final inPlan = plan.hasLibrary(item.id);
+    return IconButton(
+      key: ValueKey('lyrics-item-plan-${item.id}'),
+      tooltip: inPlan ? 'In today’s plan' : 'Add to today’s plan',
+      visualDensity: VisualDensity.compact,
+      icon: Icon(inPlan ? Icons.playlist_add_check : Icons.playlist_add),
+      color: inPlan ? appColors(context).accent : null,
+      onPressed: enabled && !inPlan
+          ? () {
+              final entry = plan.addLibrary(item);
+              if (entry == null) return;
+              planSay(
+                context,
+                'Added “${item.title}” to today’s plan.',
+                undo: () => plan.remove(entry.number),
+                duration: const Duration(seconds: 3),
+              );
+            }
+          : null,
     );
   }
 
@@ -950,7 +992,12 @@ class _LyricsPanelState extends State<LyricsPanel>
             // Built again as the search, the tab or the library changes:
             // the sheet is not rebuilt with the page.
             child: ListenableBuilder(
-              listenable: Listenable.merge([c, _search, _tab]),
+              listenable: Listenable.merge([
+                c,
+                _search,
+                _tab,
+                TodaysPlan.of(c),
+              ]),
               builder: (sheet, _) => ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.sizeOf(sheet).height * .85,
@@ -1036,12 +1083,15 @@ class _LyricsPanelState extends State<LyricsPanel>
             ],
           ),
         ),
-        TextButton.icon(
-          key: const ValueKey('lyrics-edit-selected'),
-          onPressed: enabled ? () => _edit(item) : null,
-          icon: const Icon(Icons.edit_outlined, size: 18),
-          label: const Text('Edit'),
-        ),
+        // A passage found by search that is not in the Library has nothing
+        // to edit.
+        if (c.lyrics.library.byId(item.id) != null)
+          TextButton.icon(
+            key: const ValueKey('lyrics-edit-selected'),
+            onPressed: enabled ? () => _edit(item) : null,
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit'),
+          ),
       ],
     );
   }
@@ -1353,8 +1403,19 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
+  /// Whether Next in plan is in the bar along the bottom: not on a phone on
+  /// its side or with large text, where the bar has no room for a fifth
+  /// button and it is the first thing in the plan instead.
+  bool get _nextInBar =>
+      !_shortLandscape && MediaQuery.textScalerOf(context).scale(10) < 13;
+
+  /// A phone on its side: no height to spare.
+  bool get _shortLandscape =>
+      MediaQuery.sizeOf(context).height < 480 &&
+      MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
+
   /// On a narrow screen, the four controls along the bottom, under the
-  /// thumb.
+  /// thumb, with Next in plan above them while the plan has a next item.
   Widget _bar() {
     final colors = appColors(context);
     final finish = finishLook(context).active;
@@ -1368,11 +1429,19 @@ class _LyricsPanelState extends State<LyricsPanel>
                 border: Border(top: BorderSide(color: colors.border)),
               ),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: _controls(
-          oneRow:
-              MediaQuery.sizeOf(context).height < 480 &&
-              MediaQuery.sizeOf(context).width >
-                  MediaQuery.sizeOf(context).height,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_nextInBar)
+              PlanNextButton(
+                controller: c,
+                enabled: enabled,
+                keyHint: widget.desktop,
+                gap: 8,
+              ),
+            _controls(oneRow: _shortLandscape),
+          ],
         ),
       ),
     );

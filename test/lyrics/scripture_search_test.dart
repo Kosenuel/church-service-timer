@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
-import 'package:church_service_timer/lyrics/ready_tray.dart';
+import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/scripture_search_ui.dart';
@@ -32,8 +32,8 @@ Future<void> ctrlEnter(WidgetTester t) async {
   await settle(t);
 }
 
-/// Opens the Slides page. The tests of the Ready tray and of the search
-/// keys were written when Enter put a passage in Ready; they run with the
+/// Opens the Slides page. The tests of Today's plan and of the search
+/// keys were written when Enter only put a passage in the plan; they run with the
 /// setting Enter sends to the screens off, which is that behaviour. The
 /// tests of the default (on) pass [enterSends].
 Future<AppController> open(
@@ -44,7 +44,7 @@ Future<AppController> open(
   bool enterSends = false,
 }) async {
   ScriptureIndex.useForTest(index);
-  ReadyTray.bibleLoader = (_) async => index.bible;
+  TodaysPlan.bibleLoader = (_) async => index.bible;
   final c = await openLyrics(
     t,
     size: size,
@@ -60,7 +60,7 @@ Future<AppController> open(
   return c;
 }
 
-ReadyTray trayOf(AppController c) => ReadyTray.of(c);
+TodaysPlan trayOf(AppController c) => TodaysPlan.of(c);
 
 class _Wire implements PairWire {
   @override
@@ -114,7 +114,9 @@ void main() {
     expect(key(LogicalKeyboardKey.slash, control: true), isFalse);
   });
 
-  testWidgets('a reference finds the verse; Enter puts it in Ready', (t) async {
+  testWidgets('a reference finds the verse; Enter adds it to the plan', (
+    t,
+  ) async {
     final c = await open(t);
     await type(t, 'john 3 16');
     expect(find.byKey(const ValueKey('search-hit-0')), findsOneWidget);
@@ -123,7 +125,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(t);
     expect(trayOf(c).items.single.reference, 'John 3:16');
-    expect(find.byKey(const ValueKey('ready-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-1')), findsOneWidget);
     // Nothing went to the screens.
     expect(c.lyrics.showing, isFalse);
     expect(t.takeException(), isNull);
@@ -136,7 +138,7 @@ void main() {
     await type(t, 'psalm 23:1-3');
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(t);
-    await t.tap(find.byKey(const ValueKey('ready-send-1')));
+    await t.tap(find.byKey(const ValueKey('plan-send-1')));
     await settle(t);
     final l = c.lyrics;
     expect(l.showing, isTrue);
@@ -176,14 +178,14 @@ void main() {
     await ctrlEnter(t);
     final l = c.lyrics;
     expect(l.showing, isTrue);
-    // A passage from Ready goes exactly where a Library slide goes.
+    // A passage from the plan goes exactly where a Library slide goes.
     expect(c.stageWindowSnapshot().containsKey('lyrics'), isFalse);
     expect((c.webStageSnapshot()['lyrics'] as Map)['dim'], 25);
     await t.tap(find.byKey(const ValueKey('lyrics-clear')));
     await settle(t);
     expect(l.showing, isFalse);
     expect(l.field(LyricTarget.web), isNull);
-    // Ready is still there to send again.
+    // The plan still has it, to send again.
     expect(trayOf(c).items, hasLength(1));
   });
 
@@ -199,7 +201,7 @@ void main() {
     await t.tap(hit);
     await t.pump(const Duration(milliseconds: 100));
     expect(c.lyrics.showing, isFalse, reason: 'one tap only prepares it');
-    expect(trayOf(c).items.first.reference, 'John 3:17');
+    expect(trayOf(c).items.last.reference, 'John 3:17');
     await t.tap(hit);
     await settle(t);
     expect(c.lyrics.slide!.text, contains('For God sent not his Son'));
@@ -218,7 +220,7 @@ void main() {
     expect(controller.highlight, 2);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(t);
-    expect(trayOf(c).items.first.reference, 'Psalm 23:2');
+    expect(trayOf(c).items.last.reference, 'Psalm 23:2');
     // Esc clears the box and does not touch what is on the screens.
     c.lyrics.show('amazing', 0);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -289,7 +291,7 @@ void main() {
     expect(c.lyrics.showing, isFalse);
   });
 
-  testWidgets('Tab reaches the box, results and the Ready buttons in order', (
+  testWidgets('Tab reaches the box, results and the plan buttons in order', (
     t,
   ) async {
     final c = await open(t);
@@ -310,17 +312,17 @@ void main() {
       seen.add(buttonKey());
     }
     for (final k in const [
-      'ready-send-1',
-      'ready-remove-1',
-      'ready-next-1',
-      'ready-chapter-1',
-      'ready-save-1',
+      'plan-send-1',
+      'plan-remove-1',
+      'plan-next-1',
+      'plan-chapter-1',
+      'plan-save-1',
     ]) {
       expect(seen, contains(ValueKey(k)), reason: '$k reachable by Tab');
     }
     expect(
-      seen.indexOf(const ValueKey('ready-send-1')),
-      lessThan(seen.indexOf(const ValueKey('ready-save-1'))),
+      seen.indexOf(const ValueKey('plan-send-1')),
+      lessThan(seen.indexOf(const ValueKey('plan-save-1'))),
     );
     // And back with Shift+Tab.
     await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -478,7 +480,7 @@ void main() {
     );
   });
 
-  group('Ready tray', () {
+  group('Today’s plan', () {
     testWidgets(
       'two passages, extend, save, remove, and it survives leaving the page',
       (t) async {
@@ -491,36 +493,37 @@ void main() {
           heardAs: 'the lord is my shepherd',
         );
         await settle(t);
+        // The plan keeps the order things were added in.
         expect(tray.items.map((p) => p.reference), [
-          'Psalm 23:1-2',
           'John 3:16',
+          'Psalm 23:1-2',
         ]);
-        expect(find.byKey(const ValueKey('ready-source-2')), findsOneWidget);
+        expect(find.byKey(const ValueKey('plan-source-2')), findsOneWidget);
         expect(
-          t.widget<Text>(find.byKey(const ValueKey('ready-source-2'))).data,
+          t.widget<Text>(find.byKey(const ValueKey('plan-source-2'))).data,
           'Suggested while listening · heard as “the lord is my shepherd”',
         );
-        expect(find.byKey(const ValueKey('ready-source-1')), findsNothing);
+        expect(find.byKey(const ValueKey('plan-source-1')), findsNothing);
 
         // + next verse.
-        await t.tap(find.byKey(const ValueKey('ready-next-1')));
+        await t.tap(find.byKey(const ValueKey('plan-next-1')));
         await settle(t);
         expect(tray.byNumber(1)!.reference, 'John 3:16-17');
         expect(tray.byNumber(2)!.reference, 'Psalm 23:1-2');
-        await t.tap(find.byKey(const ValueKey('ready-next-2')));
+        await t.tap(find.byKey(const ValueKey('plan-next-2')));
         await settle(t);
         expect(tray.byNumber(2)!.reference, 'Psalm 23:1-3');
         // Whole chapter.
-        await t.tap(find.byKey(const ValueKey('ready-chapter-2')));
+        await t.tap(find.byKey(const ValueKey('plan-chapter-2')));
         await settle(t);
         expect(tray.byNumber(2)!.reference, 'Psalm 23');
         expect(tray.byNumber(2)!.verses, hasLength(6));
-        await t.tap(find.byKey(const ValueKey('ready-chapter-2')));
+        await t.tap(find.byKey(const ValueKey('plan-chapter-2')));
         await settle(t);
         expect(find.text('That is already the whole chapter.'), findsOneWidget);
 
         // Save to Library, once.
-        await t.tap(find.byKey(const ValueKey('ready-save-2')));
+        await t.tap(find.byKey(const ValueKey('plan-save-2')));
         await settle(t);
         final saved = c.state.lyrics.items.where((i) => i.kind == 'scripture');
         expect(saved.single.title, 'Psalm 23');
@@ -533,11 +536,11 @@ void main() {
         await settle(t);
         await home(t).goToPage(lyricsPage);
         await settle(t);
-        expect(find.byKey(const ValueKey('ready-1')), findsOneWidget);
-        expect(find.byKey(const ValueKey('ready-2')), findsOneWidget);
+        expect(find.byKey(const ValueKey('plan-1')), findsOneWidget);
+        expect(find.byKey(const ValueKey('plan-2')), findsOneWidget);
 
         // Remove.
-        await t.tap(find.byKey(const ValueKey('ready-remove-1')));
+        await t.tap(find.byKey(const ValueKey('plan-remove-1')));
         await settle(t);
         expect(tray.items.map((p) => p.number), [2]);
         expect(t.takeException(), isNull);
@@ -550,17 +553,17 @@ void main() {
         final c = await open(t);
         final tray = trayOf(c);
         tray.addReady(index.bible.read('John 3:16'));
-        tray.send(c, 1);
+        tray.send(1);
         await settle(t);
         expect(c.lyrics.slide!.reference, 'John 3:16 · KJV');
-        await t.tap(find.byKey(const ValueKey('ready-next-1')));
+        await t.tap(find.byKey(const ValueKey('plan-next-1')));
         await settle(t);
         expect(c.lyrics.slide!.reference, 'John 3:16-17 · KJV');
         expect(c.lyrics.showing, isTrue);
         // Its key changes, so every screen sees new words.
         expect(
           c.lyrics.field(LyricTarget.second)!['key'],
-          contains('ready-1-1'),
+          contains('plan-1-1'),
         );
       },
     );
@@ -570,7 +573,7 @@ void main() {
       (t) async {
         final c = await open(t);
         trayOf(c).addReady(index.bible.read('Psalm 23'));
-        trayOf(c).send(c, 1);
+        trayOf(c).send(1);
         await settle(t);
         expect(c.lyrics.item!.slides.length, greaterThan(1));
         expect(c.lyrics.index, 0);
@@ -583,17 +586,20 @@ void main() {
       },
     );
 
-    testWidgets('adding it twice moves it to the front', (t) async {
+    testWidgets('adding it twice leaves it where it is', (t) async {
       final c = await open(t);
       final tray = trayOf(c);
       tray.addReady(index.bible.read('John 3:16'));
       tray.addReady(index.bible.read('Psalm 23:1'));
-      tray.addReady(index.bible.read('John 3:16'));
+      final again = tray.addReady(index.bible.read('John 3:16'));
+      expect(again.number, 1);
       expect(tray.items.map((p) => p.reference), ['John 3:16', 'Psalm 23:1']);
-      for (var i = 0; i < 20; i++) {
-        tray.addReady(index.bible.read('Genesis 1:${i + 1}'));
+      for (var i = 0; i < 50; i++) {
+        tray.addReady(index.bible.read('Psalm 119:${i + 1}'));
       }
-      expect(tray.items, hasLength(ReadyTray.limit));
+      // A full plan lets go of the oldest, and keeps the newest.
+      expect(tray.items, hasLength(planLimit));
+      expect(tray.items.last.reference, 'Psalm 119:50');
       await settle(t);
     });
 
@@ -601,9 +607,9 @@ void main() {
       final c = await open(t);
       final tray = trayOf(c);
       tray.addReady(index.bible.read('Revelation 22:21'));
-      expect(await tray.extend(c, 1), 'That is the end of Revelation.');
+      expect(await tray.extend(1), 'That is the end of Revelation.');
       tray.addReady(index.bible.read('Psalm 23:6'));
-      expect(await tray.extend(c, 2), isNull);
+      expect(await tray.extend(2), isNull);
       expect(tray.byNumber(2)!.reference, 'Psalm 23:6–24:1');
     });
   });
@@ -630,7 +636,7 @@ void main() {
   ) async {
     ScriptureIndex.resetForTest();
     ScriptureIndex.state.value = ScriptureIndexState.preparing;
-    ReadyTray.bibleLoader = (_) async => index.bible;
+    TodaysPlan.bibleLoader = (_) async => index.bible;
     await openLyrics(t, running: false);
     await type(t, 'john 3');
     expect(find.text('Preparing search…'), findsOneWidget);
@@ -703,7 +709,7 @@ void main() {
       );
     });
 
-    testWidgets('desktop: a reference with Ready holding two', (t) async {
+    testWidgets('desktop: a reference with the plan holding two', (t) async {
       final c = await open(t, enterSends: true);
       trayOf(c)
         ..addReady(index.bible.read('John 3:16'))
@@ -719,7 +725,7 @@ void main() {
       );
     });
 
-    testWidgets('desktop: Ready with two passages and nothing typed', (
+    testWidgets('desktop: the plan with two passages and nothing typed', (
       t,
     ) async {
       final c = await open(t, enterSends: true);
@@ -730,11 +736,11 @@ void main() {
           source: 'listening',
           heardAs: 'the lord is my shepherd',
         );
-      trayOf(c).send(c, 2);
+      trayOf(c).send(2);
       await settle(t);
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('../goldens/scripture-ready-tray-1366.png'),
+        matchesGoldenFile('../goldens/scripture-plan-1366.png'),
       );
     });
 
@@ -748,7 +754,9 @@ void main() {
       );
     });
 
-    testWidgets('phone: the page with Ready and the search field', (t) async {
+    testWidgets('phone: the page with the plan and the search field', (
+      t,
+    ) async {
       final c = await open(
         t,
         size: const Size(360, 780),
@@ -759,9 +767,21 @@ void main() {
         ..addReady(index.bible.read('John 3:16-17'))
         ..addReady(index.bible.read('Psalm 23:1-3'));
       await settle(t);
+      // The plan is a card under the picture: scroll it to the top.
+      final column = find.byKey(const ValueKey('lyrics-column-narrow'));
+      await t.scrollUntilVisible(
+        find.byKey(const ValueKey('plan-heading')),
+        100,
+        scrollable: find
+            .descendant(of: column, matching: find.byType(Scrollable))
+            .first,
+      );
+      await t.ensureVisible(find.byKey(const ValueKey('plan-heading')));
+      await t.drag(column, const Offset(0, 130));
+      await settle(t);
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('../goldens/scripture-ready-phone.png'),
+        matchesGoldenFile('../goldens/scripture-plan-phone.png'),
       );
     });
 
@@ -786,7 +806,7 @@ void main() {
     });
 
     testWidgets(
-      'phone: with Enter sends off, tapping a result closes the sheet and fills Ready',
+      'phone: with Enter sends off, tapping a result closes the sheet and fills the plan',
       (t) async {
         final c = await open(t, size: const Size(360, 780), desktop: false);
         await t.tap(find.byKey(const ValueKey('scripture-search-launcher')));
@@ -803,7 +823,29 @@ void main() {
           findsNothing,
         );
         expect(trayOf(c).items.single.reference, 'John 3:16');
-        expect(find.byKey(const ValueKey('ready-1')), findsOneWidget);
+        // The plan is a scroll down the page, under the picture.
+        await t.scrollUntilVisible(
+          find.byKey(const ValueKey('plan-1')),
+          100,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('lyrics-column-narrow')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(find.byKey(const ValueKey('plan-1')), findsOneWidget);
+        await t.scrollUntilVisible(
+          find.byKey(const ValueKey('scripture-search-launcher')),
+          -100,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('lyrics-column-narrow')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await settle(t);
         // And the play button sends it.
         await t.tap(find.byKey(const ValueKey('scripture-search-launcher')));
         await settle(t);
@@ -842,7 +884,7 @@ void main() {
     });
 
     testWidgets(
-      'Enter shows the passage on the screens; Ctrl+Enter only readies',
+      'Enter shows the passage on the screens; Ctrl+Enter only adds it to the plan',
       (t) async {
         final c = await open(t, enterSends: true);
         await type(t, 'john 3 16');
@@ -851,7 +893,7 @@ void main() {
         expect(c.lyrics.showing, isTrue);
         expect(c.lyrics.slide!.text, contains('For God so loved'));
         expect(c.lyrics.slide!.passage, 'John 3:16 · KJV');
-        // It is in Ready too, and the box is empty for what comes next.
+        // It is in the plan too, and the box is empty for what comes next.
         expect(trayOf(c).items.single.reference, 'John 3:16');
         expect(
           t
@@ -869,12 +911,12 @@ void main() {
           isFalse,
           reason: 'Ctrl+Enter does not show it',
         );
-        expect(trayOf(c).items.first.reference, 'Psalm 23:1');
+        expect(trayOf(c).items.last.reference, 'Psalm 23:1');
         expect(t.takeException(), isNull);
       },
     );
 
-    testWidgets('a tap sends; the button on the result puts it in Ready', (
+    testWidgets('a tap sends; the button on the result adds it to the plan', (
       t,
     ) async {
       final c = await open(t, enterSends: true);
@@ -885,10 +927,12 @@ void main() {
       c.lyrics.clear();
       await settle(t);
       await type(t, 'john 3:18');
-      await t.tap(find.byTooltip('Put in Ready, without showing it').first);
+      await t.tap(
+        find.byTooltip('Add to today’s plan, without showing it').first,
+      );
       await settle(t);
       expect(c.lyrics.showing, isFalse);
-      expect(trayOf(c).items.first.reference, 'John 3:18');
+      expect(trayOf(c).items.last.reference, 'John 3:18');
     });
 
     testWidgets(
@@ -909,7 +953,7 @@ void main() {
           t
               .widget<Text>(find.byKey(const ValueKey('scripture-enter-note')))
               .data,
-          contains('Enter or a tap puts a passage in Ready'),
+          contains('Enter or a tap adds a passage to today’s plan'),
         );
         await type(t, 'john 3 16');
         await t.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -1061,7 +1105,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('recent-0')));
       await settle(t);
       expect(c.lyrics.showing, isFalse);
-      expect(trayOf(c).items.first.reference, 'John 3:16');
+      expect(trayOf(c).items.last.reference, 'John 3:16');
     });
 
     test('a saved passage put on the screens counts as sent', () async {
@@ -1120,7 +1164,7 @@ void main() {
     Future<AppController> showing(WidgetTester t, String reference) async {
       final c = await open(t, enterSends: true);
       trayOf(c).addReady(index.bible.read(reference));
-      trayOf(c).send(c, 1);
+      trayOf(c).send(1);
       await settle(t);
       return c;
     }
@@ -1165,7 +1209,7 @@ void main() {
     });
 
     testWidgets(
-      'it applies to Ready, search results sent and saved passages, not pasted text',
+      'it applies to the plan, search results sent and saved passages, not pasted text',
       (t) async {
         final c = await open(t, enterSends: true);
         await c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '2'));
@@ -1237,7 +1281,7 @@ void main() {
         final c = await open(t, enterSends: true);
         await c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '1'));
         trayOf(c).addReady(index.bible.read('Zechariah 1:9-10'));
-        trayOf(c).send(c, 1);
+        trayOf(c).send(1);
         await settle(t);
         final status = find.byKey(const ValueKey('lyrics-status'));
         expect(t.widget<Text>(status).data, 'Zechariah 1:9-10 · verse 9');
@@ -1274,7 +1318,7 @@ void main() {
       (t) async {
         final c = await open(t, enterSends: true);
         trayOf(c).addReady(index.bible.read('John 3:36'));
-        trayOf(c).send(c, 1);
+        trayOf(c).send(1);
         await settle(t);
         await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
         await settle(t);
@@ -1356,14 +1400,14 @@ void main() {
       (t) async {
         final c = await open(t, enterSends: true);
         trayOf(c).addReady(index.bible.read('Psalm 23:1-2'));
-        trayOf(c).send(c, 1);
+        trayOf(c).send(1);
         await settle(t);
         expect(c.lyrics.slide!.passage, 'Psalm 23:1-2 · KJV');
-        await t.tap(find.byKey(const ValueKey('ready-next-1')));
+        await t.tap(find.byKey(const ValueKey('plan-next-1')));
         await settle(t);
         expect(c.lyrics.slide!.passage, 'Psalm 23:1-3 · KJV');
         expect(c.lyrics.beyond, isFalse);
-        await t.tap(find.byKey(const ValueKey('ready-chapter-1')));
+        await t.tap(find.byKey(const ValueKey('plan-chapter-1')));
         await settle(t);
         expect(c.lyrics.slide!.passage, 'Psalm 23 · KJV');
         expect(c.lyrics.slide!.shown, 'verses 1-3', reason: 'the slide stays');
@@ -1479,7 +1523,7 @@ void main() {
         enterSends: true,
       );
       trayOf(c).addReady(index.bible.read('Matthew 6:9-13'));
-      trayOf(c).send(c, 1);
+      trayOf(c).send(1);
       await settle(t);
       return c;
     }
@@ -1570,7 +1614,7 @@ void main() {
     testWidgets('1366 x 768: beyond the passage', (t) async {
       final c = await open(t, enterSends: true);
       trayOf(c).addReady(index.bible.read('Zechariah 1:9-10'));
-      trayOf(c).send(c, 1);
+      trayOf(c).send(1);
       c.lyrics.next();
       c.lyrics.next();
       await settle(t);
@@ -1634,6 +1678,12 @@ void main() {
             )
             .first,
       );
+      // The plan is above the picker: bring it clear of the bar.
+      await t.drag(
+        find.byKey(const ValueKey('lyrics-column-narrow')),
+        const Offset(0, 120),
+      );
+      await t.pump();
       await t.tap(find.byKey(const ValueKey('lyrics-picker')));
       await settle(t);
       await t.tap(find.byKey(const ValueKey('lyrics-tab-scripture')));

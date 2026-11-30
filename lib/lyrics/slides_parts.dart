@@ -742,6 +742,8 @@ class SlidesKeysLine extends StatelessWidget {
           const TextSpan(text: ' clear · '),
           key('B'),
           const TextSpan(text: ' black · '),
+          key('N'),
+          const TextSpan(text: ' next in plan · '),
           key('P'),
           const TextSpan(text: ' panic · '),
           key('Backspace'),

@@ -180,6 +180,18 @@ void main() {
       c.lyrics.show('psalm', 0);
       await settle(t);
       final status = find.byKey(k('lyrics-status'));
+      // On a phone the status is a scroll down: the picture, Next box and plan
+      // come first.
+      await t.scrollUntilVisible(
+        status,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(k('lyrics-column-narrow')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       // It used to read "Psalm 23:1-3 · Psalm 23:1-3 · on full screen…".
       expect(c.lyrics.statusLine, 'Psalm 23:1-3');
       // The passage asked for, and the verses showing.
@@ -616,6 +628,9 @@ void main() {
             )
             .first,
       );
+      // The plan is above the picker: bring it clear of the bar.
+      await t.drag(find.byKey(k('lyrics-column-narrow')), const Offset(0, 120));
+      await t.pump();
       await t.tap(find.byKey(k('lyrics-picker')));
       await settle(t);
       expect(t.takeException(), isNull);
@@ -795,6 +810,17 @@ void main() {
     await t.tap(find.byKey(k('lyrics-item-amazing')));
     await settle(t);
     final tip = find.byKey(k('lyrics-tip'));
+    // Today's plan is above the slides: the keys are a scroll down.
+    await t.scrollUntilVisible(
+      tip,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(k('lyrics-column-slides')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     final slides = t.getRect(find.byKey(k('lyrics-slides')));
     expect(t.getRect(tip).top, greaterThan(slides.bottom));
     // Panic and Go back joined the line: where the column is narrow it

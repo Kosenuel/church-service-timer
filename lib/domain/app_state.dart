@@ -147,6 +147,11 @@ class AppState {
   /// sends it. Local to this device; not part of backups.
   bool bibleEnterSends;
 
+  /// Today's plan for the Slides page, kept so a crash or restart in the
+  /// middle of a service does not lose it. Local to this device; not part
+  /// of backups. Null when there is none.
+  TodaysPlanData? todaysPlan;
+
   /// Stored songs, Bible verses and announcements, and how their slides
   /// look and where they go. In backups (except Your picture).
   LyricsLibrary lyrics;
@@ -191,6 +196,7 @@ class AppState {
     this.slidesTab = 'all',
     Set<String>? slidesOpen,
     this.bibleEnterSends = true,
+    this.todaysPlan,
     this.lyrics = const LyricsLibrary(),
     this.screens,
     this.outputDestination,
@@ -418,6 +424,7 @@ class AppState {
           if (slidesFoldRows.contains(r)) r as String,
       },
       bibleEnterSends: boolSetting(j['bibleEnterSends'] ?? true),
+      todaysPlan: TodaysPlanData.tryRead(j['todaysPlan']),
       // Missing in saved data from before lyrics: an empty library.
       lyrics: LyricsLibrary.fromJson(j['lyrics']),
       // Missing in saved data from before groups: migrated at start.
@@ -591,6 +598,8 @@ class AppState {
     if (slidesTab != 'all') 'slidesTab': slidesTab,
     if (slidesOpen.isNotEmpty) 'slidesOpen': [...slidesOpen],
     if (!bibleEnterSends) 'bibleEnterSends': false,
+    if (todaysPlan != null && !todaysPlan!.isEmpty)
+      'todaysPlan': todaysPlan!.toJson(),
     if (!lyrics.isEmpty ||
         lyrics.lastUsed.isNotEmpty ||
         jsonEncode(lyrics.look.toJson()) !=

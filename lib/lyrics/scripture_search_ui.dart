@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
-import 'package:church_service_timer/lyrics/ready_tray.dart';
+import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
@@ -97,7 +97,7 @@ class HighlightedVerse extends StatelessWidget {
 /// The text field's keys for the results: Up and Down move the highlight,
 /// Enter chooses it, with Ctrl held it chooses it the other way (what
 /// Enter does is the setting Enter sends to the screens: it sends a
-/// passage, or with the setting off puts it in Ready), Esc clears the box.
+/// passage, or with the setting off adds it to today's plan), Esc clears the box.
 class ScriptureSearchKeys extends StatelessWidget {
   final ScriptureSearchController controller;
   final VoidCallback onClear;
@@ -234,8 +234,8 @@ class ScriptureQuickRow extends StatelessWidget {
             ),
             Text(
               sends
-                  ? 'Enter or a tap shows a passage on the screens. Ctrl+Enter, or the button on it, only puts it in Ready.'
-                  : 'Enter or a tap puts a passage in Ready. Ctrl+Enter, or the play button on it, shows it on the screens.',
+                  ? 'Enter or a tap shows a passage on the screens. Ctrl+Enter, or the button on it, only adds it to today’s plan.'
+                  : 'Enter or a tap adds a passage to today’s plan. Ctrl+Enter, or the play button on it, shows it on the screens.',
               key: const ValueKey('scripture-enter-note'),
               style: muted,
             ),
@@ -289,12 +289,12 @@ class ScriptureResults extends StatelessWidget {
   /// Ctrl+Enter).
   final void Function(LyricItem item, {required bool send}) onLibrary;
 
-  /// A Bible line was sent to the screens or put in Ready: a tap does what
+  /// A Bible line was sent to the screens or added to today's plan: a tap does what
   /// Enter does (see [enterSends]), the button on the line does the other.
   final void Function(SearchHit hit, {required bool send}) onBible;
 
   /// Whether a tap sends the passage (the setting Enter sends to the
-  /// screens); off, a tap puts it in Ready and the button sends it.
+  /// screens); off, a tap adds it to today's plan and the button sends it.
   final bool enterSends;
 
   /// A book was chosen from the candidates.
@@ -316,7 +316,7 @@ class ScriptureResults extends StatelessWidget {
       listenable: Listenable.merge([
         controller,
         ScriptureIndex.state,
-        ReadyTray.of(app),
+        TodaysPlan.of(app),
       ]),
       builder: (context, _) {
         final colors = appColors(context);
@@ -625,7 +625,7 @@ class _LibraryRow extends StatelessWidget {
 
 /// One Bible result: the reference in the accent colour, the words with
 /// the match marked, and a button that does the other of sending it and
-/// putting it in Ready than a tap does.
+/// adding it to today's plan than a tap does.
 class _BibleRow extends StatefulWidget {
   final SearchHit hit;
   final AppController app;
@@ -649,7 +649,7 @@ class _BibleRow extends StatefulWidget {
 class _BibleRowState extends State<_BibleRow> {
   Timer? _armed;
 
-  /// With the setting off, a tap puts the passage in Ready and a second
+  /// With the setting off, a tap adds the passage to today's plan and a second
   /// tap soon after sends it, without making the first wait to see whether
   /// a second is coming. With it on, a tap sends and nothing waits.
   void _tap() {
@@ -677,7 +677,7 @@ class _BibleRowState extends State<_BibleRow> {
   Widget build(BuildContext context) {
     final colors = appColors(context);
     final hit = widget.hit;
-    final inReady = ReadyTray.of(
+    final inReady = TodaysPlan.of(
       widget.app,
     ).items.any((p) => p.reference == hit.reference);
     return Padding(
@@ -735,7 +735,7 @@ class _BibleRowState extends State<_BibleRow> {
                             Padding(
                               padding: const EdgeInsets.only(left: 8),
                               child: Text(
-                                'In Ready',
+                                'In the plan',
                                 key: ValueKey(
                                   'search-inready-${hit.reference}',
                                 ),
@@ -755,7 +755,7 @@ class _BibleRowState extends State<_BibleRow> {
                 IconButton(
                   key: ValueKey('search-other-${widget.hit.reference}'),
                   tooltip: widget.enterSends
-                      ? 'Put in Ready, without showing it'
+                      ? 'Add to today’s plan, without showing it'
                       : 'Send now',
                   visualDensity: VisualDensity.compact,
                   icon: Icon(
@@ -819,7 +819,7 @@ class ScriptureSearchLauncher extends StatelessWidget {
 }
 
 /// The full-height search on a phone: the box at the top, the results
-/// below. Tapping a verse puts it in Ready and closes the sheet; its play
+/// below. Tapping a verse adds it to today's plan and closes the sheet; its play
 /// button sends it.
 Future<void> showScriptureSearchSheet({
   required BuildContext context,
@@ -890,7 +890,7 @@ class _SearchSheetState extends State<_SearchSheet> {
 
   void _choose(SearchEntry e, {required bool control}) {
     if (e.isBible) {
-      c.addToReady(e.hit!, send: widget.app.state.bibleEnterSends != control);
+      c.addToPlan(e.hit!, send: widget.app.state.bibleEnterSends != control);
     } else {
       widget.onLibrary(e.item!, send: control);
     }
@@ -972,7 +972,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                               Navigator.of(context).pop();
                             },
                             onBible: (hit, {required send}) {
-                              c.addToReady(hit, send: send);
+                              c.addToPlan(hit, send: send);
                               Navigator.of(context).pop();
                             },
                             onBook: (b) {
@@ -992,7 +992,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                           Text(
                             widget.app.state.bibleEnterSends
                                 ? 'Type a reference, such as John 3:16 or Psalm 23, or any words from a verse. Tap a verse to show it on the screens.'
-                                : 'Type a reference, such as John 3:16 or Psalm 23, or any words from a verse. Tap a verse to put it in Ready.',
+                                : 'Type a reference, such as John 3:16 or Psalm 23, or any words from a verse. Tap a verse to add it to today’s plan.',
                             style: TextStyle(color: colors.muted),
                           ),
                         ],

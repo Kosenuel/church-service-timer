@@ -4,177 +4,304 @@ import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
-import 'package:church_service_timer/shared/app_theme.dart';
-import 'package:church_service_timer/shared/home_widgets.dart';
-import 'package:church_service_timer/shared/ui_tools.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
-/// One prepared passage in the Ready tray.
-class ReadyPassage {
-  /// Its place in the tray; the same through extending it.
-  final int number;
-
-  /// How many times it has been extended, so a screen that was showing it
-  /// sees the words changed.
-  final int revision;
-
-  /// The book as the Bible file names it ("Psalms"), and the reference as
-  /// it is shown ("Psalm 23:1-3").
-  final String book, reference;
-
-  /// The translation's code.
-  final String version;
-  final List<LyricVerse> verses;
-
-  /// Where it came from: `search`, or `listening` for a suggestion made by
-  /// the verse listener.
-  final String source;
-
-  /// What was heard, for a suggestion made from speech: "for God so loved
-  /// the world".
-  final String? heardAs;
-
-  /// Whether it has been saved to the Library as it is now.
-  final bool saved;
-  const ReadyPassage({
-    required this.number,
-    required this.book,
-    required this.reference,
-    required this.version,
-    required this.verses,
-    this.revision = 0,
-    this.source = 'search',
-    this.heardAs,
-    this.saved = false,
-  });
-
-  /// What the screens are given: a Bible verses item that is not in the
-  /// Library, with the same slides as one that is.
-  LyricItem get item => LyricItem(
-    id: 'ready-$number-$revision',
-    kind: 'scripture',
-    title: reference,
-    version: version,
-    verses: verses,
-  );
-
-  /// The passage as the search found it, for Recents and for reading a
-  /// number typed after it.
-  BibleReading get reading => BibleReading(reference, version, verses);
-
-  /// The first words, for the tray's row.
-  String get preview => verses.map((v) => v.text).join(' ');
-
-  ReadyPassage copyWith({
-    String? reference,
-    List<LyricVerse>? verses,
-    bool? saved,
-    String? source,
-    String? heardAs,
-    bool extended = false,
-  }) => ReadyPassage(
-    number: number,
-    revision: extended ? revision + 1 : revision,
-    book: book,
-    reference: reference ?? this.reference,
-    version: version,
-    verses: verses ?? this.verses,
-    source: source ?? this.source,
-    heardAs: heardAs ?? this.heardAs,
-    saved: saved ?? this.saved,
-  );
-}
-
-/// The Ready tray: passages prepared to go on the screens, one tap each.
-/// Kept for the session with the app's controller, so it survives leaving
-/// and coming back to the Slides page, and is not saved: a restart starts
-/// with an empty tray.
+/// Today's plan: the songs, Bible passages and announcements of this
+/// service, in order, each a tap from the screens. Kept for the session
+/// with the app's controller, and saved on this device only (never in a
+/// backup) so a crash or a restart in the middle of a service gets it
+/// back. It is for one service: see [offersClear].
 ///
-/// Anything that finds passages adds them with [addReady]: today the Bible
-/// search (`source: 'search'`), later the verse listener
-/// (`source: 'listening'`, with what it [heardAs]).
-class ReadyTray extends ChangeNotifier {
-  static final _trays = Expando<ReadyTray>('ReadyTray');
+/// Anything that finds passages adds them with [addReady]: the Bible
+/// search (`source: 'search'`), a pasted list of references, and later the
+/// verse listener (`source: 'listening'`, with what it [heardAs]). Library
+/// songs, announcements and saved passages are added with [addLibrary].
+class TodaysPlan extends ChangeNotifier {
+  static final _plans = Expando<TodaysPlan>('TodaysPlan');
 
-  /// The tray of [app], made on first use.
-  static ReadyTray of(AppController app) => _trays[app] ??= ReadyTray();
+  /// The plan of [app], made on first use from what was saved.
+  static TodaysPlan of(AppController app) {
+    final known = _plans[app];
+    if (known != null) return known;
+    final plan = TodaysPlan._(app);
+    // What was saved is read once the app has read its saved data.
+    if (app.ready) {
+      plan._load();
+      _plans[app] = plan;
+    }
+    return plan;
+  }
 
   /// How the Bible is read to extend a passage; tests replace it.
   static Future<Bible> Function(String code) bibleLoader = BibleLibrary.load;
 
-  /// The most passages kept; adding more drops the oldest.
-  static const limit = 12;
+  final AppController app;
+  TodaysPlan._(this.app);
 
-  final _items = <ReadyPassage>[];
+  final _items = <PlanEntry>[];
   var _counter = 0;
-  List<ReadyPassage> get items => List.unmodifiable(_items);
-  bool get isEmpty => _items.isEmpty;
+  String _day = '';
 
-  ReadyPassage? byNumber(int number) {
-    for (final p in _items) {
-      if (p.number == number) return p;
+  void _load() {
+    final saved = app.state.todaysPlan;
+    if (saved == null) return;
+    _items.addAll(saved.entries);
+    _counter = saved.counter;
+    _day = saved.day;
+  }
+
+  /// What the plan holds, in order. A Library item that has been deleted
+  /// is no longer there.
+  List<PlanEntry> get items => [
+    for (final e in _items)
+      if (!e.inLibrary || app.state.lyrics.byId(e.itemId) != null) e,
+  ];
+
+  bool get isEmpty => items.isEmpty;
+
+  /// The day (local, "2026-11-29") the plan was started or kept for.
+  String get day => _day;
+
+  PlanEntry? byNumber(int number) {
+    for (final e in items) {
+      if (e.number == number) return e;
     }
     return null;
   }
 
-  /// Puts [reading] in the tray, newest first; a passage already there is
-  /// moved to the front instead of added twice. Returns the tray's entry.
-  ReadyPassage addReady(
+  /// The Library item an entry is, if it is one.
+  LyricItem? libraryItem(PlanEntry e) => app.state.lyrics.byId(e.itemId);
+
+  /// Whether the Library item [id] is in the plan.
+  bool hasLibrary(String id) => items.any((e) => e.itemId == id);
+
+  /// Whether a passage with this reference is in the plan.
+  bool hasPassage(String reference, [String version = 'KJV']) => items.any(
+    (e) => !e.inLibrary && e.reference == reference && e.version == version,
+  );
+
+  /// The title an entry is shown under.
+  String titleOf(PlanEntry e) =>
+      e.inLibrary ? (libraryItem(e)?.title ?? '') : e.reference;
+
+  /// What the screens are given for an entry.
+  LyricItem? itemOf(PlanEntry e) => e.inLibrary ? libraryItem(e) : e.passage;
+
+  /// Whether an offer to clear the plan stands: see [planIsFromEarlier].
+  bool get offersClear => planIsFromEarlier(_data(), app.state.session);
+
+  // ---- Saving --------------------------------------------------------------
+
+  TodaysPlanData? _data() => _items.isEmpty
+      ? null
+      : TodaysPlanData(day: _day, counter: _counter, entries: [..._items]);
+
+  void _changed() {
+    notifyListeners();
+    unawaited(app.lyrics.keepPlan(_data()));
+  }
+
+  /// A copy of the plan as it is, for Undo.
+  TodaysPlanData? snapshot() => _data();
+
+  /// Puts the plan back as [before] had it (Undo of Clear the plan).
+  void restore(TodaysPlanData? before) {
+    _items
+      ..clear()
+      ..addAll(before?.entries ?? const []);
+    if (before != null) {
+      _counter = _counter > before.counter ? _counter : before.counter;
+      _day = before.day;
+    }
+    _changed();
+  }
+
+  void _start() {
+    if (_items.isEmpty) _day = planDay(app.now.wall);
+  }
+
+  // ---- Adding --------------------------------------------------------------
+
+  /// Puts the entry's place in the plan at the end, dropping the first one
+  /// already shown (else the first) when the plan is full.
+  PlanEntry _append(PlanEntry Function(int number) make) {
+    _start();
+    if (_items.length >= planLimit) {
+      final shown = _items.indexWhere((e) => e.shown);
+      _items.removeAt(shown < 0 ? 0 : shown);
+    }
+    final entry = make(++_counter);
+    _items.add(entry);
+    _changed();
+    return entry;
+  }
+
+  /// Puts [reading] on the end of the plan; a passage already there stays
+  /// where it is. Returns the plan's entry.
+  PlanEntry addReady(
     BibleReading reading, {
     String source = 'search',
     String? heardAs,
   }) {
-    for (final p in _items) {
-      if (p.reference == reading.reference && p.version == reading.version) {
-        _items
-          ..remove(p)
-          ..insert(0, p.copyWith(source: source, heardAs: heardAs));
-        notifyListeners();
-        return _items.first;
+    for (final e in items) {
+      if (!e.inLibrary &&
+          e.reference == reading.reference &&
+          e.version == reading.version) {
+        return e;
       }
     }
     final r = parseBibleReference(reading.reference);
-    final entry = ReadyPassage(
-      number: ++_counter,
-      book: r.book,
-      reference: reading.reference,
-      version: reading.version,
-      verses: reading.verses,
-      source: source,
-      heardAs: heardAs,
+    return _append(
+      (n) => PlanEntry(
+        number: n,
+        book: r.book,
+        reference: reading.reference,
+        version: reading.version,
+        verses: reading.verses,
+        source: source,
+        heardAs: heardAs,
+      ),
     );
-    _items.insert(0, entry);
-    while (_items.length > limit) {
-      _items.removeLast();
+  }
+
+  /// Puts the Library item on the end of the plan, once; returns its entry,
+  /// or null when it was there already.
+  PlanEntry? addLibrary(LyricItem item) {
+    if (hasLibrary(item.id)) return null;
+    return _append((n) => PlanEntry(number: n, itemId: item.id));
+  }
+
+  /// Adds each of [readings] in order, those already there left alone.
+  /// Returns how many were added.
+  int addReadings(List<BibleReading> readings) {
+    var added = 0;
+    for (final r in readings) {
+      final had = hasPassage(r.reference, r.version);
+      addReady(r);
+      if (!had) added++;
     }
-    notifyListeners();
-    return entry;
+    if (readings.isNotEmpty) {
+      ScriptureMemory.of(app).readied(readings.last);
+    }
+    return added;
   }
 
-  void remove(int number) {
-    _items.removeWhere((p) => p.number == number);
-    notifyListeners();
+  // ---- Changing ------------------------------------------------------------
+
+  /// Takes an entry out; returns where it was, for Undo, or null.
+  int? remove(int number) {
+    final at = _items.indexWhere((e) => e.number == number);
+    if (at < 0) return null;
+    _items.removeAt(at);
+    _changed();
+    return at;
   }
 
-  void clear() {
+  /// Puts a removed entry back where it was (Undo).
+  void putBack(PlanEntry entry, int at) {
+    if (_items.any((e) => e.number == entry.number)) return;
+    _start();
+    _items.insert(at.clamp(0, _items.length), entry);
+    _changed();
+  }
+
+  /// Moves an entry up ([by] -1) or down (+1) by one place in what is
+  /// shown.
+  void move(int number, int by) {
+    final shown = items;
+    final from = shown.indexWhere((e) => e.number == number);
+    if (from < 0) return;
+    final to = from + by;
+    if (to < 0 || to >= shown.length) return;
+    reorder(from, to);
+  }
+
+  /// Moves the entry at place [from] to place [to] of the list as it will
+  /// be, as a reorderable list's `onReorderItem` says it.
+  void reorder(int from, int to) {
+    final shown = items;
+    if (from < 0 || from >= shown.length) return;
+    final target = to.clamp(0, shown.length - 1);
+    if (target == from) return;
+    // Entries of deleted Library items keep their place among the rest.
+    final moving = shown[from];
+    final ordered = [...shown]..removeAt(from);
+    ordered.insert(target, moving);
+    final hidden = [
+      for (final e in _items)
+        if (!shown.contains(e)) e,
+    ];
+    _items
+      ..clear()
+      ..addAll(ordered)
+      ..addAll(hidden);
+    _changed();
+  }
+
+  /// Empties the plan; returns it as it was, for Undo.
+  TodaysPlanData? clear() {
+    final before = _data();
     _items.clear();
-    notifyListeners();
+    _changed();
+    return before;
   }
 
-  void _replace(ReadyPassage next) {
-    final i = _items.indexWhere((p) => p.number == next.number);
-    if (i >= 0) _items[i] = next;
-    notifyListeners();
+  /// "Keep it": the plan stays and is now this service's.
+  void keepForToday() {
+    _day = planDay(app.now.wall);
+    _changed();
   }
 
-  /// Puts the passage's first slide on the screens, through the same
-  /// show method a library slide uses.
-  void send(AppController app, int number) {
-    final p = byNumber(number);
-    if (p == null) return;
-    app.lyrics.selectedId = null;
-    app.lyrics.showTransient(p.item, 0);
-    ScriptureMemory.of(app).sent(p.reading);
+  /// [screenId] (an item's id, or a passage's from [PlanEntry.passage]) has
+  /// been put on the screens: its entry is done.
+  void markShown(String screenId) {
+    final at = _items.indexWhere((e) => e.screenId == screenId);
+    if (at < 0 || _items[at].shown) return;
+    _items[at] = _items[at].copyWith(shown: true);
+    _changed();
+  }
+
+  // ---- Sending -------------------------------------------------------------
+
+  /// Whether [entry] is on the screens now.
+  bool isOnScreens(PlanEntry entry) =>
+      app.lyrics.item?.id == entry.screenId && app.lyrics.slide != null;
+
+  /// The entry Next in plan would send: the one after what is on the
+  /// screens, or, when nothing from the plan is, the first not shown yet.
+  PlanEntry? nextUp() {
+    final shown = items;
+    final at = shown.indexWhere(isOnScreens);
+    if (at >= 0) return at + 1 < shown.length ? shown[at + 1] : null;
+    for (final e in shown) {
+      if (!e.shown) return e;
+    }
+    return null;
+  }
+
+  /// Puts the entry's first slide on the screens, through the same show
+  /// method a Library slide uses.
+  void send(int number) {
+    final e = byNumber(number);
+    if (e == null) return;
+    final l = app.lyrics;
+    if (e.inLibrary) {
+      l.selectedId = e.itemId;
+      l.show(e.itemId!, 0);
+    } else {
+      l.selectedId = null;
+      l.showTransient(e.passage, 0);
+      ScriptureMemory.of(
+        app,
+      ).sent(BibleReading(e.reference, e.version, e.verses));
+    }
+  }
+
+  /// Sends [nextUp]; returns the entry, or null when there was none.
+  PlanEntry? sendNext() {
+    final e = nextUp();
+    if (e != null) send(e.number);
+    return e;
   }
 
   /// Adds the verse after the last one (the next chapter's first at a
@@ -182,13 +309,9 @@ class ReadyTray extends ChangeNotifier {
   /// chapter) the passage touches. Returns what to tell the operator
   /// when it cannot, else null. A passage showing on the screens keeps
   /// its slide and gains the words.
-  Future<String?> extend(
-    AppController app,
-    int number, {
-    bool wholeChapter = false,
-  }) async {
+  Future<String?> extend(int number, {bool wholeChapter = false}) async {
     final p = byNumber(number);
-    if (p == null) return null;
+    if (p == null || p.inLibrary) return null;
     final Bible bible;
     try {
       bible = await bibleLoader(p.version);
@@ -255,10 +378,12 @@ class ReadyTray extends ChangeNotifier {
       saved: false,
       extended: true,
     );
-    final showing = app.lyrics.item?.id == current.item.id;
+    final showing = app.lyrics.item?.id == current.passage.id;
     final keeping = app.lyrics.anchor;
-    _replace(next);
-    if (showing) app.lyrics.showTransient(next.item, 0, keeping);
+    final at = _items.indexWhere((e) => e.number == number);
+    if (at >= 0) _items[at] = next;
+    _changed();
+    if (showing) app.lyrics.showTransient(next.passage, 0, keeping);
     return null;
   }
 
@@ -280,17 +405,24 @@ class ReadyTray extends ChangeNotifier {
 
   /// Saves the passage to the Library as Bible verses, once: a reading
   /// already there is not saved again. Returns what to tell the operator.
-  Future<String> saveToLibrary(AppController app, int number) async {
+  Future<String> saveToLibrary(int number) async {
     final p = byNumber(number);
-    if (p == null) return 'That passage is no longer in Ready.';
+    if (p == null || p.inLibrary)
+      return 'That passage is no longer in the plan.';
     final already = app.state.lyrics.items.any(
       (i) =>
           i.kind == 'scripture' &&
           i.title == p.reference &&
           i.version == p.version,
     );
+    void markSaved() {
+      final at = _items.indexWhere((e) => e.number == number);
+      if (at >= 0) _items[at] = _items[at].copyWith(saved: true);
+      _changed();
+    }
+
     if (already) {
-      _replace(p.copyWith(saved: true));
+      markSaved();
       return '${p.reference} is already in the Library.';
     }
     final saved = await app.lyrics.save(
@@ -303,233 +435,7 @@ class ReadyTray extends ChangeNotifier {
       ),
     );
     if (!saved) return app.error ?? 'It could not be saved.';
-    final now = byNumber(number);
-    if (now != null) _replace(now.copyWith(saved: true));
+    if (byNumber(number) != null) markSaved();
     return 'Saved ${p.reference} to the Library.';
-  }
-}
-
-/// The Ready tray on the Slides page: each passage with Send, a way to
-/// take in the next verse or the whole chapter, Save to Library and
-/// remove.
-class ReadyTrayPanel extends StatelessWidget {
-  final AppController controller;
-
-  /// Whether the controls are live (not locked, not paired away).
-  final bool enabled;
-
-  /// Draws the heading and the rows without a card around them, for use
-  /// inside another card.
-  final bool bare;
-  const ReadyTrayPanel({
-    super.key,
-    required this.controller,
-    this.enabled = true,
-    this.bare = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tray = ReadyTray.of(controller);
-    return ListenableBuilder(
-      listenable: Listenable.merge([tray, controller]),
-      builder: (context, _) {
-        final colors = appColors(context);
-        final body = Column(
-          key: const ValueKey('ready-tray'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      tray.isEmpty ? 'READY' : 'READY · ${tray.items.length}',
-                      style: sectionLabelStyle(context),
-                    ),
-                  ),
-                  if (tray.items.length > 1)
-                    TextButton(
-                      key: const ValueKey('ready-clear-all'),
-                      onPressed: tray.clear,
-                      child: const Text('Clear all'),
-                    ),
-                ],
-              ),
-            ),
-            if (tray.isEmpty)
-              Text(
-                'Passages you find wait here, ready to send.',
-                key: const ValueKey('ready-empty'),
-                style: TextStyle(color: colors.muted, fontSize: 13),
-              )
-            else
-              for (final p in tray.items)
-                ReadyRow(
-                  key: ValueKey('ready-${p.number}'),
-                  tray: tray,
-                  passage: p,
-                  controller: controller,
-                  enabled: enabled,
-                ),
-          ],
-        );
-        return bare ? body : AppPanel(child: body);
-      },
-    );
-  }
-}
-
-/// One passage in the tray.
-class ReadyRow extends StatelessWidget {
-  final ReadyTray tray;
-  final ReadyPassage passage;
-  final AppController controller;
-  final bool enabled;
-  const ReadyRow({
-    super.key,
-    required this.tray,
-    required this.passage,
-    required this.controller,
-    required this.enabled,
-  });
-
-  Future<void> _extend(BuildContext context, {bool whole = false}) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final problem = await tray.extend(
-      controller,
-      passage.number,
-      wholeChapter: whole,
-    );
-    if (problem != null) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(problem)));
-    }
-  }
-
-  Future<void> _save(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final message = await tray.saveToLibrary(controller, passage.number);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = appColors(context);
-    final l = controller.lyrics;
-    final live = l.item?.id == passage.item.id && l.slide != null;
-    final from = switch (passage.source) {
-      'search' => null,
-      'listening' => 'Suggested while listening',
-      final other => 'From $other',
-    };
-    final small = TextStyle(fontSize: 12, color: colors.muted);
-    final compact = ButtonStyle(
-      visualDensity: VisualDensity.compact,
-      padding: WidgetStatePropertyAll(
-        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      ),
-      textStyle: WidgetStatePropertyAll(
-        Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13),
-      ),
-    );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 6),
-      decoration: BoxDecoration(
-        color: live ? colors.accent.withValues(alpha: .14) : null,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: live ? colors.accent : colors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  passage.reference,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: colors.accent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              FilledButton(
-                key: ValueKey('ready-send-${passage.number}'),
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-                onPressed: enabled
-                    ? () => tray.send(controller, passage.number)
-                    : null,
-                child: const Text('Send'),
-              ),
-              IconButton(
-                key: ValueKey('ready-remove-${passage.number}'),
-                tooltip: 'Remove from Ready',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => tray.remove(passage.number),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Text(
-              passage.preview,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: colors.text, fontSize: 13),
-            ),
-          ),
-          if (passage.heardAs != null || from != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2, right: 8),
-              child: Text(
-                [
-                  ?from,
-                  if (passage.heardAs != null) 'heard as “${passage.heardAs}”',
-                ].join(' · '),
-                key: ValueKey('ready-source-${passage.number}'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: small.copyWith(fontStyle: FontStyle.italic),
-              ),
-            ),
-          Wrap(
-            children: [
-              TextButton(
-                key: ValueKey('ready-next-${passage.number}'),
-                style: compact,
-                onPressed: enabled ? () => _extend(context) : null,
-                child: const Text('+ next verse'),
-              ),
-              TextButton(
-                key: ValueKey('ready-chapter-${passage.number}'),
-                style: compact,
-                onPressed: enabled ? () => _extend(context, whole: true) : null,
-                child: const Text('Whole chapter'),
-              ),
-              TextButton(
-                key: ValueKey('ready-save-${passage.number}'),
-                style: compact,
-                onPressed: enabled && !passage.saved
-                    ? () => _save(context)
-                    : null,
-                child: Text(passage.saved ? 'In Library' : 'Save to Library'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 }
