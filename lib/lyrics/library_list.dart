@@ -404,7 +404,6 @@ class LibraryPlanButton extends StatelessWidget {
                     plan.remove(n);
                   }
                 },
-                duration: const Duration(seconds: 3),
               );
             }
           : null,

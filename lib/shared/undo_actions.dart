@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/main.dart';
+import 'package:church_service_timer/shared/ui_tools.dart';
 import 'package:flutter/material.dart';
 
 extension UndoActions on HomeState {
@@ -10,12 +11,11 @@ extension UndoActions on HomeState {
     Future<bool> Function() restore, {
     Duration duration = const Duration(seconds: 8),
   }) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+    showAppSnack(
+      ScaffoldMessenger.of(context),
+      appSnackBar(
         content: Text(label),
         duration: duration,
-        // An action normally keeps a snackbar up until tapped.
-        persist: false,
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () async {

@@ -135,30 +135,33 @@ void main() {
   });
 
   group('Screens is a destination', () {
-    testWidgets('on the rail, after Slides and before Programs, selected on its page', (t) async {
-      await start(t, PcPort(), const Size(1366, 768));
-      expect(
-        [for (final p in homePageOrder) p.name],
-        ['Live', 'Slides', 'Screens', 'Programs', 'Reports', 'Settings'],
-      );
-      final rail = t.widget<NavigationRail>(
-        find.byKey(const ValueKey('navigation-rail')),
-      );
-      expect(rail.destinations.length, 6);
-      await t.tap(railLabel('Screens'));
-      await t.pumpAndSettle();
-      expect(home(t).page, screensPage);
-      expect(find.byType(ScreensPage), findsOneWidget);
-      expect(
-        t
-            .widget<NavigationRail>(
-              find.byKey(const ValueKey('navigation-rail')),
-            )
-            .selectedIndex,
-        2,
-      );
-      expect(t.takeException(), isNull);
-    });
+    testWidgets(
+      'on the rail, after Slides and before Programs, selected on its page',
+      (t) async {
+        await start(t, PcPort(), const Size(1366, 768));
+        expect(
+          [for (final p in homePageOrder) p.name],
+          ['Live', 'Slides', 'Screens', 'Programs', 'Reports', 'Settings'],
+        );
+        final rail = t.widget<NavigationRail>(
+          find.byKey(const ValueKey('navigation-rail')),
+        );
+        expect(rail.destinations.length, 6);
+        await t.tap(railLabel('Screens'));
+        await t.pumpAndSettle();
+        expect(home(t).page, screensPage);
+        expect(find.byType(ScreensPage), findsOneWidget);
+        expect(
+          t
+              .widget<NavigationRail>(
+                find.byKey(const ValueKey('navigation-rail')),
+              )
+              .selectedIndex,
+          2,
+        );
+        expect(t.takeException(), isNull);
+      },
+    );
 
     testWidgets('on the top tabs of a desktop layout', (t) async {
       await start(t, PcPort(), const Size(1920, 1080), layout: 'three_panes');

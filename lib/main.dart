@@ -666,8 +666,9 @@ class HomeState extends State<Home> with WidgetsBindingObserver {
     c.stageRequests.onRequest = (request) {
       if (!mounted) return;
       HapticFeedback.heavyImpact();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+      showAppSnack(
+        ScaffoldMessenger.of(context),
+        appSnackBar(
           key: const ValueKey('stage-request-note'),
           content: Text('${request.label} · ${request.screenName}'),
           action: page == 0

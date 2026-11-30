@@ -64,7 +64,9 @@ void main() {
     expect(grace.every((i) => int.parse(i.id.substring(4)) % 10 == 0), isTrue);
     expect(grace, hasLength(100));
     // Tags all have to match.
-    final both = view(const LibraryQuery(today: today, tags: {'hymn', 'Youth'}));
+    final both = view(
+      const LibraryQuery(today: today, tags: {'hymn', 'Youth'}),
+    );
     expect(both.every((i) => i.hasTag('hymn') && i.hasTag('youth')), isTrue);
     expect(both, hasLength(67));
     expect(
@@ -87,10 +89,7 @@ void main() {
       for (final q in keys) {
         for (final sort in librarySorts.keys) {
           final w = Stopwatch()..start();
-          libraryView(
-            library,
-            LibraryQuery(today: today, text: q, sort: sort),
-          );
+          libraryView(library, LibraryQuery(today: today, text: q, sort: sort));
           times.add(w.elapsedMicroseconds);
         }
       }
