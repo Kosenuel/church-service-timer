@@ -749,6 +749,28 @@ void main() {
           c.lyrics.slide!.text,
           'Great is Thy faithfulness!\nLord, unto me',
         );
+        // Screens get a slide as they always did: a song's sections are
+        // worked out on this computer, so an older screen sees nothing new.
+        final field = c.lyrics.field(LyricTarget.second)!;
+        expect(field['kind'], 'song');
+        expect(field['label'], 'Chorus');
+        expect(
+          field.keys.toSet().difference({
+            'v',
+            'key',
+            'kind',
+            'label',
+            'text',
+            'bg',
+            'dim',
+            'size',
+            'align',
+            'motion',
+            'chip',
+            'chipOver',
+          }),
+          isEmpty,
+        );
       },
     );
 
