@@ -34,7 +34,9 @@ class AppearancePreferences {
     this.reducedMotion = false,
     this.desktopLayout = defaultDesktopLayout,
     this.keyHints = 'automatic',
-    this.finish = defaultFinish,
+    // None named: Flat (see finishValue); a new install is given
+    // Cashmere by AppState.fresh.
+    this.finish = 'flat',
     this.finishStrength,
   });
   factory AppearancePreferences.fromJson(Json j) {
