@@ -172,7 +172,7 @@ Future<void> setBibleEnterSends(AppController app, bool on) async {
 /// with a line saying what Enter and Ctrl+Enter do, a hint about typing
 /// just a verse number after a passage, and the passages sent lately as
 /// one-tap chips (which give way to the results while a search is under way).
-class ScriptureQuickRow extends StatelessWidget {
+class ScriptureQuickRow extends StatefulWidget {
   final ScriptureSearchController controller;
   final AppController app;
   final bool enabled;
@@ -186,6 +186,20 @@ class ScriptureQuickRow extends StatelessWidget {
     this.enabled = true,
     this.onPicked,
   });
+
+  @override
+  State<ScriptureQuickRow> createState() => _ScriptureQuickRowState();
+}
+
+class _ScriptureQuickRowState extends State<ScriptureQuickRow> {
+  /// Whether the lines saying what Enter does are open. They start shut so
+  /// the Library list below keeps its room; the i button opens them.
+  bool _help = false;
+
+  ScriptureSearchController get controller => widget.controller;
+  AppController get app => widget.app;
+  bool get enabled => widget.enabled;
+  VoidCallback? get onPicked => widget.onPicked;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +235,16 @@ class ScriptureQuickRow extends StatelessWidget {
                       style: TextStyle(fontSize: 13, color: colors.text),
                     ),
                   ),
+                  IconButton(
+                    key: const ValueKey('scripture-enter-help'),
+                    tooltip: _help ? 'Hide what Enter does' : 'What Enter does',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    isSelected: _help,
+                    icon: const Icon(Icons.info_outline),
+                    selectedIcon: const Icon(Icons.info),
+                    onPressed: () => setState(() => _help = !_help),
+                  ),
                   Switch(
                     key: const ValueKey('scripture-enter-sends'),
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -232,14 +256,15 @@ class ScriptureQuickRow extends StatelessWidget {
                 ],
               ),
             ),
-            Text(
-              sends
-                  ? 'Enter or a tap shows a passage on the screens. Ctrl+Enter, or the button on it, only adds it to today’s plan.'
-                  : 'Enter or a tap adds a passage to today’s plan. Ctrl+Enter, or the play button on it, shows it on the screens.',
-              key: const ValueKey('scripture-enter-note'),
-              style: muted,
-            ),
-            if (stay != null)
+            if (_help)
+              Text(
+                sends
+                    ? 'Enter or a tap shows a passage on the screens. Ctrl+Enter, or the button on it, only adds it to today’s plan.'
+                    : 'Enter or a tap adds a passage to today’s plan. Ctrl+Enter, or the play button on it, shows it on the screens.',
+                key: const ValueKey('scripture-enter-note'),
+                style: muted,
+              ),
+            if (_help && stay != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(

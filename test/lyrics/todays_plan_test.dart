@@ -878,6 +878,8 @@ void main() {
     testWidgets('no word of the old tray is left on the page', (t) async {
       final c = await open(t);
       await threeThings(t, c);
+      await t.tap(find.byKey(const ValueKey('scripture-enter-help')));
+      await t.pump();
       await type(t, 'john 3 16');
       final words = [
         for (final w in t.widgetList<Text>(find.byType(Text)))

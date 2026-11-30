@@ -1247,7 +1247,7 @@ Future<LibraryClash?> showLibraryClashDialog(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'The file has ${_count(total, 'item')}. These have the same title as one here: ${names.join(', ')}${more > 0 ? ' and $more more' : ''}.',
+                'The file has ${_count(total, 'item')}. ${clashes.length == 1 ? 'This one has' : 'These have'} the same title as one here: ${names.join(', ')}${more > 0 ? ' and $more more' : ''}.',
               ),
               const SizedBox(height: 12),
               Text(
