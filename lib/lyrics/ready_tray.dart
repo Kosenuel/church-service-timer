@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
+import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
@@ -56,6 +57,10 @@ class ReadyPassage {
     version: version,
     verses: verses,
   );
+
+  /// The passage as the search found it, for Recents and for reading a
+  /// number typed after it.
+  BibleReading get reading => BibleReading(reference, version, verses);
 
   /// The first words, for the tray's row.
   String get preview => verses.map((v) => v.text).join(' ');
@@ -169,6 +174,7 @@ class ReadyTray extends ChangeNotifier {
     if (p == null) return;
     app.lyrics.selectedId = null;
     app.lyrics.showTransient(p.item, 0);
+    ScriptureMemory.of(app).sent(p.reading);
   }
 
   /// Adds the verse after the last one (the next chapter's first at a
@@ -250,9 +256,9 @@ class ReadyTray extends ChangeNotifier {
       extended: true,
     );
     final showing = app.lyrics.item?.id == current.item.id;
-    final at = app.lyrics.index ?? 0;
+    final keeping = app.lyrics.anchor;
     _replace(next);
-    if (showing) app.lyrics.showTransient(next.item, at);
+    if (showing) app.lyrics.showTransient(next.item, 0, keeping);
     return null;
   }
 

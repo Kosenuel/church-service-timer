@@ -4,8 +4,10 @@ import 'dart:typed_data';
 
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
+import 'package:church_service_timer/lyrics/scripture_memory.dart';
 
 /// The kinds of screen a slide is drawn for, which differ in how they get
 /// Your picture. Which screens show slides is up to their group (see
@@ -39,6 +41,14 @@ class LyricsController {
   int? _index;
   bool _black = false;
 
+  /// For a looked-up Bible passage, where in it the screens are: the verse
+  /// the slide on the screens starts with (not an index, because the same
+  /// verses are cut into different slides as Verses per slide changes, and
+  /// the slide holding this verse stays on the screens), or [_out], a verse
+  /// after or before the passage that Next or Previous walked on to.
+  ({int chapter, int verse, int part})? _anchor;
+  OutVerse? _out;
+
   /// A prepared passage on the screens that is not in the library: what
   /// the Ready tray sends. Kept in memory with the rest of what is showing.
   LyricItem? _transient;
@@ -59,14 +69,42 @@ class LyricsController {
       library.byId(id) ??
       (id != null && _transient?.id == id ? _transient : null);
 
-  /// The slide on the screens, if any (also while Black hides it).
+  /// The slides of [i] as Verses per slide cuts them.
+  List<LyricSlide> slidesOf(LyricItem i) => i.slidesFor(look.versesPerSlide);
+
+  /// The looked-up passage of the bundled Bible [i] is, cut as Verses per
+  /// slide says, or null for anything else.
+  ScripturePassage? passageOf(LyricItem? i) =>
+      i?.passageFor(look.versesPerSlide);
+
+  /// The slide on the screens, if any (also while Black hides it). Null
+  /// while a verse beyond the passage shows, which is no slide of it.
   int? get index {
     final i = item, n = _index;
-    if (i == null || n == null || n < 0 || n >= i.slides.length) return null;
-    return n;
+    if (i == null || n == null || _out != null) return null;
+    final slides = slidesOf(i);
+    final passage = passageOf(i), a = _anchor;
+    if (passage != null && a != null) {
+      return passage.slideOf(a.chapter, a.verse, a.part);
+    }
+    return n < 0 || n >= slides.length ? null : n;
   }
 
-  LyricSlide? get slide => index == null ? null : item!.slides[index!];
+  LyricSlide? get slide {
+    final i = item;
+    if (i == null) return null;
+    if (_out != null) return passageOf(i)?.outSlide(_out!);
+    final n = index;
+    return n == null ? null : slidesOf(i)[n];
+  }
+
+  /// Whether the screens show a verse beyond the passage that was asked
+  /// for.
+  bool get beyond => _out != null && slide != null;
+
+  /// For a passage, the verse the slide on the screens starts with.
+  ({int chapter, int verse, int part})? get anchor => _anchor;
+
   bool get black => _black;
 
   /// Whether lyrics cover anything on the screens showing slides: a
@@ -90,10 +128,35 @@ class LyricsController {
         s.label.isEmpty ||
         s.label == title ||
         s.label.startsWith('$title ')) {
-      return s.label.isEmpty ? title : s.label;
+      final label = s.label.isEmpty ? title : s.label;
+      return s.beyond ? '$label (beyond the passage)' : label;
     }
     return '$title · ${s.label}';
   }
+
+  /// What Next would show now, or null where it would show nothing: the
+  /// next slide, or the next verse past the end of a passage.
+  LyricSlide? get nextSlide {
+    final i = item, current = slide;
+    if (i == null || current == null) return null;
+    final passage = passageOf(i);
+    if (passage != null) {
+      final to = passage.step(_place(passage)!, 1, _bible(passage));
+      return to == null ? null : passage.slideAt(to);
+    }
+    final at = index, slides = slidesOf(i);
+    return at != null && at + 1 < slides.length ? slides[at + 1] : null;
+  }
+
+  ScripturePlace? _place(ScripturePassage passage) {
+    if (_out != null) return ScripturePlace.out(_out!);
+    final at = index;
+    return at == null ? null : ScripturePlace.slide(at);
+  }
+
+  /// The Bible the passage was looked up in, for stepping past its ends:
+  /// null until it has been read, which is started here.
+  Bible? _bible(ScripturePassage passage) => BibleLibrary.peek(passage.version);
 
   void _changed() {
     app.notifyChanged();
@@ -104,20 +167,46 @@ class LyricsController {
 
   /// Puts slide [slideIndex] of a passage that is not in the library on
   /// the ticked screens, exactly as [show] does for a library item.
-  void showTransient(LyricItem passage, [int slideIndex = 0]) {
+  void showTransient(
+    LyricItem passage, [
+    int slideIndex = 0,
+    ({int chapter, int verse, int part})? keeping,
+  ]) {
     _transient = passage;
     show(passage.id, slideIndex);
+    // A passage that was widened keeps the slide holding the verse that
+    // was showing.
+    final p = passageOf(passage);
+    if (keeping != null &&
+        p != null &&
+        p.slideOf(keeping.chapter, keeping.verse, keeping.part) != null) {
+      _anchor = keeping;
+      _changed();
+    }
   }
 
   /// Puts slide [slideIndex] of [id] on the ticked screens.
   void show(String id, int slideIndex) {
     final i = _find(id);
-    if (i == null || slideIndex < 0 || slideIndex >= i.slides.length) return;
+    if (i == null || slideIndex < 0 || slideIndex >= slidesOf(i).length) {
+      return;
+    }
     final fresh = id != _itemId;
     _itemId = id;
     _index = slideIndex;
+    _out = null;
+    final passage = passageOf(i);
+    _anchor = passage?.anchorOf(slideIndex);
+    // Stepping past the passage needs the Bible: have it read by then.
+    if (passage != null) _bible(passage);
     _black = false;
     _changed();
+    // A saved passage of the bundled Bible put on the screens is one of
+    // the passages sent lately (see [ScriptureMemory]); one from Ready is
+    // noted when Ready sends it.
+    if (fresh && passage != null && library.byId(id) != null) {
+      ScriptureMemory.of(app).sent(BibleReading(i.title, i.version, i.verses));
+    }
     // Stored songs lists the most recently used first.
     if (fresh && library.byId(id) != null) {
       unawaited(
@@ -135,20 +224,36 @@ class LyricsController {
 
   void _step(int by, String? selected) {
     final current = index;
-    final id = current == null ? selected : _itemId;
+    final id = current == null && _out == null ? selected : _itemId;
     final i = _find(id);
-    if (i == null || i.slides.isEmpty) {
+    if (i == null || slidesOf(i).isEmpty) {
       if (_black) {
         _black = false;
         _changed();
       }
       return;
     }
-    if (current == null) {
+    if (current == null && _out == null) {
       if (by > 0) show(i.id, 0);
       return;
     }
-    show(i.id, (current + by).clamp(0, i.slides.length - 1));
+    final passage = passageOf(i);
+    if (passage != null) {
+      // One slide at a time through the passage, then on past either end
+      // one verse at a time, through the chapter and into the next.
+      final to = passage.step(_place(passage)!, by, _bible(passage));
+      if (to == null) return;
+      if (to.slide != null) {
+        show(i.id, to.slide!);
+        return;
+      }
+      _out = to.out;
+      _anchor = null;
+      _black = false;
+      _changed();
+      return;
+    }
+    show(i.id, (current! + by).clamp(0, slidesOf(i).length - 1));
   }
 
   /// Takes lyrics off every screen: each goes back to what it shows
@@ -157,6 +262,8 @@ class LyricsController {
     if (!showing && _itemId == null) return;
     _itemId = null;
     _index = null;
+    _anchor = null;
+    _out = null;
     _black = false;
     _changed();
   }
@@ -174,6 +281,8 @@ class LyricsController {
     if (_itemId != null && item == null) {
       _itemId = null;
       _index = null;
+      _anchor = null;
+      _out = null;
     }
   }
 
@@ -193,6 +302,15 @@ class LyricsController {
     return bg;
   }
 
+  /// Where on the item the screens are, for the key that tells a screen
+  /// the slide changed.
+  String get _position {
+    final o = _out;
+    return o == null
+        ? '${index ?? -1}'
+        : 'out${o.verse.chapter}:${o.verse.verse}:${o.part}';
+  }
+
   /// The `lyrics` field for [target]'s picture, or null when nothing is
   /// showing. Only screens whose group shows Slides get it; older screens
   /// ignore it and keep showing the countdown.
@@ -203,7 +321,7 @@ class LyricsController {
     final slide = this.slide;
     return {
       'v': 1,
-      'key': '$_itemId:${index ?? -1}:$_black',
+      'key': '$_itemId:$_position:$_black',
       if (_black)
         'black': true
       else ...{
@@ -240,10 +358,9 @@ class LyricsController {
   /// confidence monitor then shows the countdown).
   Json? confidenceField() {
     if (!app.ready || _black) return null;
-    final slide = this.slide, item = this.item, at = index;
-    if (slide == null || item == null || at == null) return null;
-    final slides = item.slides;
-    final next = at + 1 < slides.length ? slides[at + 1] : null;
+    final slide = this.slide, item = this.item;
+    if (slide == null || item == null) return null;
+    final next = nextSlide;
     String firstLine(LyricSlide s) {
       for (final line in [s.title, ...s.text.split('\n')]) {
         final t = line.trim();
@@ -254,7 +371,7 @@ class LyricsController {
 
     return {
       'v': 1,
-      'key': '$_itemId:$at',
+      'key': '$_itemId:$_position',
       'kind': item.kind,
       ...slide.toJson(),
       // The time of day, for the monitor's time while no service runs.
