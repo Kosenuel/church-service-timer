@@ -266,6 +266,22 @@ void main() {
     }
   });
 
+  group('opening a page for the first time makes no images', () {
+    // Everything a finish draws is made after the first frame it shows,
+    // not on the frame a page opens (0.39.0 made the cards' tiles and edges
+    // when Reports or Settings first opened: a megabyte, on that frame).
+    for (final finish in everyFinish) {
+      testWidgets(finish, (t) async {
+        await app(t, finish, programs: 3, reports: 3);
+        final images = FinishPaintCount.images;
+        for (final page in ['Programs', 'Slides', 'Reports', 'Settings']) {
+          await open(t, page);
+          expect(FinishPaintCount.images, images, reason: '$finish $page');
+        }
+      });
+    }
+  });
+
   testWidgets('opening a page seen before and scrolling a long list make '
       'no new images', (t) async {
     await app(t, 'plastic', programs: 40, reports: 30);

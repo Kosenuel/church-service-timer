@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:church_service_timer/shared/finish.dart';
 
@@ -1162,6 +1163,95 @@ ui.Vertices finishFadeVertices(Rect cut, RRect inner) {
   );
 }
 
+/// Makes, ahead of time, everything [look] draws in a window of [window]
+/// logical pixels: its tinted tiles, the shadow and edge of its panels and
+/// of the cards set into them, its strips, screws and stitches, and the
+/// glass behind its panes. Each is otherwise made the first time a page
+/// shows it, on the very frame that page opens (in 0.39.0 the first visit
+/// to Reports made over a megabyte of images then). It then draws each part
+/// once, very small, into an image that is kept, so the GPU has prepared
+/// every way the finish draws before a page needs it. Called once a frame
+/// with the finish has shown, from [warmFinishAfterFrame].
+@visibleForTesting
+bool warmFinish(FinishLook look, double dpr, Size window) {
+  if (!look.active || window.isEmpty) return true;
+  final key = '${identityHashCode(look)}|$dpr|$window';
+  if (_warmed.containsKey(key)) return true;
+  final looks = [look, look.card];
+  for (final l in looks) {
+    if (!_Art.of(l, dpr).complete) return false;
+  }
+  final recorder = ui.PictureRecorder();
+  const across = 64.0;
+  final c = Canvas(recorder)..scale(across / window.width);
+  final fr = BorderRadius.circular(finishRadius(look.id));
+  RenderFinishPaint part(
+    FinishLook l,
+    FinishPart part,
+    Size size, {
+    BorderRadius corners = BorderRadius.zero,
+    bool strip = false,
+  }) => RenderFinishPaint(
+    look: l,
+    part: part,
+    corners: corners,
+    strip: strip,
+    edges: allEdges,
+    dpr: dpr,
+  )..layout(BoxConstraints.tight(size));
+  final panel = window;
+  final card = Size(
+    math.min(400.0, window.width),
+    math.min(240.0, window.height),
+  );
+  final strip = Size(window.width, math.min(64.0, window.height));
+  final parts = [
+    part(look, FinishPart.wall, window),
+    // A panel the size of the window, so a glass pane's wall is the real
+    // one.
+    part(look, FinishPart.panel, panel, corners: fr),
+    part(look, FinishPart.seam, panel, corners: fr),
+    part(look, FinishPart.panel, strip, strip: true),
+    for (final radius in const <double>[12, 14, 16, 18, 20]) ...[
+      for (final p in [FinishPart.panel, FinishPart.seam])
+        part(
+          look.card,
+          p,
+          card,
+          corners: BorderRadius.circular(
+            math.min(radius, finishRadius(look.id)),
+          ),
+        ),
+    ],
+    part(look, FinishPart.press, card),
+    part(look.card, FinishPart.press, card),
+  ];
+  for (final p in parts) {
+    p._draw(c);
+    p.dispose();
+  }
+  final height = math.max(1, (across * window.height / window.width).ceil());
+  _warmed[key] = _made(
+    recorder.endRecording().toImageSync(across.toInt(), height),
+  );
+  if (_warmed.length > 4) _warmed.remove(_warmed.keys.first)?.dispose();
+  return true;
+}
+
+final _warmed = <String, ui.Image>{};
+
+/// Calls [warmFinish] after the frame that is being drawn, and again when
+/// the photographs arrive if they have not yet.
+void warmFinishAfterFrame(FinishLook look, double dpr, Size window) {
+  if (!look.active) return;
+  SchedulerBinding.instance.addPostFrameCallback((_) {
+    if (warmFinish(look, dpr, window)) return;
+    FinishTextures.instance
+        .loadFor(look.id)
+        .then((_) => warmFinish(look, dpr, window));
+  });
+}
+
 /// Which part of a finish a [FinishPaint] draws.
 enum FinishPart {
   /// The background of a route.
@@ -1371,22 +1461,29 @@ class RenderFinishPaint extends RenderBox {
     switch (_part) {
       case FinishPart.wall:
         FinishPaintCount.walls++;
-        _paintWall(c);
       case FinishPart.panel:
         FinishPaintCount.panels++;
-        _paintPanel(c);
-      case FinishPart.seam:
+      case FinishPart.seam || FinishPart.edge || FinishPart.press:
         FinishPaintCount.seams++;
-        _paintSeam(c);
-      case FinishPart.edge:
-        FinishPaintCount.seams++;
-        _paintEdge(c, _corners.toRRect(Offset.zero & size));
-      case FinishPart.press:
-        FinishPaintCount.seams++;
-        _paintPress(c);
     }
+    _draw(c);
     c.restore();
     FinishPaintCount.debugPainting?.call(false);
+  }
+
+  void _draw(Canvas c) {
+    switch (_part) {
+      case FinishPart.wall:
+        _paintWall(c);
+      case FinishPart.panel:
+        _paintPanel(c);
+      case FinishPart.seam:
+        _paintSeam(c);
+      case FinishPart.edge:
+        _paintEdge(c, _corners.toRRect(Offset.zero & size));
+      case FinishPart.press:
+        _paintPress(c);
+    }
   }
 
   /// Where this box is on the wall behind it (for Glass), and the wall's size.
