@@ -89,6 +89,8 @@ extension ProgramEditActions on HomeState {
         return 'This file contains service reports, not programs. Reports can be opened in a spreadsheet (CSV) or printed, but not imported.';
       if (type == 'church-service-timer-backup')
         return 'This file is a full backup. Restore it from Settings › Backup & restore.';
+      if (type == libraryFileType)
+        return 'This file is a Slides library. Import it on the Slides page, from the menu over the Library.';
     } catch (_) {}
     return null;
   }

@@ -131,6 +131,17 @@ Future<void> threeThings(WidgetTester t, AppController c) async {
   await t.tap(find.byKey(k('lyrics-item-plan-amazing')));
   await settle(t);
   TodaysPlan.of(c).addReady(index.bible.read('Psalm 23:1-3'));
+  // The Library builds its rows as they come into view.
+  final library = t.state<ScrollableState>(
+    find
+        .descendant(
+          of: find.byKey(k('lyrics-column-stored')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  library.position.jumpTo(library.position.maxScrollExtent);
+  await settle(t);
   await t.tap(find.byKey(k('lyrics-item-plan-notice')));
   await settle(t);
 }
@@ -867,6 +878,8 @@ void main() {
     testWidgets('no word of the old tray is left on the page', (t) async {
       final c = await open(t);
       await threeThings(t, c);
+      await t.tap(find.byKey(const ValueKey('scripture-enter-help')));
+      await t.pump();
       await type(t, 'john 3 16');
       final words = [
         for (final w in t.widgetList<Text>(find.byType(Text)))

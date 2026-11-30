@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/live/host_full_screen.dart';
@@ -480,6 +481,47 @@ extension CommandPalette on HomeState {
             words: 'plan today service order next song passage slides',
             run: () => TodaysPlan.of(c).send(next.number),
           ),
+      // The Slides Library: Undo of its last change, and moving it to
+      // another computer.
+      if (c.lyrics.canUndo && !controlsLocked && c.pairing.localControl)
+        PaletteCommand(
+          id: 'slides-library-undo',
+          label: 'Undo the last Library change',
+          detail: 'Puts back what was deleted, archived, tagged or added',
+          icon: Icons.undo,
+          group: 'This window',
+          keys: page == lyricsPage ? 'Ctrl+Z' : null,
+          words:
+              'undo library songs delete archive tag duplicate import slides',
+          run: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            final what = await c.lyrics.undo();
+            if (what != null) {
+              messenger.showSnackBar(SnackBar(content: Text('Undone: $what')));
+            }
+          },
+        ),
+      if (!c.state.lyrics.isEmpty && !controlsLocked)
+        PaletteCommand(
+          id: 'slides-library-export',
+          label: 'Export the Slides library',
+          detail: 'Every song, Bible verse, set and announcement, in one file',
+          icon: Icons.upload_file_outlined,
+          group: 'This window',
+          words: 'export library songs file move computer backup slides',
+          run: () => LibraryActions(context, c).export(),
+        ),
+      if (!controlsLocked && c.pairing.localControl)
+        PaletteCommand(
+          id: 'slides-library-import',
+          label: 'Import a Slides library file',
+          detail:
+              'Adds its items to the Library; asks about titles here already',
+          icon: Icons.download_outlined,
+          group: 'This window',
+          words: 'import library songs file merge computer slides',
+          run: () => LibraryActions(context, c).import(),
+        ),
       PaletteCommand(
         id: 'screens-panel',
         label: 'Screens',

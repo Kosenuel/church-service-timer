@@ -940,6 +940,13 @@ void main() {
       (t) async {
         final c = await open(t, enterSends: true);
         expect(find.text('Enter sends to the screens'), findsOneWidget);
+        // The lines saying what the keys do stay shut until the i is pressed.
+        expect(
+          find.byKey(const ValueKey('scripture-enter-note')),
+          findsNothing,
+        );
+        await t.tap(find.byKey(const ValueKey('scripture-enter-help')));
+        await settle(t);
         expect(
           t
               .widget<Text>(find.byKey(const ValueKey('scripture-enter-note')))
@@ -1060,6 +1067,8 @@ void main() {
       );
       await type(t, 'john 3 16');
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      await t.tap(find.byKey(const ValueKey('scripture-enter-help')));
       await settle(t);
       expect(
         t

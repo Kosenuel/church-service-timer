@@ -152,6 +152,16 @@ class AppState {
   /// of backups. Null when there is none.
   TodaysPlanData? todaysPlan;
 
+  /// How the Slides Library list is sorted ([librarySorts]). Local to this
+  /// device; not part of backups.
+  String slidesSort;
+
+  /// Earlier saved versions of Library items, for Restore an earlier
+  /// version. Local to this device; not part of backups (a backup carries
+  /// the library as it is, and five versions of a thousand songs would
+  /// make it several times larger).
+  LyricHistory lyricHistory;
+
   /// Stored songs, Bible verses and announcements, and how their slides
   /// look and where they go. In backups (except Your picture).
   LyricsLibrary lyrics;
@@ -197,6 +207,8 @@ class AppState {
     Set<String>? slidesOpen,
     this.bibleEnterSends = true,
     this.todaysPlan,
+    this.slidesSort = 'used',
+    this.lyricHistory = const LyricHistory(),
     this.lyrics = const LyricsLibrary(),
     this.screens,
     this.outputDestination,
@@ -329,6 +341,7 @@ class AppState {
         15,
         16,
         17,
+        18,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -427,6 +440,10 @@ class AppState {
       },
       bibleEnterSends: boolSetting(j['bibleEnterSends'] ?? true),
       todaysPlan: TodaysPlanData.tryRead(j['todaysPlan']),
+      slidesSort: librarySorts.containsKey(j['slidesSort'])
+          ? j['slidesSort'] as String
+          : 'used',
+      lyricHistory: LyricHistory.tryRead(j['lyricHistory']),
       // Missing in saved data from before lyrics: an empty library.
       lyrics: LyricsLibrary.fromJson(j['lyrics']),
       // Missing in saved data from before groups: migrated at start.
@@ -557,8 +574,14 @@ class AppState {
     a.applySharedWarnings(now);
     return a;
   }
-  Json toJson() => {
-    'version': 17,
+  Json toJson() => _toJson();
+
+  Json _toJson({bool lyricsToo = true}) => {
+    // 18 only while the library holds what an earlier version would lose
+    // (tags, archived items, sections, dates, sets): that version then
+    // refuses the saved state and keeps it, rather than dropping them when
+    // it next saves. A library without them is saved as 17, as before.
+    'version': lyrics.usesNewShape ? 18 : 17,
     'appearance': appearance.toJson(),
     'programLibrary': programLibrary.toJson(),
     'programHistory': writeProgramHistory(programHistory),
@@ -602,10 +625,14 @@ class AppState {
     if (!bibleEnterSends) 'bibleEnterSends': false,
     if (todaysPlan != null && !todaysPlan!.isEmpty)
       'todaysPlan': todaysPlan!.toJson(),
-    if (!lyrics.isEmpty ||
-        lyrics.lastUsed.isNotEmpty ||
-        jsonEncode(lyrics.look.toJson()) !=
-            jsonEncode(const LyricsLook().toJson()))
+    if (slidesSort != 'used') 'slidesSort': slidesSort,
+    if (lyricsToo && !lyricHistory.isEmpty)
+      'lyricHistory': lyricHistory.toJson(),
+    if (lyricsToo &&
+        (!lyrics.isEmpty ||
+            lyrics.lastUsed.isNotEmpty ||
+            jsonEncode(lyrics.look.toJson()) !=
+                jsonEncode(const LyricsLook().toJson())))
       'lyrics': lyrics.toJson(),
     if (screens != null) 'screens': screens!.toJson(),
     'settingsLock': settingsLock?.toJson(),
@@ -615,7 +642,17 @@ class AppState {
     'simulatorLayout': simulatorLayout,
     'overtimeAlert': overtimeAlert,
   };
-  AppState copy() => AppState.fromJson(toJson());
+
+  /// A copy to change. The library and its earlier versions are never
+  /// changed in place (a change makes a new one), so they are shared rather
+  /// than written out and read back: with a thousand songs that would mean
+  /// reading every song again at every save.
+  AppState copy() {
+    final a = AppState.fromJson(_toJson(lyricsToo: false));
+    a.lyrics = lyrics;
+    a.lyricHistory = lyricHistory;
+    return a;
+  }
 
   /// The default At Zero is authoritative, including for a loaded service.
   /// End screens remain owned by each template / loaded snapshot.

@@ -3,12 +3,16 @@
 /// docs/LYRICS-DESIGN.md.
 library;
 
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/domain.dart';
 
-/// The kinds of thing the library keeps.
-const lyricKinds = {'song', 'scripture', 'announcement'};
+/// The kinds of thing the library keeps. A `set` is a named list of Bible
+/// passages kept together (a sermon's readings); it sits with the Bible
+/// verses.
+const lyricKinds = {'song', 'scripture', 'announcement', 'set'};
 
 /// The Library's tabs on the Slides page: one kind each, or all of them.
 const slidesTabs = {'song', 'scripture', 'announcement', 'all'};
@@ -33,10 +37,24 @@ const standbyChoices = {
 const standbyTitleLimit = 100;
 
 /// The most items the library keeps, and the longest words one may have,
-/// so the saved state stays quick to save on every change.
-const lyricLibraryLimit = 300;
+/// so the saved state stays quick to save on every change. A church with a
+/// thousand songs has room to spare.
+const lyricLibraryLimit = 2000;
 const lyricWordsLimit = 12000;
 const lyricTitleLimit = 80;
+
+/// Tags: at most this many on an item, each a short word or two.
+const lyricTagsLimit = 12;
+const lyricTagLength = 24;
+
+/// A song's sections and its order of play, and a set's passages.
+const lyricSectionsLimit = 40;
+const lyricSectionNameLength = 30;
+const lyricOrderLimit = 100;
+const lyricSetLimit = 30;
+
+/// Lines on a slide: as typed, or at most this many.
+const lyricLinesChoices = {0, 2, 3, 4};
 
 /// What one slide shows.
 class LyricSlide {
@@ -109,6 +127,47 @@ class LyricVerse {
   }
 }
 
+/// A named part of a song (Verse 1, Chorus, Bridge), typed once and played
+/// as often as the song's order of play says.
+class LyricSection {
+  final String name, words;
+  const LyricSection(this.name, this.words);
+  Json toJson() => {'name': name, if (words.isNotEmpty) 'words': words};
+  factory LyricSection.fromJson(Json j) {
+    final n = j['name'], w = j['words'] ?? '';
+    require(n is String && w is String, 'A saved song section is not valid.');
+    return LyricSection(n as String, w as String);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is LyricSection && other.name == name && other.words == words;
+  @override
+  int get hashCode => Object.hash(name, words);
+}
+
+/// Tags as typed in the item's editor ("hymn, Christmas"): trimmed, one
+/// line each, the same tag only once whatever its capitals.
+List<String> lyricTagsFrom(Iterable<String> raw) {
+  final seen = <String>{};
+  return [
+    for (final t in raw)
+      if (t.trim().replaceAll(RegExp(r'\s+'), ' ') case final tag
+          when tag.isNotEmpty && seen.add(tag.toLowerCase()))
+        tag,
+  ];
+}
+
+/// Whether [day] is a day as the dates of an announcement are kept,
+/// "2026-11-30".
+bool lyricDayValid(String day) {
+  if (!RegExp(r'^\d{4}-\d\d-\d\d$').hasMatch(day)) return false;
+  final d = DateTime.tryParse(day);
+  return d != null &&
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}' ==
+          day;
+}
+
 /// A song, a set of Bible verses or an announcement in the library.
 class LyricItem {
   final String id, kind, title;
@@ -138,6 +197,28 @@ class LyricItem {
   /// is ordering state, kept by [LyricsLibrary.lastUsed], not here.
   final int updated;
 
+  /// Free words to find and group items by ("hymn", "Christmas").
+  final List<String> tags;
+
+  /// Put away: kept, but out of the Library list until shown again.
+  final bool archived;
+
+  /// A song typed in named sections, played in [order]. With none, the
+  /// song is its [words] as typed, as every song saved before sections.
+  final List<LyricSection> sections;
+
+  /// The order of play by section name ("Verse 1", "Chorus", "Verse 2",
+  /// "Chorus"). Empty: the sections as they are listed.
+  final List<String> order;
+
+  /// An announcement's first and last day ("2026-11-30"), each optional.
+  /// Outside them it is not yet due or expired: out of the Library list
+  /// until shown, and still sendable.
+  final String from, until;
+
+  /// A set's passages, in order: Bible verses items of their own.
+  final List<LyricItem> passages;
+
   LyricItem({
     required this.id,
     required this.kind,
@@ -149,7 +230,43 @@ class LyricItem {
     this.verses = const [],
     this.detail = '',
     this.updated = 0,
+    this.tags = const [],
+    this.archived = false,
+    this.sections = const [],
+    this.order = const [],
+    this.from = '',
+    this.until = '',
+    this.passages = const [],
   });
+
+  /// The section names in the order they play.
+  List<String> get playOrder =>
+      order.isNotEmpty ? order : [for (final s in sections) s.name];
+
+  /// Whether it holds anything an earlier version of the app does not
+  /// know, so would lose if it saved the library again.
+  bool get usesNewShape =>
+      kind == 'set' ||
+      tags.isNotEmpty ||
+      archived ||
+      sections.isNotEmpty ||
+      order.isNotEmpty ||
+      from.isNotEmpty ||
+      until.isNotEmpty ||
+      !const {0, 2, 4}.contains(linesPerSlide);
+
+  /// Where an announcement stands on [today] ("2026-11-30"): `later`
+  /// before its first day, `expired` after its last, null while it is due
+  /// (and for anything without dates).
+  String? windowOn(String today) {
+    if (from.isNotEmpty && today.compareTo(from) < 0) return 'later';
+    if (until.isNotEmpty && today.compareTo(until) > 0) return 'expired';
+    return null;
+  }
+
+  /// Whether the Library list leaves it out on [today] unless asked to
+  /// show archived and expired items.
+  bool hiddenOn(String today) => archived || windowOn(today) != null;
 
   void validate() {
     require(
@@ -171,9 +288,83 @@ class LyricItem {
       'Keep the words within $lyricWordsLimit characters.',
     );
     require(
-      {0, 2, 4}.contains(linesPerSlide),
-      'Choose As typed, 2 or 4 lines.',
+      lyricLinesChoices.contains(linesPerSlide),
+      'Choose As typed, 2, 3 or 4 lines.',
     );
+    require(tags.length <= lyricTagsLimit, 'Keep it to $lyricTagsLimit tags.');
+    for (final t in tags) {
+      require(
+        t.trim() == t &&
+            t.isNotEmpty &&
+            t.runes.length <= lyricTagLength &&
+            !t.contains(RegExp('[\n,]')),
+        'Keep each tag to a word or two, at most $lyricTagLength letters.',
+      );
+    }
+    require(lyricTagsFrom(tags).length == tags.length, 'Each tag only once.');
+    if (sections.isNotEmpty || order.isNotEmpty) {
+      require(kind == 'song', 'Only a song has sections.');
+      require(
+        sections.length <= lyricSectionsLimit,
+        'Keep it to $lyricSectionsLimit sections.',
+      );
+      final names = <String>{};
+      for (final s in sections) {
+        require(
+          s.name.trim() == s.name &&
+              s.name.isNotEmpty &&
+              s.name.runes.length <= lyricSectionNameLength &&
+              !s.name.contains('\n'),
+          'Give each section a short name, such as Verse 1 or Chorus.',
+        );
+        require(
+          names.add(s.name.toLowerCase()),
+          'Two sections are called “${s.name}”. Give each its own name.',
+        );
+      }
+      require(
+        sections.fold(0, (n, s) => n + s.words.length) <= lyricWordsLimit,
+        'Keep the words within $lyricWordsLimit characters.',
+      );
+      require(
+        order.length <= lyricOrderLimit,
+        'Keep the order of play to $lyricOrderLimit sections.',
+      );
+      for (final o in order) {
+        require(
+          names.contains(o.toLowerCase()),
+          'The order of play names “$o”, which is not a section.',
+        );
+      }
+    }
+    if (from.isNotEmpty || until.isNotEmpty) {
+      require(kind == 'announcement', 'Only an announcement has dates.');
+      require(
+        (from.isEmpty || lyricDayValid(from)) &&
+            (until.isEmpty || lyricDayValid(until)),
+        'Choose the dates again.',
+      );
+      require(
+        from.isEmpty || until.isEmpty || from.compareTo(until) <= 0,
+        'The last day is before the first. Choose the dates again.',
+      );
+    }
+    if (kind == 'set') {
+      require(passages.isNotEmpty, 'A set needs at least one passage.');
+      require(
+        passages.length <= lyricSetLimit,
+        'Keep a set to $lyricSetLimit passages.',
+      );
+      for (final p in passages) {
+        require(
+          p.kind == 'scripture' && p.passages.isEmpty,
+          'A set holds Bible passages only.',
+        );
+        p.validate();
+      }
+    } else {
+      require(passages.isEmpty, 'Only a set holds passages.');
+    }
     require(
       by.runes.length <= 80 && !by.contains('\n'),
       'Keep the credit to one short line.',
@@ -206,7 +397,9 @@ class LyricItem {
   /// of [versesPerSlideChoices]): it only changes a looked-up passage of
   /// the bundled Bible; everything else makes the same slides.
   List<LyricSlide> slidesFor(String mode) =>
-      kind != 'scripture' ? slides : _bySetting[mode] ??= _slidesFor(mode);
+      kind != 'scripture' && kind != 'set'
+      ? slides
+      : _bySetting[mode] ??= _slidesFor(mode);
 
   /// The passage this is, cut by [mode], or null when it is not a
   /// looked-up passage of the bundled Bible.
@@ -215,6 +408,9 @@ class LyricItem {
 
   List<LyricSlide> _slidesFor(String mode) => switch (kind) {
     'scripture' => passageFor(mode)?.slides ?? scriptureSlides(this),
+    // A set is its passages one after the other, each cut as it would be
+    // on its own.
+    'set' => [for (final p in passages) ...p.slidesFor(mode)],
     'announcement' => [
       if (title.trim().isNotEmpty || words.trim().isNotEmpty)
         LyricSlide(
@@ -224,6 +420,11 @@ class LyricItem {
           detail: detail.trim(),
         ),
     ],
+    _ when sections.isNotEmpty => songSectionSlides(
+      sections,
+      playOrder,
+      linesPerSlide: linesPerSlide,
+    ),
     _ => parseSongSlides(words, linesPerSlide: linesPerSlide),
   };
 
@@ -235,6 +436,8 @@ class LyricItem {
     final count = slides.length == 1 ? '1 slide' : '${slides.length} slides';
     return switch (kind) {
       'scripture' => '${version.isEmpty ? 'Bible verses' : version} · $count',
+      'set' =>
+        '${passages.length == 1 ? '1 passage' : '${passages.length} passages'} · $count',
       'announcement' => detail.isNotEmpty ? detail : 'Announcement',
       _ => by.isEmpty ? count : '$by · $count',
     };
@@ -242,14 +445,49 @@ class LyricItem {
 
   String get summary => summaryFor();
 
-  /// Whether a search for [query] finds it, by its title or its words.
+  /// Everything a search looks in, in small letters, worked out once: the
+  /// item never changes, so a library of a thousand songs is searched
+  /// without lowering a thousand songs' words at every key.
+  late final String searchText = [
+    title,
+    by,
+    words,
+    for (final s in sections) ...[s.name, s.words],
+    for (final v in verses) v.text,
+    ...tags,
+    for (final p in passages) p.searchText,
+  ].join('\n').toLowerCase();
+
+  /// Which pairs of letters (a to z, one after the other) its search text
+  /// has, as bits, worked out once. A search first passes over every item
+  /// that lacks one of the query's pairs, which is most of them once two or
+  /// three letters are typed, and only reads the words of the rest.
+  late final Uint32List letterPairs = lyricLetterPairs(searchText);
+
+  /// Whether a search for [pairs] (see [lyricLetterPairs]) might find it.
+  bool mayHave(Uint32List pairs) {
+    for (var i = 0; i < pairs.length; i++) {
+      final p = pairs[i];
+      if (p != 0 && letterPairs[i] & p != p) return false;
+    }
+    return true;
+  }
+
+  /// The title in small letters, for sorting by name.
+  late final String sortTitle = title.toLowerCase();
+
+  /// Whether a search for [query] finds it, by its title, its words or a
+  /// tag.
   bool matches(String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return true;
-    return title.toLowerCase().contains(q) ||
-        by.toLowerCase().contains(q) ||
-        words.toLowerCase().contains(q) ||
-        verses.any((v) => v.text.toLowerCase().contains(q));
+    return mayHave(lyricLetterPairs(q)) && searchText.contains(q);
+  }
+
+  /// Whether it has the tag [tag], whatever its capitals.
+  bool hasTag(String tag) {
+    final t = tag.toLowerCase();
+    return tags.any((x) => x.toLowerCase() == t);
   }
 
   LyricItem copyWith({
@@ -261,8 +499,16 @@ class LyricItem {
     List<LyricVerse>? verses,
     String? detail,
     int? updated,
+    String? id,
+    List<String>? tags,
+    bool? archived,
+    List<LyricSection>? sections,
+    List<String>? order,
+    String? from,
+    String? until,
+    List<LyricItem>? passages,
   }) => LyricItem(
-    id: id,
+    id: id ?? this.id,
     kind: kind,
     title: title ?? this.title,
     words: words ?? this.words,
@@ -272,7 +518,26 @@ class LyricItem {
     verses: verses ?? this.verses,
     detail: detail ?? this.detail,
     updated: updated ?? this.updated,
+    tags: tags ?? this.tags,
+    archived: archived ?? this.archived,
+    sections: sections ?? this.sections,
+    order: order ?? this.order,
+    from: from ?? this.from,
+    until: until ?? this.until,
+    passages: passages ?? this.passages,
   );
+
+  /// Whether [other] holds the same thing, whatever its id and save time:
+  /// a save that changed nothing is not kept as an earlier version.
+  bool sameAs(LyricItem other) {
+    final a = toJson()
+      ..remove('id')
+      ..remove('updated');
+    final b = other.toJson()
+      ..remove('id')
+      ..remove('updated');
+    return jsonEncode(a) == jsonEncode(b);
+  }
 
   Json toJson() => {
     'id': id,
@@ -285,6 +550,16 @@ class LyricItem {
     if (verses.isNotEmpty) 'verses': [for (final v in verses) v.toJson()],
     if (detail.isNotEmpty) 'detail': detail,
     'updated': updated,
+    // Each left out at its default, so an item that uses none of them is
+    // saved exactly as before they existed.
+    if (tags.isNotEmpty) 'tags': tags,
+    if (archived) 'archived': true,
+    if (sections.isNotEmpty) 'sections': [for (final s in sections) s.toJson()],
+    if (order.isNotEmpty) 'order': order,
+    if (from.isNotEmpty) 'from': from,
+    if (until.isNotEmpty) 'until': until,
+    if (passages.isNotEmpty)
+      'passages': [for (final p in passages) p.toJson()..remove('updated')],
   };
 
   factory LyricItem.fromJson(Json j) {
@@ -302,10 +577,57 @@ class LyricItem {
       ],
       detail: j['detail'] as String? ?? '',
       updated: j['updated'] as int? ?? 0,
+      tags: [for (final t in j['tags'] as List? ?? const []) t as String],
+      archived: j['archived'] as bool? ?? false,
+      sections: [
+        for (final s in j['sections'] as List? ?? const [])
+          LyricSection.fromJson(Map<String, dynamic>.from(s as Map)),
+      ],
+      order: [for (final o in j['order'] as List? ?? const []) o as String],
+      from: j['from'] as String? ?? '',
+      until: j['until'] as String? ?? '',
+      passages: [
+        for (final p in j['passages'] as List? ?? const [])
+          LyricItem._passage(Map<String, dynamic>.from(p as Map)),
+      ],
     );
     item.validate();
     return item;
   }
+
+  /// A passage of a set, read without checking it on its own: the set
+  /// checks it.
+  factory LyricItem._passage(Json j) => LyricItem(
+    id: j['id'] as String,
+    kind: j['kind'] as String,
+    title: j['title'] as String,
+    words: j['words'] as String? ?? '',
+    version: j['version'] as String? ?? '',
+    verses: [
+      for (final v in j['verses'] as List? ?? const [])
+        LyricVerse.fromJson(Map<String, dynamic>.from(v as Map)),
+    ],
+  );
+}
+
+/// The pairs of small letters a to z found one after the other in [text],
+/// as 26 × 26 bits.
+Uint32List lyricLetterPairs(String text) {
+  final bits = Uint32List(22);
+  var last = -1;
+  for (var i = 0; i < text.length; i++) {
+    final c = text.codeUnitAt(i) - 97;
+    if (c < 0 || c > 25) {
+      last = -1;
+      continue;
+    }
+    if (last >= 0) {
+      final pair = last * 26 + c;
+      bits[pair >> 5] |= 1 << (pair & 31);
+    }
+    last = c;
+  }
+  return bits;
 }
 
 /// A new random id for a library item.
@@ -368,26 +690,23 @@ String? lyricHeading(String line) {
   return number.isEmpty ? name : '$name $number';
 }
 
-/// The slides a song's [words] make. A blank line starts a new slide; a
-/// heading line (Verse 1, Chorus, Bridge…) names the slide and is not
-/// shown; with [linesPerSlide] 2 or 4 a block is split into slides of
-/// that many lines, each keeping the block's name.
-List<LyricSlide> parseSongSlides(String words, {int linesPerSlide = 0}) {
-  final slides = <LyricSlide>[];
+/// One block of a song's words: the lines between blank lines, and the
+/// heading that named it (null when none did). A heading with no words of
+/// its own before the next heading or the end ("Chorus" again at the end
+/// of a hymn) is a block with no lines: it says to play that part again.
+typedef SongBlock = ({String? heading, List<String> lines});
+
+/// The blocks of a song's [words], as they read: a blank line ends a
+/// block; a heading line (Verse 1, Chorus, Bridge…) is not words to show,
+/// it names the block after it. A heading in the middle of a block starts
+/// a new one, and a heading on its own names the block after it.
+List<SongBlock> songBlocks(String words) {
+  final blocks = <SongBlock>[];
   String? pending;
   var block = <String>[];
   void flush() {
     if (block.isEmpty) return;
-    final size = linesPerSlide > 0 ? linesPerSlide : block.length;
-    for (var i = 0; i < block.length; i += size) {
-      final lines = block.sublist(i, math.min(block.length, i + size));
-      slides.add(
-        LyricSlide(
-          label: pending ?? 'Slide ${slides.length + 1}',
-          text: lines.join('\n'),
-        ),
-      );
-    }
+    blocks.add((heading: pending, lines: block));
     block = [];
     pending = null;
   }
@@ -400,13 +719,160 @@ List<LyricSlide> parseSongSlides(String words, {int linesPerSlide = 0}) {
     final heading = lyricHeading(line);
     if (heading != null) {
       flush();
+      // A heading straight after another names nothing: the first is a
+      // part played again.
+      if (pending != null) blocks.add((heading: pending, lines: const []));
       pending = heading;
       continue;
     }
     block.add(line);
   }
   flush();
+  if (pending != null) blocks.add((heading: pending, lines: const []));
+  return blocks;
+}
+
+/// [lines] cut into slides of at most [most] lines. With [even] the
+/// slides share the lines as evenly as they can (six lines at most four
+/// to a slide are three and three, not four and two); without, each slide
+/// but the last has [most], as songs saved before sections were cut.
+List<List<String>> _cut(List<String> lines, int most, {bool even = false}) {
+  if (most <= 0 || lines.length <= most) return [lines];
+  if (!even) {
+    return [
+      for (var i = 0; i < lines.length; i += most)
+        lines.sublist(i, math.min(lines.length, i + most)),
+    ];
+  }
+  final count = (lines.length / most).ceil();
+  final base = lines.length ~/ count, extra = lines.length % count;
+  final out = <List<String>>[];
+  var at = 0;
+  for (var i = 0; i < count; i++) {
+    final size = base + (i < extra ? 1 : 0);
+    out.add(lines.sublist(at, at + size));
+    at += size;
+  }
+  return out;
+}
+
+/// The slides a song's [words] make. A blank line starts a new slide; a
+/// heading line (Verse 1, Chorus, Bridge…) names the slide and is not
+/// shown; with [linesPerSlide] 2, 3 or 4 a block is split into slides of
+/// that many lines, each keeping the block's name. A block with no heading
+/// is named [label], or "Slide N" without one. With [even] long blocks are
+/// split evenly (see [_cut]).
+List<LyricSlide> parseSongSlides(
+  String words, {
+  int linesPerSlide = 0,
+  String? label,
+  bool even = false,
+}) {
+  final slides = <LyricSlide>[];
+  for (final b in songBlocks(words)) {
+    for (final lines in _cut(b.lines, linesPerSlide, even: even)) {
+      if (lines.isEmpty) continue;
+      slides.add(
+        LyricSlide(
+          label: b.heading ?? label ?? 'Slide ${slides.length + 1}',
+          text: lines.join('\n'),
+        ),
+      );
+    }
+  }
   return slides;
+}
+
+/// The slides of a song typed in [sections], walked in [order] (section
+/// names; one not there is passed over). A section's own blank lines still
+/// start a new slide, and every slide of it carries its name. Lines on a
+/// slide splits a long section evenly.
+List<LyricSlide> songSectionSlides(
+  List<LyricSection> sections,
+  List<String> order, {
+  int linesPerSlide = 0,
+}) {
+  final byName = {for (final s in sections) s.name.toLowerCase(): s};
+  return [
+    for (final name in order)
+      if (byName[name.toLowerCase()] case final s?)
+        ...parseSongSlides(
+          s.words,
+          linesPerSlide: linesPerSlide,
+          label: s.name,
+          even: true,
+        ),
+  ];
+}
+
+/// Pasted or typed song words in sections, with the order they were in:
+/// blank lines part the sections, and headings such as Verse 1, Chorus or
+/// [Bridge] name them. A part with no heading is the next Verse; a part
+/// that repeats one already there word for word, or a heading again with
+/// no words ("Chorus" at the end), plays that section again rather than
+/// typing it twice. The order is left empty when it is simply the
+/// sections in turn.
+({List<LyricSection> sections, List<String> order}) splitSongSections(
+  String words,
+) {
+  final sections = <LyricSection>[];
+  final order = <String>[];
+  LyricSection? named(String name) {
+    for (final s in sections) {
+      if (s.name.toLowerCase() == name.toLowerCase()) return s;
+    }
+    return null;
+  }
+
+  String fresh(String name) {
+    if (named(name) == null) return name;
+    final numbered = RegExp(r'^(.*?)\s*(\d+)$').firstMatch(name);
+    for (var n = 2; ; n++) {
+      final next = numbered == null ? '$name $n' : '$name ($n)';
+      if (named(next) == null) return next;
+    }
+  }
+
+  var verses = 0;
+  for (final b in songBlocks(words)) {
+    final text = b.lines.join('\n');
+    if (b.lines.isEmpty) {
+      final again = b.heading == null ? null : named(b.heading!);
+      if (again != null) order.add(again.name);
+      continue;
+    }
+    final same = sections.where((s) => s.words == text).firstOrNull;
+    if (same != null && (b.heading == null || named(b.heading!) == same)) {
+      order.add(same.name);
+      continue;
+    }
+    String name;
+    if (b.heading != null) {
+      name = fresh(b.heading!);
+    } else {
+      do {
+        name = 'Verse ${++verses}';
+      } while (named(name) != null);
+    }
+    final numbered = b.heading == null
+        ? null
+        : RegExp(r'^Verse (\d+)$').firstMatch(name);
+    if (numbered != null) verses = math.max(verses, int.parse(numbered[1]!));
+    final s = LyricSection(
+      name.runes.length > lyricSectionNameLength
+          ? String.fromCharCodes(name.runes.take(lyricSectionNameLength))
+          : name,
+      text,
+    );
+    sections.add(s);
+    order.add(s.name);
+  }
+  final inTurn =
+      order.length == sections.length &&
+      [
+        for (var i = 0; i < order.length; i++) order[i] == sections[i].name,
+      ].every((x) => x);
+  return (sections: sections, order: inTurn ? const [] : order);
 }
 
 // ---- Bible verses to slides ------------------------------------------------
@@ -710,12 +1176,13 @@ class LyricsLibrary {
       return used != 0 ? used : b.updated.compareTo(a.updated);
     });
 
-  LyricItem? byId(String? id) {
-    for (final i in items) {
-      if (i.id == id) return i;
-    }
-    return null;
-  }
+  /// Items by id, worked out once per list of items (a library never
+  /// changes; a change makes a new one).
+  static final _index = Expando<Map<String, LyricItem>>('LyricsLibrary');
+
+  LyricItem? byId(String? id) => id == null
+      ? null
+      : (_index[items] ??= {for (final i in items) i.id: i})[id];
 
   LyricsLibrary _with({
     List<LyricItem>? items,
@@ -728,23 +1195,53 @@ class LyricsLibrary {
   );
 
   /// With [item] saved: replacing the one with its id, or added.
-  LyricsLibrary saved(LyricItem item) {
-    item.validate();
-    final at = items.indexWhere((i) => i.id == item.id);
+  LyricsLibrary saved(LyricItem item) => savedAll([item]);
+
+  /// With every one of [list] saved, each replacing the one with its id or
+  /// added at the end, in one change (a bulk action, an import, an Undo).
+  LyricsLibrary savedAll(Iterable<LyricItem> list) {
+    final next = [...items];
+    final at = {for (var i = 0; i < next.length; i++) next[i].id: i};
+    for (final item in list) {
+      item.validate();
+      final i = at[item.id];
+      if (i != null) {
+        next[i] = item;
+      } else {
+        at[item.id] = next.length;
+        next.add(item);
+      }
+    }
     require(
-      at >= 0 || items.length < lyricLibraryLimit,
+      next.length <= lyricLibraryLimit,
       'The library can hold $lyricLibraryLimit items. Delete some first.',
     );
-    return _with(items: at < 0 ? [...items, item] : ([...items]..[at] = item));
+    return _with(items: next);
   }
 
-  LyricsLibrary without(String id) => _with(
+  LyricsLibrary without(String id) => withoutAll({id});
+
+  /// Without the items [ids], and when each was last used.
+  LyricsLibrary withoutAll(Set<String> ids) => _with(
     items: [
       for (final i in items)
-        if (i.id != id) i,
+        if (!ids.contains(i.id)) i,
     ],
-    lastUsed: {...lastUsed}..remove(id),
+    lastUsed: {...lastUsed}..removeWhere((id, _) => ids.contains(id)),
   );
+
+  /// With when items were last used put back (Undo of a delete).
+  LyricsLibrary withUsed(Map<String, int> used) => _with(
+    lastUsed: {
+      ...lastUsed,
+      for (final e in used.entries)
+        if (byId(e.key) != null) e.key: e.value,
+    },
+  );
+
+  /// Whether anything in it would be lost by an earlier version of the
+  /// app: see [LyricItem.usesNewShape].
+  bool get usesNewShape => items.any((i) => i.usesNewShape);
 
   LyricsLibrary withLook(LyricsLook next) => _with(look: next);
 

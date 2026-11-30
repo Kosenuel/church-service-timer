@@ -38,6 +38,24 @@ typedef _Shot = ({
   LyricItem? transient,
 });
 
+/// A change to the Library that Undo can take back: what it was, in a few
+/// words, and how to put the library back.
+class LibraryUndo {
+  final String what;
+  final LyricsLibrary Function(LyricsLibrary now) revert;
+
+  /// Anything else to put back with it (Today's plan, for Add to plan).
+  final void Function()? also;
+  LibraryUndo(this.what, this.revert, {this.also}) : libraryUnchanged = false;
+
+  /// An Undo that only runs [also]: the library was not changed.
+  LibraryUndo.only(this.what, void Function() this.also)
+    : revert = _same,
+      libraryUnchanged = true;
+  final bool libraryUnchanged;
+  static LyricsLibrary _same(LyricsLibrary now) => now;
+}
+
 /// What is on the screens from the Lyrics page: the item, the slide and
 /// Black. Kept in memory only, so a restart starts with no lyrics showing.
 /// Owned by [AppController], which adds [field] to each screen's picture.
@@ -102,6 +120,11 @@ class LyricsController {
   LyricItem? _find(String? id) =>
       library.byId(id) ??
       (id != null && _transient?.id == id ? _transient : null);
+
+  /// The kind a screen is told a slide of [i] is: a set's slides are Bible
+  /// slides, which every screen, of any version, already draws.
+  static String screenKind(LyricItem i) =>
+      i.kind == 'set' ? 'scripture' : i.kind;
 
   /// The slides of [i] as Verses per slide cuts them.
   List<LyricSlide> slidesOf(LyricItem i) => i.slidesFor(look.versesPerSlide);
@@ -249,7 +272,7 @@ class LyricsController {
     return {
       'v': 1,
       'key': 'next:${n.item.id}:${n.slide.label}',
-      'kind': n.item.kind,
+      'kind': screenKind(n.item),
       ...n.slide.toJson(),
       'bg': backgroundFor(LyricTarget.second),
       'dim': look.dim,
@@ -560,7 +583,7 @@ class LyricsController {
       if (_black)
         'black': true
       else ...{
-        'kind': item!.kind,
+        'kind': screenKind(item!),
         ...slide!.toJson(),
       },
       'bg': bg,
@@ -654,7 +677,7 @@ class LyricsController {
     return {
       'v': 1,
       'key': '$_itemId:$_position',
-      'kind': item.kind,
+      'kind': screenKind(item),
       ...slide.toJson(),
       // The time of day, for the monitor's time while no service runs.
       'clock': stageClockText(app.now.wall, app.state.clockFormat),
@@ -705,16 +728,58 @@ class LyricsController {
   }
 
   /// Saves [item], new or edited; false with [AppController.error] set
-  /// when it cannot be.
+  /// when it cannot be. The version it replaces is kept as an earlier
+  /// version (see [LyricHistory]). An item on the screens changes there
+  /// only now, and keeps its place: the same slide of the same section
+  /// where the song still has it, else the slide at the same number.
   Future<bool> save(LyricItem item) async {
+    final before = library.byId(item.id);
+    final place = _placeOf(item.id);
     final saved = await _commit((draft, at) {
       draft.lyrics = draft.lyrics.saved(item.copyWith(updated: at.wall));
+      if (before != null && !before.sameAs(item)) {
+        draft.lyricHistory = draft.lyricHistory.recorded(before);
+      }
     });
     if (saved) {
+      _keepPlace(place);
       libraryChanged();
       _changed();
     }
     return saved;
+  }
+
+  /// Where on [id] the screens are, as a section and which time it plays,
+  /// for keeping the place through an edit. Null when it is not showing or
+  /// is a passage (which keeps its verse, see [anchor]).
+  ({String label, int time, int index})? _placeOf(String id) {
+    final i = item, at = index;
+    if (_itemId != id || i == null || at == null || passageOf(i) != null) {
+      return null;
+    }
+    final slides = slidesOf(i);
+    final label = slides[at].label;
+    var time = 0;
+    for (var n = 0; n < at; n++) {
+      if (slides[n].label == label) time++;
+    }
+    return (label: label, time: time, index: at);
+  }
+
+  void _keepPlace(({String label, int time, int index})? place) {
+    final i = item;
+    if (place == null || i == null) return;
+    final slides = slidesOf(i);
+    if (slides.isEmpty) return;
+    var time = 0;
+    for (var n = 0; n < slides.length; n++) {
+      if (slides[n].label != place.label) continue;
+      if (time++ == place.time) {
+        _index = n;
+        return;
+      }
+    }
+    _index = place.index.clamp(0, slides.length - 1);
   }
 
   Future<bool> delete(String id) async {
@@ -726,6 +791,79 @@ class LyricsController {
       _changed();
     }
     return saved;
+  }
+
+  // ---- Changing many at once, and Undo -----------------------------------------
+
+  /// What Undo can take back, newest last.
+  final List<LibraryUndo> _undo = [];
+  static const _undoLimit = 20;
+
+  bool get canUndo => _undo.isNotEmpty;
+
+  /// What Undo would take back now, in a few words.
+  String? get undoWhat => _undo.isEmpty ? null : _undo.last.what;
+
+  /// Keeps [step] for Undo without changing the library (Add to plan,
+  /// whose Undo only takes the plan back).
+  void keepUndo(LibraryUndo step) {
+    _undo.add(step);
+    if (_undo.length > _undoLimit) _undo.removeAt(0);
+  }
+
+  /// Changes the library in one save ([change] is given the library as it
+  /// is and returns it changed) and keeps [undo] for Undo. Earlier
+  /// versions are kept of every item it replaces or removes. False with
+  /// [AppController.error] set when it cannot be saved.
+  Future<bool> changeLibrary(
+    LyricsLibrary Function(LyricsLibrary now) change, {
+    LibraryUndo? undo,
+  }) async {
+    final saved = await _commit((draft, _) {
+      final before = draft.lyrics;
+      final after = change(before);
+      var history = draft.lyricHistory;
+      for (final old in before.items) {
+        final now = after.byId(old.id);
+        if (now != null && !identical(now, old) && !now.sameAs(old)) {
+          history = history.recorded(old);
+        }
+      }
+      draft.lyrics = after;
+      draft.lyricHistory = history;
+    });
+    if (saved) {
+      if (undo != null) {
+        _undo.add(undo);
+        if (_undo.length > _undoLimit) _undo.removeAt(0);
+      }
+      libraryChanged();
+      _changed();
+    }
+    return saved;
+  }
+
+  /// Takes back [step] (the snack bar's Undo), or the newest change when
+  /// null (Ctrl+Z). Returns what was undone, or null when there was
+  /// nothing or it could not be saved.
+  Future<String?> undo([LibraryUndo? step]) async {
+    final s = step ?? (_undo.isEmpty ? null : _undo.last);
+    if (s == null || !_undo.remove(s)) return null;
+    if (s.libraryUnchanged) {
+      s.also?.call();
+      return s.what;
+    }
+    final saved = await _commit(
+      (draft, _) => draft.lyrics = s.revert(draft.lyrics),
+    );
+    if (!saved) {
+      _undo.add(s);
+      return null;
+    }
+    s.also?.call();
+    libraryChanged();
+    _changed();
+    return s.what;
   }
 
   // ---- Your picture --------------------------------------------------------

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/plan_paste.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
@@ -95,6 +96,25 @@ class TodaysPlanPanel extends StatelessWidget {
   Future<void> _paste(BuildContext context) =>
       showPlanPasteDialog(context, controller);
 
+  /// The plan's Bible passages, in order, as a set's passages are: those
+  /// found by search, saved ones from the Library and the passages of a
+  /// set. Pasted text from another translation has no verses to keep and
+  /// is left out.
+  static List<LyricItem> planPassages(TodaysPlan plan) => [
+    for (final e in plan.items)
+      if (!e.inLibrary)
+        e.passage
+      else if (plan.libraryItem(e) case final i?)
+        if (i.kind == 'set')
+          ...i.passages
+        else if (i.kind == 'scripture' && i.verses.isNotEmpty)
+          i,
+  ];
+
+  Future<void> _saveSet(BuildContext context, TodaysPlan plan) async {
+    await LibraryActions(context, controller).saveSet(planPassages(plan));
+  }
+
   void _clear(BuildContext context, TodaysPlan plan) {
     final before = plan.clear();
     planSay(context, 'The plan is cleared.', undo: () => plan.restore(before));
@@ -182,6 +202,12 @@ class TodaysPlanPanel extends StatelessWidget {
                     icon: const Icon(Icons.content_paste, size: 18),
                     label: const Text('Paste the preacher’s references'),
                   ),
+                  if (planPassages(plan).isNotEmpty)
+                    TextButton(
+                      key: const ValueKey('plan-save-set'),
+                      onPressed: enabled ? () => _saveSet(context, plan) : null,
+                      child: const Text('Save as a set'),
+                    ),
                   if (items.isNotEmpty)
                     TextButton(
                       key: const ValueKey('plan-clear'),

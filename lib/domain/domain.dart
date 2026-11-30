@@ -34,6 +34,7 @@ export 'package:church_service_timer/domain/quick_timer.dart';
 export 'package:church_service_timer/domain/desktop_layout.dart';
 export 'package:church_service_timer/domain/lyrics.dart';
 export 'package:church_service_timer/domain/lyrics_plan.dart';
+export 'package:church_service_timer/domain/lyrics_library.dart';
 export 'package:church_service_timer/domain/screen_groups.dart';
 export 'package:church_service_timer/domain/bible.dart';
 export 'package:church_service_timer/domain/bible_search.dart';

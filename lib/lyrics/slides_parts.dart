@@ -84,8 +84,12 @@ class SlidesFold extends StatelessWidget {
   /// In place of the chevron, words such as Change.
   final String? action;
   final Color? valueColor;
+
+  /// Set closer (a short window), so the output pane needs no scrolling.
+  final bool dense;
   const SlidesFold({
     super.key,
+    this.dense = false,
     required this.name,
     required this.value,
     required this.open,
@@ -111,7 +115,10 @@ class SlidesFold extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             onTap: onToggle,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+              padding: EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: dense ? 7 : 12,
+              ),
               child: LayoutBuilder(
                 builder: (context, space) {
                   final label = Text(
@@ -747,7 +754,11 @@ class SlidesKeysLine extends StatelessWidget {
           key('P'),
           const TextSpan(text: ' panic · '),
           key('Backspace'),
-          const TextSpan(text: ' go back'),
+          const TextSpan(text: ' go back · '),
+          key('Up and down arrows', icon: Icons.swap_vert),
+          const TextSpan(text: ' library · '),
+          key('F2'),
+          const TextSpan(text: ' edit'),
         ],
       ),
       key: const ValueKey('lyrics-tip'),

@@ -149,8 +149,9 @@ void main() {
       testOn('Enter and Space press the focused choice and button', (t) async {
         final c = await openLyrics(t, size: const Size(1366, 900));
         await openScriptureEditor(t, c);
-        // Tab to Another translation (the second stop in the source control).
-        for (var i = 0; i < 3; i++) {
+        // Tab to Another translation (the second stop in the source control),
+        // past Save in the bar at the top.
+        for (var i = 0; i < 4; i++) {
           await press(t, LogicalKeyboardKey.tab);
         }
         await press(t, LogicalKeyboardKey.space);
@@ -219,13 +220,15 @@ void main() {
         await t.tap(field('lyrics-editor-title'));
         await t.pump();
         final seen = <String?>[focusedKey(t)];
-        for (var i = 0; i < 3; i++) {
+        for (var i = 0; i < 4; i++) {
           await press(t, LogicalKeyboardKey.tab);
           seen.add(focusedKey(t));
         }
         expect(seen, [
           'lyrics-editor-title',
           'lyrics-editor-by',
+          // A song is typed in sections: the first one's name, then its words.
+          'lyrics-editor-section-name-0',
           'lyrics-editor-words',
           // Tab leaves the words field and does not type a tab.
           null,
