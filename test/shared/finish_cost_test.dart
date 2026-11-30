@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:church_service_timer/app/controller.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
+import '../support/frame_meter.dart';
 import '../support/widget_setup.dart';
 import '../live/screen_sizes_test.dart' show DesktopPort, sunday;
 
@@ -53,8 +55,9 @@ void main() {
     String finish, {
     int programs = 0,
     int reports = 0,
+    Size size = desktop,
   }) async {
-    setScreen(t, desktop);
+    setScreen(t, size);
     final port = DesktopPort();
     final c = AppController(port);
     await c.initialize(startTicker: false);
@@ -299,6 +302,7 @@ void main() {
   // The numbers, for a person to read.
   Future<double> raster(WidgetTester t) async {
     final view = t.binding.renderViews.first;
+    final desktop = view.size;
     final times = <int>[];
     for (var i = 0; i < 7; i++) {
       final w = Stopwatch()..start();
@@ -342,5 +346,86 @@ void main() {
       // ignore: avoid_print
       print(lines.join('\n'));
     });
+  }
+
+  // What a frame asks of the GPU, page by page and while a list scrolls,
+  // and what entering a page makes: the table in the pull request.
+  for (final size in const [Size(1366, 768), Size(1920, 1080)]) {
+    for (final finish in const [
+      'flat',
+      'cashmere',
+      'plastic',
+      'glass',
+      'console',
+      'walnut',
+      'denim',
+      'marble',
+    ]) {
+      final label = '${size.width.round()}x${size.height.round()}';
+      testWidgets('frame: $finish $label', skip: !report, (t) async {
+        await app(t, finish, programs: 40, reports: 30, size: size);
+        final pages = ['Programs', 'Slides', 'Reports', 'Settings', 'Live'];
+        final first = <String, int>{}, second = <String, int>{};
+        for (final page in pages) {
+          final i0 = FinishPaintCount.images;
+          await open(t, page);
+          first[page] = FinishPaintCount.images - i0;
+        }
+        final lines = <String>[];
+        var worstMs = 0.0, sumMs = 0.0;
+        for (final page in pages) {
+          final i0 = FinishPaintCount.images;
+          final p0 = pictures(t);
+          final w = Stopwatch()..start();
+          await t.tap(
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('navigation-rail')),
+                  matching: find.text(page),
+                )
+                .first,
+          );
+          await t.pump();
+          final frame = w.elapsedMilliseconds;
+          final recorded = newPictures(p0, pictures(t));
+          await t.pumpAndSettle();
+          second[page] = FinishPaintCount.images - i0;
+          final cost = measureFrame(t);
+          final ms = await raster(t);
+          sumMs += ms;
+          worstMs = math.max(worstMs, ms);
+          lines.add(
+            '  $page: ${ms.toStringAsFixed(1)} ms, $cost; switch frame '
+            '${frame}ms cpu, $recorded pictures recorded; images first '
+            '${first[page]}, again ${second[page]}',
+          );
+        }
+        // A long list scrolled: what each frame records again.
+        await open(t, 'Reports');
+        final paints = FinishPaintCount.total;
+        var recorded = 0, frames = 0;
+        for (final dy in const <double>[-120, -120, -120, 120, 120, 120]) {
+          final p0 = pictures(t);
+          await t.drag(
+            find.byType(Scrollable).hitTestable().first,
+            Offset(0, dy),
+            warnIfMissed: false,
+          );
+          await t.pump(const Duration(milliseconds: 16));
+          recorded += newPictures(p0, pictures(t));
+          frames++;
+        }
+        final drew = FinishPaintCount.total - paints;
+        final mid = measureFrame(t);
+        await t.pumpAndSettle();
+        // ignore: avoid_print
+        print(
+          '$finish $label: mean ${(sumMs / pages.length).toStringAsFixed(1)}'
+          ' ms, worst ${worstMs.toStringAsFixed(1)} ms\n${lines.join('\n')}\n'
+          '  Reports scrolled: ${(recorded / frames).toStringAsFixed(1)} '
+          'pictures recorded a frame, finish drew $drew times; $mid',
+        );
+      });
+    }
   }
 }

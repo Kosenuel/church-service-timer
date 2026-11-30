@@ -154,6 +154,16 @@ class FinishPaintCount {
   /// and their size in bytes: each is recorded and rasterised when it is
   /// first needed, which is work a frame pays for.
   static int images = 0, imageBytes = 0;
+
+  /// The area of the thin bands drawn as triangles (shadows, edges, fades),
+  /// in logical pixels, each time one is recorded: a frame cost counts them
+  /// as the pixels they cover.
+  static double bandArea = 0;
+
+  /// Told when a surface starts (true) and ends (false) painting, so a
+  /// frame cost can count the finish's share of a frame.
+  @visibleForTesting
+  static void Function(bool begin)? debugPainting;
 }
 
 ui.Image _made(ui.Image image) {
@@ -938,6 +948,9 @@ void _drawNine(Canvas c, ui.Image image, Rect centre, Rect dst, double scale) {
     t *= k;
     b *= k;
   }
+  FinishPaintCount.bandArea +=
+      dst.width * dst.height -
+      math.max(0, dst.width - l - r) * math.max(0, dst.height - t - b);
   final xs = [dst.left, dst.left + l, dst.right - r, dst.right];
   final ys = [dst.top, dst.top + t, dst.bottom - b, dst.bottom];
   final us = [0.0, centre.left, centre.right, w];
@@ -1266,6 +1279,7 @@ class RenderFinishPaint extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     _watch();
+    FinishPaintCount.debugPainting?.call(true);
     final c = context.canvas;
     c.save();
     c.translate(offset.dx, offset.dy);
@@ -1287,6 +1301,7 @@ class RenderFinishPaint extends RenderBox {
         _paintPress(c);
     }
     c.restore();
+    FinishPaintCount.debugPainting?.call(false);
   }
 
   /// Where this box is on the wall behind it (for Glass), and the wall's size.
@@ -1547,6 +1562,7 @@ class RenderFinishPaint extends RenderBox {
       );
       for (final (paint, _) in _fills(rr)) {
         c.drawVertices(fade, BlendMode.srcIn, paint);
+        FinishPaintCount.bandArea += 2 * (cut.width + cut.height) * finishFade;
       }
     }
     _paintEdge(c, rr);
