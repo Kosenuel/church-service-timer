@@ -444,6 +444,29 @@ extension CommandPalette on HomeState {
           words: 'songs words slide remove black hide',
           run: c.lyrics.clear,
         ),
+      // The panic key and Go back of the Slides page, from anywhere.
+      if (!controlsLocked && c.pairing.localControl)
+        PaletteCommand(
+          id: 'slides-panic',
+          label: 'Panic: safe screen',
+          detail: 'Every screen showing Slides goes to the logo or Welcome',
+          icon: Icons.emergency_outlined,
+          group: 'This window',
+          keys: page == lyricsPage ? 'P' : null,
+          words: 'panic emergency safe screen standby logo welcome slides',
+          run: c.lyrics.panic,
+        ),
+      if (c.lyrics.canGoBack && !controlsLocked && c.pairing.localControl)
+        PaletteCommand(
+          id: 'slides-go-back',
+          label: 'Go back on the screens',
+          detail: 'What was on the screens before the last change',
+          icon: Icons.undo,
+          group: 'This window',
+          keys: page == lyricsPage ? 'Backspace' : null,
+          words: 'undo previous slide mistake standby slides',
+          run: c.lyrics.goBack,
+        ),
       PaletteCommand(
         id: 'screens-panel',
         label: 'Screens',

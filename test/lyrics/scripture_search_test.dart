@@ -1140,6 +1140,13 @@ void main() {
       for (final choice in ['fill', '1', '2', '3']) {
         expect(find.byKey(ValueKey('lyrics-verses-$choice')), findsOneWidget);
       }
+      // The choice is lower in the column now that the Next box is above it:
+      // scroll the column, as the page does for the rest.
+      await t.drag(
+        find.byKey(const ValueKey('lyrics-column-screens')),
+        const Offset(0, -300),
+      );
+      await settle(t);
       await t.tap(find.byKey(const ValueKey('lyrics-verses-1')));
       await settle(t);
       expect(c.lyrics.look.versesPerSlide, '1');
@@ -1615,6 +1622,17 @@ void main() {
         desktop: false,
         textScale: 1.6,
         enterSends: true,
+      );
+      // The picker is further down now that the Next box is above it.
+      await t.scrollUntilVisible(
+        find.byKey(const ValueKey('lyrics-picker')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('lyrics-column-narrow')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await t.tap(find.byKey(const ValueKey('lyrics-picker')));
       await settle(t);

@@ -147,8 +147,10 @@ pieces laid out on their own).
   no screen is chosen); one row of **Previous**, **Next** (widest,
   filled), **Clear** and **Black** (black while on). The four never
   wrap: the keys under the words are dropped first, then the four words
-  shrink together (to at most 60%, then a FittedBox). Then three rows
-  with hairlines between:
+  shrink together (to at most 60%, then a FittedBox). Above them a small
+  **Next box** shows the slide Next will put up (or says there is none),
+  and under them a second, shorter row holds **Go back** (Backspace) and
+  **Panic** (P). Then four rows with hairlines between:
   - **Screens**: the chosen targets as text and **Change**, which opens
     the existing Send to chips and note in place (not remembered). The
     send-to state and logic are unchanged. "The second screen is not
@@ -162,9 +164,12 @@ pieces laid out on their own).
     on when Verses per slide is not Fill the screen); opens to Dim, Text
     size, **Verses per slide**, Align, Motion and Countdown in the corner
     (now a switch).
+  - **Standby**: the choice's name ("Welcome", or "Welcome · no logo yet");
+    opens to the five choices as chips, the note where to add a logo, the
+    sermon title box, what Panic shows and **Show it on the screens now**.
   In a narrow card the value goes under the row's name.
-- Background and Look start closed; which are open is
-  `AppState.slidesOpen` (`background`, `look`). Both it and the tab are
+- Background, Look and Standby start closed; which are open is
+  `AppState.slidesOpen` (`background`, `look`, `standby`). Both it and the tab are
   kept on this device only, like `dismissedHints`: removed in
   `exportBackup`, untouched by a restore, and a missing or unknown value
   reads as the default. The panel keeps its own copy, so a tap shows at
@@ -205,7 +210,9 @@ the simulator all show it the same way, whatever version they run.
   `motion` (`gentle` or `still`), `versesPerSlide` (`fill`, `1`, `2` or
   `3`; left out of the saved look while it is `fill`, and a missing or
   odd value reads as `fill`), and Send to: `second` (on), `web` (on),
-  `stage` (**off**).
+  `stage` (**off**), and `standby` (what the screens showing Slides show
+  after Clear; left out while `countdown`, and a missing or odd value reads
+  as `countdown`).
 
 A missing `lyrics` key reads as an empty library with the default look,
 so saved data from before this feature loads unchanged; the saved-state
@@ -273,7 +280,10 @@ so the speaker always sees it. An older paired phone or web page does
 not know the field and keeps showing the countdown, as if Stage screens
 were unticked. **Clear lyrics** removes the field, so every screen goes
 back to exactly what it would show without lyrics: the countdown, the
-clock, a cue, the end screen or black.
+clock, a cue, the end screen or black. (Since 0.40 a group showing Slides
+shows its standby screen after Clear when one other than Countdown is chosen,
+in a separate optional `standby` field: see Standby screens, Panic and Go
+back.)
 
 ## Rendering (`lib/lyrics/`)
 
@@ -335,6 +345,9 @@ is open on top: **→**, **Space** or **Page Down** next slide; **←** or
 the slide back). Live's own meanings of Space, B and → (pause and next
 segment) apply only on Live, so they never clash: on the Lyrics page
 those keys never touch the timer, and on Live they never change a slide.
+**P** is Panic and **Backspace** is Go back (see Standby screens, Panic and
+Go back below); like the others they do nothing while a text box has the
+keyboard, so a P or a Backspace typed into the sermon title is only typing.
 The page shows its keys in the line under the slides, and under the
 words of each of the four buttons on a computer. Space on a focused row
 that folds open opens or closes it instead (see The Slides page).
@@ -631,6 +644,133 @@ next verse as what comes next.
   (`ScriptureMemory`), as chips under the box (when the box is empty); one
   tap sends the passage (or readies it with the setting off). Memory only:
   an app restart starts empty, like Ready.
+
+## Standby screens, Panic and Go back (0.40)
+
+What the screens showing Slides show after **Clear**, a key that puts a
+safe screen up at once, a way back from a mistake, and a box showing what
+**Next** will put up. Code: `LyricsController` (`lib/app/lyrics_controller.dart`),
+`StandbyStage` (`lib/lyrics/standby_stage.dart`), `stageStandby` and
+`stageResolveStandby` in `lib/domain/lyrics.dart`, the Standby row, the
+safety row and the Next box on the Slides page (`lyrics_page.dart`,
+`slides_parts.dart`).
+
+### The choice
+
+`LyricsLook.standby`, one setting for the whole app, saved with the look
+(and so in backups with the Look settings, which a backup carries when the
+library has anything in it): `logo`, `welcome`, `clock`, `countdown` or
+`sermon`. Left out of the saved look while it is `countdown`, and a
+missing or odd value reads as `countdown`. **Countdown is the default
+because it is what the screens did before Standby existed** (the group's
+own timer, nothing sent), so saved data and old backups behave as they
+did; the mockup began on Logo. It applies to every group whose screens
+show **Slides**. A group showing **Slides and timer** keeps its timer: the
+timer is that screen's standby, and a confidence monitor should not lose
+it. The LED sign never shows slides and is not touched.
+
+- **Logo**: `AppState.churchLogo` (Church profile; a 256 x 256 PNG). With
+  none set the chip is disabled, with a note saying to add one in Settings
+  › Church profile, and Logo falls back as Panic does without its first
+  step: the sermon title if one is typed, else Welcome
+  (`LyricsController.standbyShown`).
+- **Welcome**: "Welcome to" over the church name from Church profile; with
+  no name, "Welcome" over "We are glad you are here."
+- **Clock** and **Countdown** are not new widgets: a screen turns the
+  snapshot into the one it would show for the time of day
+  (`stageResolveStandby`, which the flip clock then draws as it does for
+  Show clock), or leaves the countdown as it is.
+- **Sermon title**: one line typed in the Standby row, kept **in memory
+  only** (`LyricsController.sermonTitle`): it is this Sunday's, and a
+  restart starts without one. (The mockup's was a fixed string.) With
+  nothing typed the choice shows Welcome. A screen showing it follows the
+  typing.
+- All of them sit on the current Slides background and Dim, size and
+  motion (`standbyAsSlide` turns the standby into a slide of that look, so
+  `LyricStage` draws the words; the logo is drawn over the same
+  background). Black stays black: Black over a standby, and Black off again
+  brings the standby back.
+
+### State and what clears it
+
+`LyricsController` keeps whether the screens are standing by (`_standby`),
+the screen Panic chose (`_panic`) and the typed title, in memory with the
+rest of what is showing. Clear, Panic, and a slide that leaves because it
+was deleted put the screens on standby; any slide put up takes over
+(and forgets Panic's choice, so the next Clear shows the Standby row's
+choice). Clear is for a slide or a panic screen: with nothing up the
+button is off as before. **Show it on the screens now** in the Standby row
+puts the choice up with nothing showing, to try it.
+
+### Panic (P)
+
+Replaces whatever is on the screens, a slide, Black or a standby, with the
+safe screen: **the logo if the church has one, otherwise the sermon title
+if one is typed, otherwise Welcome** (the owner's order; the mockup's last
+step, the countdown, is not used: Welcome always exists). It works
+whatever the Standby choice is. The button is on a second row under the
+four, with Go back, and in Commands. It does not fire while a text box has
+the keyboard.
+
+### Go back (Backspace)
+
+A history of the last 30 states of what is on the screens (slide, place in
+a passage, a verse past it, Black, standby and Panic's choice), recorded by
+every change to what is showing: a slide put up, Next and Previous, Clear,
+Black and Panic. A change that leaves everything as it was (Clear with
+nothing up, Next on the last slide) is not recorded, and a change made of
+others (a passage sent from Ready, which picks the passage and then the
+slide holding the verse) is one entry. Go back restores the last state;
+a state whose song was deleted, or whose slide Verses per slide no longer
+has, is passed over to the one before. Memory only.
+
+### What Next will show
+
+`LyricsController.upNext` is what `Next` does, without doing it: the next
+slide of what is on the screens (`nextSlide`, which is the same step
+Next takes, so a verse past the end of a Bible passage is included and
+marked "Beyond the passage you asked for"), or with nothing up the first
+slide of the song or passage chosen in the Library, which is what Next
+starts. The box draws it small with `LyricStage` and says its name; with
+nothing to show it says so in plain words. (The mockup's "next row of
+Today's plan" is out of scope: there is no plan here.)
+
+### Snapshots
+
+A new optional top-level field, `standby`, beside `lyrics` and only for a
+group showing Slides while nothing is up:
+
+```json
+"standby": {
+  "v": 1, "kind": "logo", "church": "Grace Chapel Kampala",
+  "logo": "<base64 PNG>", "sermon": "...", "clock": "10:25",
+  "bg": "mountain_dusk", "dim": 70, "size": "m", "align": "center", "motion": true
+}
+```
+
+`kind` is `logo`, `welcome`, `sermon` or `clock`; `sermon` is sent only for
+the Sermon title, `clock` (the host's time as it writes it) only for Clock,
+`logo` only for Logo and only when the church has one. Countdown sends no
+field at all. A slide, or a quick message to the stage, covers it
+(`stageStandby`), and a cue shows over it where the group shows cues, as
+over a slide. **An older screen does not know the field and keeps showing
+what it showed before**: the countdown, as if the Standby choice were
+Countdown; every other field is exactly what it was (tested by feeding the
+snapshot with and without the field).
+
+- **The logo** travels in the picture to this computer's second screen and
+  the screens in this app (the same process) and to paired phones, only
+  while Logo is up and only when the logo is no more than 150,000
+  characters (the pairing message holds half a megabyte), else they draw
+  the church name. Paired phones are sent it with every picture while it
+  shows (a few tens of kB a second on the local network).
+- **Web screens** are sent a slide (`webStandby`: the same background, the
+  words, and for Logo a `logo` flag and a `logoKey`), and the page fetches
+  the picture from `/lyrics/logo?v=<key>&token=…`, like a photo, so the logo
+  is not in every poll. The page draws it over the background with the name
+  under it. Clock becomes the page's own flip clock and Countdown its own
+  countdown, as for any other snapshot. The web page is served by the host,
+  so it is never an older version.
 
 ## Phase split
 

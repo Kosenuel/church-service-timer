@@ -31,6 +31,10 @@ group shows Slides or Slides and timer and no slide is up (nothing sent,
 after **Clear slide**, or Black for the confidence monitor), it shows the
 countdown in its fallback layout, so it is never blank.
 
+A group showing Slides (not Slides and timer) shows, after **Clear slide** or
+Panic, the Standby screen chosen on the Slides page when that is not
+Countdown; see `docs/LYRICS-DESIGN.md`, Standby screens.
+
 ## Data model
 
 `AppState.screens` (`ScreenSetup`, saved key `screens`):
