@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:church_service_timer/app/controller.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
+import '../support/frame_meter.dart';
 import '../support/widget_setup.dart';
 import '../live/screen_sizes_test.dart' show DesktopPort, sunday;
 
@@ -53,8 +55,9 @@ void main() {
     String finish, {
     int programs = 0,
     int reports = 0,
+    Size size = desktop,
   }) async {
-    setScreen(t, desktop);
+    setScreen(t, size);
     final port = DesktopPort();
     final c = AppController(port);
     await c.initialize(startTicker: false);
@@ -102,6 +105,8 @@ void main() {
   /// The area each call of [box]'s drawing covers, as a share of the box:
   /// a band (a shadow, an edge, a fade) is drawn as triangles and counted
   /// as none here; the test below checks that they leave the middle clear.
+  /// A panel's body with its light (steel's sheen, Plastic's gloss) is
+  /// triangles too, drawn [BlendMode.dstOver], and covers all of it.
   List<(Symbol, double)> coverage(RenderFinishPaint box) {
     final canvas = TestRecordingCanvas();
     box.paint(TestRecordingPaintingContext(canvas), Offset.zero);
@@ -134,6 +139,10 @@ void main() {
                   #drawImageRect => area(i.invocation.positionalArguments[2]),
                   #drawImageNine => area(i.invocation.positionalArguments[2]),
                   #drawPaint || #drawColor => whole,
+                  #drawVertices
+                      when i.invocation.positionalArguments[1] ==
+                          BlendMode.dstOver =>
+                    whole,
                   _ => 0.0,
                 } /
                 whole,
@@ -157,11 +166,12 @@ void main() {
             final names = [for (final (m, _) in calls) m];
             expect(names, isNot(contains(#drawImageNine)), reason: finish);
             final whole = calls.where((c) => c.$2 > .5).length;
-            // The material; on brushed steel its sheen and on Glass its
-            // frost, which lie over the whole panel.
+            // The material, once: brushed steel's sheen and Plastic's
+            // gloss are in the same pass, and Glass's card has its frost
+            // made into it. Only a glass pane is two: the wall behind it,
+            // and its frost.
             final allowed = switch (box.part) {
-              FinishPart.panel =>
-                finish == 'console' || finish == 'glass' ? 2 : 1,
+              FinishPart.panel => finish == 'glass' && !box.look.isCard ? 2 : 1,
               _ => 0,
             };
             expect(
@@ -171,6 +181,25 @@ void main() {
             );
           }
         }
+      });
+    }
+  });
+
+  group('the wall is one pass', () {
+    // It lies under the whole window, on every frame. Plastic's grain is
+    // drawn over triangles coloured by its table-top light, not over a
+    // gradient drawn first (0.39.0 drew the window twice).
+    for (final finish in everyFinish) {
+      testWidgets(finish, (t) async {
+        await app(t, finish);
+        final wall = t
+            .renderObjectList<RenderFinishPaint>(find.byType(FinishPaint))
+            .firstWhere((b) => b.part == FinishPart.wall);
+        final draws = [
+          for (final (m, _) in coverage(wall))
+            if (!const {#clipRect}.contains(m)) m,
+        ];
+        expect(draws, hasLength(1), reason: '$finish: $draws');
       });
     }
   });
@@ -232,6 +261,22 @@ void main() {
           // The middle is the red under it; the edge is drawn.
           expect(px[100 * 300 + 150], 0xff0000, reason: '$finish $part');
           expect(px[100 * 300], isNot(0xff0000), reason: '$finish $part');
+        }
+      });
+    }
+  });
+
+  group('opening a page for the first time makes no images', () {
+    // Everything a finish draws is made after the first frame it shows,
+    // not on the frame a page opens (0.39.0 made the cards' tiles and edges
+    // when Reports or Settings first opened: a megabyte, on that frame).
+    for (final finish in everyFinish) {
+      testWidgets(finish, (t) async {
+        await app(t, finish, programs: 3, reports: 3);
+        final images = FinishPaintCount.images;
+        for (final page in ['Programs', 'Slides', 'Reports', 'Settings']) {
+          await open(t, page);
+          expect(FinishPaintCount.images, images, reason: '$finish $page');
         }
       });
     }
@@ -299,6 +344,7 @@ void main() {
   // The numbers, for a person to read.
   Future<double> raster(WidgetTester t) async {
     final view = t.binding.renderViews.first;
+    final desktop = view.size;
     final times = <int>[];
     for (var i = 0; i < 7; i++) {
       final w = Stopwatch()..start();
@@ -342,5 +388,86 @@ void main() {
       // ignore: avoid_print
       print(lines.join('\n'));
     });
+  }
+
+  // What a frame asks of the GPU, page by page and while a list scrolls,
+  // and what entering a page makes: the table in the pull request.
+  for (final size in const [Size(1366, 768), Size(1920, 1080)]) {
+    for (final finish in const [
+      'flat',
+      'cashmere',
+      'plastic',
+      'glass',
+      'console',
+      'walnut',
+      'denim',
+      'marble',
+    ]) {
+      final label = '${size.width.round()}x${size.height.round()}';
+      testWidgets('frame: $finish $label', skip: !report, (t) async {
+        await app(t, finish, programs: 40, reports: 30, size: size);
+        final pages = ['Programs', 'Slides', 'Reports', 'Settings', 'Live'];
+        final first = <String, int>{}, second = <String, int>{};
+        for (final page in pages) {
+          final i0 = FinishPaintCount.images;
+          await open(t, page);
+          first[page] = FinishPaintCount.images - i0;
+        }
+        final lines = <String>[];
+        var worstMs = 0.0, sumMs = 0.0;
+        for (final page in pages) {
+          final i0 = FinishPaintCount.images;
+          final p0 = pictures(t);
+          final w = Stopwatch()..start();
+          await t.tap(
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('navigation-rail')),
+                  matching: find.text(page),
+                )
+                .first,
+          );
+          await t.pump();
+          final frame = w.elapsedMilliseconds;
+          final recorded = newPictures(p0, pictures(t));
+          await t.pumpAndSettle();
+          second[page] = FinishPaintCount.images - i0;
+          final cost = measureFrame(t);
+          final ms = await raster(t);
+          sumMs += ms;
+          worstMs = math.max(worstMs, ms);
+          lines.add(
+            '  $page: ${ms.toStringAsFixed(1)} ms, $cost; switch frame '
+            '${frame}ms cpu, $recorded pictures recorded; images first '
+            '${first[page]}, again ${second[page]}',
+          );
+        }
+        // A long list scrolled: what each frame records again.
+        await open(t, 'Reports');
+        final paints = FinishPaintCount.total;
+        var recorded = 0, frames = 0;
+        for (final dy in const <double>[-120, -120, -120, 120, 120, 120]) {
+          final p0 = pictures(t);
+          await t.drag(
+            find.byType(Scrollable).hitTestable().first,
+            Offset(0, dy),
+            warnIfMissed: false,
+          );
+          await t.pump(const Duration(milliseconds: 16));
+          recorded += newPictures(p0, pictures(t));
+          frames++;
+        }
+        final drew = FinishPaintCount.total - paints;
+        final mid = measureFrame(t);
+        await t.pumpAndSettle();
+        // ignore: avoid_print
+        print(
+          '$finish $label: mean ${(sumMs / pages.length).toStringAsFixed(1)}'
+          ' ms, worst ${worstMs.toStringAsFixed(1)} ms\n${lines.join('\n')}\n'
+          '  Reports scrolled: ${(recorded / frames).toStringAsFixed(1)} '
+          'pictures recorded a frame, finish drew $drew times; $mid',
+        );
+      });
+    }
   }
 }

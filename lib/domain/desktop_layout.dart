@@ -79,7 +79,7 @@ class SavedLook {
     this.density = 'automatic',
     this.keyHints = 'automatic',
     this.highContrast = false,
-    this.finish = defaultFinish,
+    this.finish = 'flat',
     this.finishStrength,
   });
 
@@ -131,8 +131,9 @@ class SavedLook {
     'keyHints': keyHints,
     'highContrast': highContrast,
     // Left out for a plain look, so a backup of one still opens in an
-    // earlier version, which rejects fields it does not know.
-    if (finish != defaultFinish || finishStrength != null) 'finish': finish,
+    // earlier version, which rejects fields it does not know; read back as
+    // Flat (see finishValue).
+    if (finish != 'flat' || finishStrength != null) 'finish': finish,
     // Only a chosen strength; without one the look takes the finish's own.
     'finishStrength': ?finishStrength,
   };
@@ -172,6 +173,7 @@ const defaultLook = SavedLook(
   name: 'Default',
   layout: defaultDesktopLayout,
   themeId: 'midnight_lime',
+  finish: defaultFinish,
 );
 
 String savedLookName(dynamic value) {
