@@ -180,8 +180,10 @@ class LyricsController {
   /// nothing on top.
   bool get standingBy => _standby && !showing;
 
-  /// Whether Panic put the screen up that is showing.
-  bool get panicking => standingBy && _panic != null;
+  /// Whether Panic put the screen up that is showing. Panic set to Black
+  /// puts the screens to black, which is not a standby screen.
+  bool get panicking =>
+      (standingBy && _panic != null) || (_black && _panic == 'black');
 
   /// The standby screen [choice] (a key of [standbyChoices]) shows: Logo
   /// with no logo set, and Sermon title with no title typed, fall back as
@@ -196,13 +198,32 @@ class LyricsController {
   /// when it was pressed, else the one picked in the Standby row.
   String get standbyKind => _panic ?? standbyShown(look.standby);
 
-  /// The safe screen Panic puts up: the logo if the church has one, else
-  /// the sermon title if one is typed, else Welcome.
-  String get panicKind => hasLogo
+  /// Panic's own order, the choice Automatic makes: the logo if the church
+  /// has one, else the sermon title if one is typed, else Welcome.
+  String get panicAutomatic => hasLogo
       ? 'logo'
       : hasSermonTitle
       ? 'sermon'
       : 'welcome';
+
+  /// What Panic shows for [choice] (a key of [panicChoices]): a key of
+  /// [standbyChoices], or `black`. A choice that cannot be shown (Logo
+  /// with no logo, Sermon title with none typed) falls back as Automatic
+  /// does, so Panic never puts up an empty screen.
+  String panicShown(String choice) => switch (choice) {
+    'logo' when hasLogo => 'logo',
+    'sermon' when hasSermonTitle => 'sermon',
+    'welcome' || 'clock' || 'black' => choice,
+    _ => panicAutomatic,
+  };
+
+  /// The safe screen Panic puts up now, by the choice made in the Standby
+  /// row or by holding Panic.
+  String get panicKind => panicShown(look.panic);
+
+  /// Whether Panic's [choice] can be shown as it is.
+  bool panicAvailable(String choice) =>
+      choice == 'auto' || panicShown(choice) == choice;
 
   /// Whether the Standby row's [choice] can be used: Logo needs a logo in
   /// the Church profile.
@@ -441,21 +462,40 @@ class LyricsController {
   /// The panic key: whatever is on the screens, slide, Black or standby,
   /// goes at once to the safe screen ([panicKind]).
   void panic() => _recorded(() {
+    final kind = panicKind;
     _itemId = null;
     _index = null;
     _anchor = null;
     _out = null;
-    _black = false;
+    // Black as the panic screen is the Black every screen already knows.
+    _black = kind == 'black';
     _standby = true;
-    _panic = panicKind;
+    _panic = kind;
     _changed();
   });
 
   /// Black on the ticked screens; again brings the slide back.
   void toggleBlack() => _recorded(() {
     _black = !_black;
+    // Bringing Black back off ends a Panic that was Black.
+    if (_panic == 'black') _panic = null;
     _changed();
   });
+
+  /// The section of the output pane that is open under the strip of
+  /// settings (`screens`, `background`, `look`, `standby`, or `panic` for
+  /// the Panic chooser), or null. One at a time; Esc closes it. Not saved.
+  String? paneSection;
+
+  /// Opens [section], or closes it when it is the one open.
+  void togglePaneSection(String? section) =>
+      setPaneSection(paneSection == section ? null : section);
+
+  void setPaneSection(String? section) {
+    if (paneSection == section) return;
+    paneSection = section;
+    app.notifyChanged();
+  }
 
   // ---- Go back ---------------------------------------------------------------
 
