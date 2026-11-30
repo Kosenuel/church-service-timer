@@ -103,7 +103,10 @@ class StageColors {
 /// where the snapshot shows the clock or the countdown (red in Strong and
 /// Strongest overtime), black as ever otherwise (cues and messages have
 /// their own backgrounds).
-Color stageBackdropOf(Json? data) {
+Color stageBackdropOf(Json? raw) {
+  // A standby that is the clock or the countdown is the snapshot that
+  // shows it.
+  final data = raw == null ? null : stageResolveStandby(raw);
   if (data == null ||
       data['stageSharing'] == false ||
       data['blank'] == true ||
@@ -138,16 +141,21 @@ bool stageOvertimeSolid(Json data, String layout) =>
 
 /// Whether this snapshot's picture fills its whole screen in the theme's
 /// colours (the clock, the countdown), so a host adds no margin of its own.
-bool stageFillsScreen(Json? data) =>
-    stageHasLyrics(data) ||
-    (data != null &&
-        data['confidence'] is Map &&
-        data['quickMessage'] is! Map &&
-        data['stageSharing'] != false) ||
-    stageBackdropOf(data) != Colors.black;
+bool stageFillsScreen(Json? raw) {
+  final data = raw == null ? null : stageResolveStandby(raw);
+  return stageHasLyrics(data) ||
+      (data != null &&
+          data['confidence'] is Map &&
+          data['quickMessage'] is! Map &&
+          data['stageSharing'] != false) ||
+      stageBackdropOf(data) != Colors.black;
+}
 
-/// Whether a lyric slide is what this snapshot shows: lyrics are present
-/// and no quick message is covering them. The slide paints its own
+/// Whether a lyric slide, or a standby screen drawn on the slide's
+/// background (Logo, Welcome, Sermon title), is what this snapshot shows:
+/// it is present and no quick message is covering it. It paints its own
 /// background to the edges, so the screen behind it stays black.
 bool stageHasLyrics(Json? data) =>
-    data != null && data['lyrics'] is Map && data['quickMessage'] is! Map;
+    data != null &&
+    ((data['lyrics'] is Map && data['quickMessage'] is! Map) ||
+        standbyDrawn.contains(stageStandby(data)?['kind']));

@@ -549,11 +549,20 @@ class WebStageServer {
           ok ? 200 : 409,
         );
       } else if (r.method == 'GET' &&
-          (path == '/lyrics/photo' || path == '/lyrics/picture')) {
-        // Pictures for lyric slides, for browsers that joined only.
+          (path == '/lyrics/photo' ||
+              path == '/lyrics/picture' ||
+              path == '/lyrics/logo')) {
+        // Pictures for lyric slides and the logo on the standby screen, for
+        // browsers that joined only.
         final q = r.uri.queryParameters;
         final device = devices[q['token']];
-        final id = q[path == '/lyrics/photo' ? 'id' : 'name'] ?? '';
+        final id =
+            q[switch (path) {
+              '/lyrics/photo' => 'id',
+              '/lyrics/logo' => 'v',
+              _ => 'name',
+            }] ??
+            '';
         final bytes =
             device == null || !RegExp(r'^[a-z0-9-]{1,40}$').hasMatch(id)
             ? null
@@ -689,7 +698,7 @@ Json viewFor(WebRole role, Json s, WebStageSettings settings) {
       // The layout the display's group uses (always one of the four
       // countdown layouts); the saved one from a host without groups.
       final layout = stageLayoutValue(s['stageLayout'] ?? settings.stageLayout);
-      s = stageForLayout(s, layout);
+      s = stageForLayout(webStandby(s), layout);
       // A banner cue: the page shows the countdown or clock as usual and
       // the cue in a band over it.
       final position = stageBannerPosition(s);
@@ -843,6 +852,29 @@ Json viewFor(WebRole role, Json s, WebStageSettings settings) {
   }
 }
 
+/// The standby screen a web screen is sent: Clock and Countdown as the
+/// picture the page already draws (the clock, the countdown), Logo,
+/// Welcome and Sermon title as a slide of the same background, with the
+/// logo fetched by address and not carried in the picture.
+Json webStandby(Json s) {
+  s = stageResolveStandby(s);
+  final standby = stageStandby(s);
+  if (standby == null) return s;
+  final logo = standby['logo'];
+  return {
+    ...s,
+    'lyrics': {
+      ...standbyAsSlide(standby),
+      if (logo is String && logo.isNotEmpty) ...{
+        'logo': true,
+        'logoKey':
+            '${logo.length.toRadixString(36)}${logo.hashCode.abs().toRadixString(36)}'
+                .toLowerCase(),
+      },
+    },
+  }..remove('standby');
+}
+
 /// A lyric slide as the web page gets it: only known fields, checked.
 Json webLyrics(Map l) {
   String text(String key, int most) {
@@ -870,6 +902,14 @@ Json webLyrics(Map l) {
         'shown': text('shown', 80),
       },
       if (l['beyond'] == true) 'beyond': true,
+      // The church logo on a standby screen, fetched by the page from
+      // `/lyrics/logo`; the key makes a new logo a new address.
+      if (l['logo'] == true) ...{
+        'logo': true,
+        'logoKey': RegExp(r'^[a-z0-9]{1,20}$').hasMatch(text('logoKey', 20))
+            ? text('logoKey', 20)
+            : '0',
+      },
     },
     'bg':
         bg is String &&

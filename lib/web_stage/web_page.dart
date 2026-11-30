@@ -125,6 +125,7 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
 @media (prefers-reduced-motion: reduce) { #cm .cms.pulse { animation:none; } }
 #lyr .bgl, #lyr .fx, #lyr .dim, #lyr canvas, #lyr img { position:absolute; inset:0; width:100%; height:100%; }
 #lyr img { object-fit:cover; }
+#lyr img.logo { inset:auto; left:50%; transform:translateX(-50%); border-radius:12%; object-fit:cover; }
 #lyr .bgl { will-change:transform; }
 #lyr .dim { background:#000; }
 #lyr.move .bgl.a-zoom { animation:ly-zoom 28s ease-in-out infinite alternate; }
@@ -205,7 +206,7 @@ body.stale #app { opacity:.6; }
 <div id="stage"><div id="flip"></div><div class="text" id="stageText"></div><div class="band" id="stageBand"></div><div class="cuebar" id="stageBar"><i></i></div><div class="rule" id="stageRule"></div><div id="cd"><div class="cdband" id="cdNow"></div><div class="cdband" id="cdNext"></div><div id="cdOnly"></div><div id="cdTag"></div><div id="cdProg"><i></i></div></div><div class="note" id="stageNote"></div></div>
 <div id="scue"><div id="scueText"></div></div>
 <div id="cm"><div class="cmw"><div class="cmwin" id="cmWords"><div class="cml" id="cmLabel"></div><div class="cmt" id="cmText"></div></div></div><div class="cms" id="cmSide"><div class="cme" id="cmHead"></div><div class="cmd" id="cmTime"></div><div class="cmr" id="cmRule"></div><div class="cmn" id="cmNext"></div></div></div>
-<div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><div class="words" id="lyrWords"></div><div class="chip" id="lyrChip"></div></div>
+<div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="chip" id="lyrChip"></div></div>
 <div id="lost" role="alert"><span class="dot"></span><span id="lostText">Connection to the host device lost · reconnecting…</span></div>
 <div id="tools"></div>
 <div id="req"><span id="reqNote"></span><button class="chip" id="reqBtn">Request</button></div>
@@ -1157,13 +1158,13 @@ function renderLyrics(s) {
   if (!l) { if (lyr.style.display !== 'none') { lyr.style.display = 'none'; lyr.dataset.key = ''; } return false; }
   lyr.style.display = 'block'; lyr.classList.toggle('stale', document.body.classList.contains('stale'));
   const chip = $('lyrChip');
-  if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords'].forEach((i) => { $(i).style.display = 'none'; }); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
+  if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords', 'lyrLogo'].forEach((i) => { $(i).style.display = 'none'; }); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
   ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords'].forEach((i) => { $(i).style.display = ''; });
   chip.style.display = l.chip ? 'block' : 'none'; chip.textContent = l.chip || ''; chip.classList.toggle('over', l.chipOver === true);
   const w = window.innerWidth, h = window.innerHeight;
   // A cue band over the slide (see renderSlideCue): the words keep clear.
   const cueEdge = s.slideCue ? s.slideCue.position : '';
-  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, cueEdge, w, h].join('|');
+  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.logo, l.logoKey, cueEdge, w, h].join('|');
   if (lyr.dataset.key === key) return true;
   lyr.dataset.key = key;
   const bg = String(l.bg || 'black'), dark = bg === 'linen';
@@ -1182,6 +1183,17 @@ function renderLyrics(s) {
   box.style.left = box.style.right = padX + 'px'; box.style.top = padY + chipClear + 'px'; box.style.bottom = padY + 'px';
   if (cueEdge === 'top') box.style.top = h * .2 + padY + chipClear + 'px';
   if (cueEdge === 'bottom') box.style.bottom = h * .2 + padY + 'px';
+  // The standby screen's logo, over the background with the church name
+  // under it (the words); as the app draws it.
+  const logo = $('lyrLogo'); let logoWords = 0;
+  if (l.logo === true) {
+    const side = Math.min(h * (l.text ? .44 : .56), w * .6), nameH = l.text ? h * .05 + h * .17 : 0;
+    const top = Math.max(0, (h - side - nameH) / 2);
+    logo.style.display = 'block'; logo.style.width = logo.style.height = side + 'px'; logo.style.top = top + 'px';
+    const want = '/lyrics/logo?v=' + encodeURIComponent(l.logoKey || '0') + '&token=' + encodeURIComponent(token);
+    if (logo.getAttribute('src') !== want) { logo.setAttribute('src', want); logo.onerror = () => { logo.style.display = 'none'; }; }
+    box.style.top = top + side + h * .05 + 'px'; box.style.bottom = top + 'px'; logoWords = h - 2 * top - side - h * .05;
+  } else { logo.style.display = 'none'; }
   const blocks = [];
   if (l.kind === 'announcement') {
     if (l.title) blocks.push([l.title, 1.35, 'acc', 700]);
@@ -1204,7 +1216,8 @@ function renderLyrics(s) {
     if (i < blocks.length - 1) { const gap = el('div'); gap.style.height = (l.kind === 'announcement' && i === 0 ? .55 : .65) + 'em'; box.append(gap); }
   });
   const basis = Math.min(w, h * 16 / 9);
-  lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - chipClear - (cueEdge ? h * .2 : 0));
+  if (l.logo === true) lyFit(box, h * .07, Math.max(1, logoWords));
+  else lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - chipClear - (cueEdge ? h * .2 : 0));
   return true;
 }
 // A cue over a slide, for a group that shows cues: a band across the top

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
@@ -47,6 +48,15 @@ class WebStageCoordinator {
   /// A bundled photo by id, or Your picture when its name is the one in
   /// use, for web screens showing a slide.
   Future<Uint8List?> _lyricImage(String kind, String id) async {
+    // The church logo, for the standby screen.
+    if (kind == 'logo') {
+      final logo = app.state.churchLogo;
+      try {
+        return logo.isEmpty ? null : base64Decode(logo);
+      } catch (_) {
+        return null;
+      }
+    }
     if (kind == 'photo') {
       final photo = lyricPhotoById(id);
       if (photo == null) return null;

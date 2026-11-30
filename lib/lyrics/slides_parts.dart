@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
+import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
 import 'package:flutter/material.dart';
@@ -425,6 +426,240 @@ class SlidesTransport extends StatelessWidget {
   }
 }
 
+/// A key as a small cap beside a button's words.
+class _Kbd extends StatelessWidget {
+  final String text;
+  const _Kbd(this.text);
+  @override
+  Widget build(BuildContext context) {
+    final color = DefaultTextStyle.of(
+      context,
+    ).style.color?.withValues(alpha: .7);
+    return ExcludeSemantics(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: BoxDecoration(
+          border: Border.all(color: color ?? Colors.grey),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          text,
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Go back and Panic under the four buttons: one row, each with its key on
+/// a computer. Panic puts the safe screen on every screen; Go back returns
+/// to what was on them before the last change.
+class SlidesSafetyRow extends StatelessWidget {
+  final bool enabled, canGoBack, keyHints;
+  final VoidCallback onBack, onPanic;
+  const SlidesSafetyRow({
+    super.key,
+    required this.enabled,
+    required this.canGoBack,
+    required this.keyHints,
+    required this.onBack,
+    required this.onPanic,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = appColors(context);
+    Widget button({
+      required String key,
+      required String label,
+      required String keyName,
+      required String tooltip,
+      required VoidCallback? onPressed,
+      Color? color,
+    }) {
+      final style = OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        foregroundColor: color,
+        side: color == null || onPressed == null
+            ? null
+            : BorderSide(color: color.withValues(alpha: .7)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      );
+      return MergeSemantics(
+        child: Tooltip(
+          message: tooltip,
+          child: OutlinedButton(
+            key: ValueKey(key),
+            style: style,
+            onPressed: onPressed,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  if (keyHints) ...[const SizedBox(width: 8), _Kbd(keyName)],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      key: const ValueKey('lyrics-safety'),
+      children: [
+        Expanded(
+          child: button(
+            key: 'lyrics-back',
+            label: 'Go back',
+            keyName: 'Backspace',
+            tooltip: 'Back to what was on the screens before the last change',
+            onPressed: enabled && canGoBack ? onBack : null,
+          ),
+        ),
+        const SizedBox(width: SlidesTransport.gap),
+        Expanded(
+          child: button(
+            key: 'lyrics-panic',
+            label: 'Panic',
+            keyName: 'P',
+            tooltip: 'Put the safe screen on every screen at once',
+            onPressed: enabled ? onPanic : null,
+            color: colors.error,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A small box by the controls showing what Next will put up: the slide,
+/// drawn small as the screens will draw it, and its name. With nothing to
+/// show it says so plainly.
+class SlidesNextBox extends StatelessWidget {
+  /// The next slide's picture field, or null.
+  final Json? field;
+
+  /// Under the name: the song or passage it belongs to, or a note.
+  final String title, detail;
+
+  /// What the box says when there is nothing next.
+  final String empty;
+  const SlidesNextBox({
+    super.key,
+    required this.field,
+    required this.title,
+    required this.detail,
+    required this.empty,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = appColors(context);
+    final field = this.field;
+    return Semantics(
+      container: true,
+      label: field == null ? empty : 'Next: $title. $detail',
+      child: ExcludeSemantics(
+        child: Material(
+          key: const ValueKey('lyrics-next-box'),
+          color: colors.input,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: colors.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Row(
+              children: [
+                if (field != null) ...[
+                  SizedBox(
+                    width: 80,
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: ColoredBox(
+                          color: Colors.black,
+                          child: LyricStage(data: field),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: field == null ? 0 : 45,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: field == null
+                          ? [
+                              Text(
+                                empty,
+                                key: const ValueKey('lyrics-next-empty'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ]
+                          : [
+                              Text(
+                                title,
+                                key: const ValueKey('lyrics-next-title'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                detail,
+                                key: const ValueKey('lyrics-next-detail'),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A key under a button's words: an arrow (Roboto has none, so it is
 /// drawn) and words such as "or Space".
 class _KeyUnder extends StatelessWidget {
@@ -506,7 +741,11 @@ class SlidesKeysLine extends StatelessWidget {
           key('Esc'),
           const TextSpan(text: ' clear · '),
           key('B'),
-          const TextSpan(text: ' black'),
+          const TextSpan(text: ' black · '),
+          key('P'),
+          const TextSpan(text: ' panic · '),
+          key('Backspace'),
+          const TextSpan(text: ' go back'),
         ],
       ),
       key: const ValueKey('lyrics-tip'),

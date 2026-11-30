@@ -23,10 +23,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 /// What a key does on the Lyrics page.
-enum LyricsKey { next, previous, clear, black }
+enum LyricsKey { next, previous, clear, black, panic, back }
 
 /// The Lyrics page's keys: → Space Page Down next, ← Page Up previous,
-/// Esc clear, B black. They work only on the Lyrics page, so Live's own
+/// Esc clear, B black, P panic, Backspace go back. They work only on the Lyrics page, so Live's own
 /// meanings of Space, B and → (pause, next segment) never clash.
 LyricsKey? lyricsKeyFor(LogicalKeyboardKey key, {required bool control}) {
   if (control) return null;
@@ -40,6 +40,8 @@ LyricsKey? lyricsKeyFor(LogicalKeyboardKey key, {required bool control}) {
   }
   if (key == LogicalKeyboardKey.escape) return LyricsKey.clear;
   if (key == LogicalKeyboardKey.keyB) return LyricsKey.black;
+  if (key == LogicalKeyboardKey.keyP) return LyricsKey.panic;
+  if (key == LogicalKeyboardKey.backspace) return LyricsKey.back;
   return null;
 }
 
@@ -93,10 +95,15 @@ extension LyricsPageViews on HomeState {
       case LyricsKey.previous:
         l.previous(selected: l.selectedId);
       case LyricsKey.clear:
-        if (!l.showing) return false;
+        if (!l.showing && !l.panicking) return false;
         l.clear();
       case LyricsKey.black:
         l.toggleBlack();
+      case LyricsKey.panic:
+        l.panic();
+      case LyricsKey.back:
+        if (!l.canGoBack) return false;
+        l.goBack();
     }
     return true;
   }
@@ -222,6 +229,10 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// The Dim slider while it is being dragged, saved when let go.
   double? _dimming;
 
+  /// The sermon title box of the Standby row, which keeps what was typed
+  /// while the row is closed.
+  late final _sermon = TextEditingController(text: c.lyrics.sermonTitle);
+
   /// Holds the keyboard on the page, so the arrow keys and Space change
   /// slides instead of moving between buttons or pressing one; the slides
   /// themselves change in [LyricsPageViews.lyricsKey].
@@ -263,6 +274,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     _tab.dispose();
     _bible.dispose();
     _search.dispose();
+    _sermon.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -438,10 +450,22 @@ class _LyricsPanelState extends State<LyricsPanel>
           flex: 115,
           child: _column('screens', [
             _label('On the screens now'),
-            _preview(),
+            // On a window of 768 high or less the preview is kept to 400
+            // wide, so the buttons and what Next will show stay in view
+            // above the rows that fold.
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: space.maxHeight < 900 ? 400 : double.infinity,
+                ),
+                child: _preview(),
+              ),
+            ),
             _status(),
             const SlidesHairline(),
             const SizedBox(height: 12),
+            _nextBox(),
+            const SizedBox(height: 10),
             _controls(),
             const SizedBox(height: 12),
             ..._rows(),
@@ -494,6 +518,7 @@ class _LyricsPanelState extends State<LyricsPanel>
                       ),
                     ),
                     _status(),
+                    _nextBox(),
                   ],
                 ),
               ),
@@ -1091,6 +1116,9 @@ class _LyricsPanelState extends State<LyricsPanel>
     // What a ticked screen shows: the slide, or the screen as it is
     // without lyrics.
     final field = l.previewField();
+    // Cleared or panicked: the standby screen, drawn by the screen's own
+    // picture so the clock and countdown are the real ones.
+    final standby = field == null ? l.previewStandby() : null;
     return Semantics(
       key: const ValueKey('lyrics-preview'),
       label: 'On the screens now',
@@ -1104,7 +1132,12 @@ class _LyricsPanelState extends State<LyricsPanel>
               child: field != null
                   ? LyricStage(data: field)
                   : StageSurface(
-                      data: c.stageWindowSnapshot()..remove('lyrics'),
+                      data: {
+                        ...c.stageWindowSnapshot()
+                          ..remove('lyrics')
+                          ..remove('standby'),
+                        'standby': ?standby,
+                      },
                       stale: false,
                     ),
             ),
@@ -1164,16 +1197,23 @@ class _LyricsPanelState extends State<LyricsPanel>
         : item != null && index != null && slides.length > 1
         ? ' · ${index + 1} of ${slides.length}'
         : '';
-    final nowhere = on && _targetNames().isEmpty ? ' · on no screen' : '';
+    // Cleared or panicked, with a standby screen drawn (Countdown is the
+    // timer as it always was).
+    final standby = l.standingBy && l.standbyKind != 'countdown';
+    final nowhere = (on || standby) && _targetNames().isEmpty
+        ? ' · on no screen'
+        : '';
     final text = l.black
         ? 'Black on the screens$nowhere'
         : on
         ? '${scripture ? item!.title : l.statusLine}$where$nowhere'
+        : standby
+        ? '${l.panicking ? 'Panic' : 'Standby'} · ${standbyChoices[l.standbyKind]}$nowhere'
         : c.state.session.active
         ? 'Showing the countdown'
         : 'No slide on the screens';
     final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
           Container(
@@ -1181,8 +1221,8 @@ class _LyricsPanelState extends State<LyricsPanel>
             height: 8,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: on && !l.black ? colors.error : colors.muted,
-              boxShadow: on && !l.black
+              color: (on && !l.black) || standby ? colors.error : colors.muted,
+              boxShadow: (on && !l.black) || standby
                   ? [
                       BoxShadow(
                         color: colors.error.withValues(alpha: .25),
@@ -1242,17 +1282,74 @@ class _LyricsPanelState extends State<LyricsPanel>
   void _next() => c.lyrics.next(selected: c.lyrics.selectedId);
 
   /// Previous, Next, Clear and Black, in one row.
-  Widget _controls() {
+  Widget _controls({bool oneRow = false}) {
     final l = c.lyrics;
-    return SlidesTransport(
+    final transport = SlidesTransport(
       enabled: enabled,
-      showing: l.showing,
+      showing: l.showing || l.panicking,
       black: l.black,
       keyHints: widget.keyHints,
       onPrevious: _previous,
       onNext: _next,
       onClear: l.clear,
       onBlack: l.toggleBlack,
+    );
+    final safety = SlidesSafetyRow(
+      enabled: enabled,
+      canGoBack: l.canGoBack,
+      keyHints: widget.keyHints,
+      onBack: l.goBack,
+      onPanic: l.panic,
+    );
+    // A phone on its side has no height to spare: all six in one row.
+    if (oneRow) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(flex: 5, child: transport),
+          const SizedBox(width: 12),
+          Expanded(flex: 3, child: safety),
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [transport, const SizedBox(height: 6), safety],
+    );
+  }
+
+  /// What Next will put up, small, by the controls. Where Next would do
+  /// nothing the box says so.
+  Widget _nextBox() {
+    final l = c.lyrics;
+    final n = l.upNext(l.selectedId);
+    final field = l.nextField(l.selectedId);
+    final String empty = l.slide != null
+        ? 'Nothing comes after this. Next will not change the screens.'
+        : 'Nothing is chosen yet. Pick a song or passage in the Library, then Next shows it.';
+    String title = '', detail = '';
+    if (n != null) {
+      final s = n.slide;
+      if (n.starts) {
+        title = 'Next: ${n.item.title}';
+        detail = s.label.isEmpty || s.label == n.item.title
+            ? 'The first slide'
+            : 'Starts with ${s.label}';
+      } else {
+        title = 'Next: ${s.label.isEmpty ? n.item.title : s.label}';
+        detail = s.beyond
+            ? 'After the passage you asked for'
+            : n.item.kind == 'scripture'
+            ? 'Next slide of ${n.item.title}'
+            : n.item.title;
+      }
+    }
+    return SlidesNextBox(
+      field: field,
+      title: title,
+      detail: detail,
+      empty: empty,
     );
   }
 
@@ -1271,7 +1368,12 @@ class _LyricsPanelState extends State<LyricsPanel>
                 border: Border(top: BorderSide(color: colors.border)),
               ),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: _controls(),
+        child: _controls(
+          oneRow:
+              MediaQuery.sizeOf(context).height < 480 &&
+              MediaQuery.sizeOf(context).width >
+                  MediaQuery.sizeOf(context).height,
+        ),
       ),
     );
     // On a finish the bar is a plate of the material across the window.
@@ -1357,7 +1459,101 @@ class _LyricsPanelState extends State<LyricsPanel>
         onToggle: () => _toggle('look'),
         body: _lookControls(muted),
       ),
+      const SlidesHairline(),
+      SlidesFold(
+        key: const ValueKey('lyrics-standby'),
+        name: 'Standby',
+        value: _standbySummary(),
+        open: _open.contains('standby'),
+        onToggle: () => _toggle('standby'),
+        body: _standbyControls(muted),
+      ),
     ];
+  }
+
+  /// The Standby row's line: what the screens show after Clear, and when
+  /// that is not the choice made, why.
+  String _standbySummary() {
+    final l = c.lyrics, choice = l.look.standby, shown = l.standbyShown(choice);
+    final name = standbyChoices[shown]!;
+    if (shown == choice) return name;
+    return '$name · ${choice == 'logo' ? 'no logo yet' : 'no title typed'}';
+  }
+
+  /// The Standby row opened: what the screens showing Slides show after
+  /// Clear, the sermon title, and what Panic shows.
+  Widget _standbyControls(TextStyle muted) {
+    final l = c.lyrics, look = l.look;
+    return Column(
+      key: const ValueKey('lyrics-standby-controls'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('What the screens showing Slides show after Clear.', style: muted),
+        const SizedBox(height: 8),
+        Wrap(
+          key: const ValueKey('lyrics-standby-choices'),
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final e in standbyChoices.entries)
+              ChoiceChip(
+                key: ValueKey('lyrics-standby-${e.key}'),
+                label: Text(e.value),
+                selected: look.standby == e.key,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: const StadiumBorder(),
+                onSelected: enabled && l.standbyAvailable(e.key)
+                    ? (_) => _setLook(look.copyWith(standby: e.key))
+                    : null,
+              ),
+          ],
+        ),
+        if (!l.hasLogo) ...[
+          const SizedBox(height: 6),
+          Text(
+            'To use Logo, add your church logo in Settings › Church profile. Until then Logo shows the sermon title, or Welcome.',
+            key: const ValueKey('lyrics-standby-logo-hint'),
+            style: muted,
+          ),
+        ],
+        const SizedBox(height: 10),
+        TextField(
+          key: const ValueKey('lyrics-sermon-title'),
+          controller: _sermon,
+          enabled: enabled,
+          maxLength: standbyTitleLimit,
+          maxLengthEnforcement: MaxLengthEnforcement.enforced,
+          buildCounter:
+              (_, {required currentLength, required isFocused, maxLength}) =>
+                  null,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Sermon title',
+            helperText: 'One line, for this Sunday only. It is not saved.',
+            helperMaxLines: 2,
+            isDense: true,
+          ),
+          onChanged: l.setSermonTitle,
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Panic (P) shows the logo, or the sermon title if there is no logo, or Welcome. Screens set to Slides and timer keep their timer. The LED sign never shows slides.',
+          key: const ValueKey('lyrics-standby-note'),
+          style: muted,
+        ),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            key: const ValueKey('lyrics-standby-try'),
+            onPressed: enabled ? l.showStandby : null,
+            child: const Text('Show it on the screens now'),
+          ),
+        ),
+      ],
+    );
   }
 
   /// The Screens row opened: what each group of screens shows is set in

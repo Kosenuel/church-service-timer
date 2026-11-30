@@ -400,6 +400,15 @@ class ScreensPageState extends State<ScreensPage> {
     final on = members.where((s) => s.connected).length;
     final isDefault = setup.defaultGroup == group.id;
     final slideUp = c.lyrics.showing && !c.lyrics.black;
+    // What a group showing Slides shows with no slide: its standby screen
+    // after Clear or Panic (not for Slides and timer, whose timer is its
+    // standby), else the countdown in its layout.
+    String standbyNow(ScreenGroup g) =>
+        g.show == 'slides' &&
+            c.lyrics.standingBy &&
+            c.lyrics.standbyKind != 'countdown'
+        ? standbyChoices[c.lyrics.standbyKind]!
+        : showName(g.layout);
     return AppPanel(
       key: ValueKey('group-${group.id}'),
       padding: const EdgeInsets.all(16),
@@ -472,7 +481,7 @@ class ScreensPageState extends State<ScreensPage> {
                 if (showsSlides(group.show) && !slideUp)
                   TextSpan(
                     text:
-                        ' · no slide up, so ${showName(group.layout).toLowerCase()}',
+                        ' · no slide up, so ${standbyNow(group).toLowerCase()}',
                     style: TextStyle(color: colors.muted),
                   ),
               ],

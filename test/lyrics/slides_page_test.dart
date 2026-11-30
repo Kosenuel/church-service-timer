@@ -604,6 +604,18 @@ void main() {
         textScale: 1.6,
         running: false,
       );
+      // The Next box sits above the picker now, which at this size is
+      // further down the page: scroll to it.
+      await t.scrollUntilVisible(
+        find.byKey(k('lyrics-picker')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(k('lyrics-column-narrow')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await t.tap(find.byKey(k('lyrics-picker')));
       await settle(t);
       expect(t.takeException(), isNull);
@@ -776,14 +788,19 @@ void main() {
     expect(name.right, lessThanOrEqualTo(badge.left));
   });
 
-  testWidgets('the keys are one quiet line under the slides', (t) async {
+  testWidgets('the keys are a quiet line under the slides, two at most', (
+    t,
+  ) async {
     await openLyrics(t);
     await t.tap(find.byKey(k('lyrics-item-amazing')));
     await settle(t);
     final tip = find.byKey(k('lyrics-tip'));
     final slides = t.getRect(find.byKey(k('lyrics-slides')));
     expect(t.getRect(tip).top, greaterThan(slides.bottom));
-    expect(t.getSize(tip).height, lessThan(26));
+    // Panic and Go back joined the line: where the column is narrow it
+    // wraps to a second line (it was one line with four keys).
+    expect(t.getSize(tip).height, lessThan(46));
+    expect(find.textContaining('panic', findRichText: true), findsOneWidget);
     expect(find.byType(SlidesKeysLine), findsOneWidget);
   });
 
@@ -810,7 +827,13 @@ void main() {
 
     testWidgets('1366 with Background and Look open', (t) async {
       await page(t);
-      // Tapped where they are: ensureVisible would also scroll the page.
+      // Tapped where they are: ensureVisible would also scroll the page. The
+      // rows are below the buttons and the Next box, so scroll the column.
+      await t.drag(
+        find.byKey(k('lyrics-column-screens')),
+        const Offset(0, -150),
+      );
+      await settle(t);
       await t.tap(find.byKey(k('lyrics-look-header')));
       await settle(t);
       await t.tap(find.byKey(k('lyrics-background-row-header')));
