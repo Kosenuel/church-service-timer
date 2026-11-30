@@ -589,6 +589,7 @@ class _LibraryRow extends StatelessWidget {
                 Icon(
                   switch (item.kind) {
                     'scripture' => Icons.menu_book_outlined,
+                    'set' => Icons.collections_bookmark_outlined,
                     'announcement' => Icons.campaign_outlined,
                     _ => Icons.music_note_outlined,
                   },
