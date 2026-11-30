@@ -37,7 +37,7 @@ components replace the mockup's own styling.
 | Field | Song | Bible verses | Announcement |
 |---|---|---|---|
 | `id` | random, kept for life | | |
-| `kind` | `song` | `scripture` | `announcement` |
+| `kind` | `song` | `scripture` | `announcement` (and `set`, below) |
 | `title` | the song title | the reference, e.g. `John 3:16-18` | the title |
 | `words` | the words as typed or pasted | pasted text (custom set) | the body |
 | `linesPerSlide` | 0 (as typed), 2 or 4 | | |
@@ -46,6 +46,15 @@ components replace the mockup's own styling.
 | `verses` | | the looked-up verses `{c, v, t}` | |
 | `detail` | | | optional date, time or place line |
 | `updated` | wall time of the last save | | |
+| `tags` | free words, each once (any kind) | | |
+| `archived` | out of the list until shown (any kind) | | |
+| `sections`, `order` | named sections and the order of play (since 0.40) | | |
+| `from`, `until` | | | optional first and last day, `2026-11-30` |
+
+A `set` (0.40) is a named list of Bible passages kept together (a sermon's
+readings): `passages`, each a Bible verses item of its own, in order. Every
+new field is left out of the saved item at its default, so an item that
+uses none of them is saved exactly as before.
 
 Looked-up verses are copied into the item, so a saved reading never
 depends on a Bible file being present later (and a backup carries it).
@@ -73,6 +82,12 @@ default cut), never saved.
 - **Lines on a slide**: As typed keeps each block whole; 2 or 4 splits a
   block into slides of that many lines, each keeping the block's name.
 - A slide with no heading is "Slide N".
+- Since 0.40 the words are read as blocks first (`songBlocks`: the lines
+  of each block and the heading that named it; a heading with nothing
+  before the next heading or the end is a block with no lines, a part to
+  play again). `parseSongSlides` cuts those blocks into slides exactly as
+  before, and `splitSongSections` turns them into sections (see Managing
+  the Library), so there is one reader of song words.
 
 ### Bible verses (`lib/domain/bible.dart`)
 
@@ -122,7 +137,7 @@ The page was tidied so the output pane stays calm and the four buttons
 never scroll out of reach (`lib/lyrics/slides_parts.dart` holds the
 pieces laid out on their own).
 
-- **Library** (left, 328 wide): the search box, then four tabs by their
+- **Library** (left, 328 wide; see Managing the Library for its tools): the search box, then four tabs by their
   full names, **Songs**, **Bible verses**, **Announcements** and **All**
   (`AppState.slidesTab`, default All so nothing in an existing library
   is hidden). The tabs share the leftover width round their names; when
@@ -200,7 +215,7 @@ the simulator all show it the same way, whatever version they run.
 
 - `lastUsed`: item id to the wall time it was last put on the screens;
   ordering state, kept apart from the item records.
-- `items`: the library (at most 300 items), shown in the left column as
+- `items`: the library (at most 2,000 items since 0.40, 300 before), shown in the left column as
   **Stored songs**: every stored song, Bible passage set and announcement,
   searchable by title and words, most recently used first (then most
   recently saved).
@@ -216,7 +231,9 @@ the simulator all show it the same way, whatever version they run.
 
 A missing `lyrics` key reads as an empty library with the default look,
 so saved data from before this feature loads unchanged; the saved-state
-version stays 16, so earlier versions ignore the key.
+version stays 16, so earlier versions ignore the key. (Since 0.40 the
+saved state is version 18 while the library uses tags, archived items,
+sections, dates or sets: see Managing the Library.)
 
 Backups (`exportBackup`) carry `lyrics` (items and look) when the
 library has anything in it, as schema version 12; plain backups stay
@@ -226,8 +243,11 @@ look that named one falls back to Midnight.
 
 Kept on this device only, like `slidesTab` (in `AppState`, removed in
 `exportBackup`, untouched by a restore, missing reads as the default):
-`bibleEnterSends`, the Enter sends to the screens setting (default on), and
-`todaysPlan`, Today's plan (see Today's plan; no plan by default).
+`bibleEnterSends`, the Enter sends to the screens setting (default on),
+`todaysPlan`, Today's plan (see Today's plan; no plan by default),
+`slidesSort`, the Library's sort (`used` or `name`, default `used`), and
+`lyricHistory`, earlier versions of Library items (see Managing the
+Library).
 Kept in memory only, with the app's controller: the
 last passage sent or added to the plan and the last ten sent (`ScriptureMemory`).
 
@@ -351,6 +371,8 @@ Go back below); like the others they do nothing while a text box has the
 keyboard, so a P or a Backspace typed into the sermon title is only typing.
 **N** is Next in plan (see Today's plan): it puts the next item of the plan on
 the screens, and does nothing at the end of the plan.
+The Library's own keys (Up, Down, Home, End, Enter, F2, Delete, Ctrl+A,
+Ctrl+Z) are under Managing the Library; none of them clashes with these.
 The page shows its keys in the line under the slides, and under the
 words of each of the four buttons on a computer. Space on a focused row
 that folds open opens or closes it instead (see The Slides page).
@@ -552,8 +574,9 @@ tick and the passage as it will be shown (with "You typed …" when that
 differs), or a cross, the line, and what is wrong in the words the search box
 uses; each is checked against the Bible (a chapter that is not there is a line
 not understood). Add puts the understood ones on the end of the plan, in
-order, and says how many were already there. "Save as a set" in the mockup
-belongs to the named verse sets of the Library (part 4) and is not here.
+order, and says how many were already there. **Save as a set** at the foot
+of the plan (shown while the plan has a Bible passage) keeps its passages
+as a set in the Library; see Managing the Library.
 
 **One service**: the plan is for one service, kept in memory while the app is
 open and saved on this device only (`AppState.todaysPlan`: removed in
@@ -843,6 +866,188 @@ snapshot with and without the field).
   under it. Clock becomes the page's own flip clock and Countdown its own
   countdown, as for any other snapshot. The web page is served by the host,
   so it is never an older version.
+
+## Managing the Library (0.40)
+
+The Library column is for running a library of hundreds of songs, as the
+owner put it, "a very efficient, professional and clean way of managing
+songs, scriptures and announcements". Code: `lib/domain/lyrics_library.dart`
+(plain Dart: what the list shows, earlier versions, the library file and
+the merge), `lib/lyrics/library_list.dart` (the rows, the tools, the bulk
+bar, the questions and the actions), the Library parts of
+`lib/lyrics/lyrics_page.dart`, and the editor (`lyric_editors.dart`).
+
+### The list
+
+- One scroll: the search box, the tabs and the tools go up with the list,
+  and the rows are built only as they come into view
+  (`CustomScrollView` with `SliverList.builder`), on the wide page and in
+  the phone's sheet.
+- **Tools**, one row: **Sort: Last used** (most recently on the screens
+  first, then most recently saved: the order the list always had, and still
+  the default) or **Name**, kept on this device (`slidesSort`); an undo
+  button while there is something to undo (on a phone the message at the
+  foot of the page is under the sheet); **Select** (or **Done**); and a menu
+  with **Export the library…** and **Import a library file…**.
+- **Pills**, one row that scrolls sideways: **Archived and expired · N**
+  (only while there are some) and one per tag. Tags narrow the list and
+  must all match. The mockup's switch "Show archived and expired" is this
+  pill, to keep the column short. Not remembered.
+- **A row**: the kind's icon (a set has its own), the title (two lines at
+  most), a line with what it is, an announcement's dates, and "used 16
+  Nov" (`LyricsLibrary.lastUsed`, recorded whenever an item goes up), then
+  small marks: Archived, Expired 8 Nov or Starts 3 Dec, and the tags. An
+  archived or out-of-date row is faded. The plus button adds it to the
+  plan (a set adds its passages); the menu has Edit, Duplicate, Archive or
+  Unarchive, Delete….
+- **Search** (the box at the top) looks at the title, credit, words,
+  section names, verses, tags and a set's passages, in every kind. Like
+  the tabs it leaves out archived and expired items unless the pill is on
+  (as in the mockup).
+- **Speed.** `libraryView` is one pass and a sort. Each item works out its
+  search text in small letters once (`LyricItem.searchText`; items never
+  change, a change makes a new one) and which pairs of letters it has
+  (`letterPairs`, 676 bits), so a search passes over every item lacking one
+  of the query's pairs without reading its words. The page keeps the last
+  result for the same library and query (`LibraryBrowse.view`), since it is
+  built every second while a service runs. With a thousand hymn-length
+  songs the median search and sort is about 0.6 ms in a test's unoptimised
+  build (`test/lyrics/library_scale_test.dart`, which requires under 4 ms, a
+  quarter of a 60 Hz frame, leaving the rest for building and drawing). No
+  debounce is needed. `LyricsLibrary.byId` is indexed, and `AppState.copy`
+  shares the library instead of writing it out and reading it back at each
+  save.
+
+### Changing several at once, and Undo
+
+Select (or Shift+click, Ctrl+click, Ctrl+A in the list; a long press on a
+phone) shows tick boxes and a bar: **Add to plan**, **Add tag**,
+**Duplicate** ("… (copy)"), **Archive** or **Unarchive** (when every ticked
+row is archived), **Save as a set** (when Bible verses or sets are
+ticked), **Export** and **Delete** (asks first). In select mode a tap
+ticks. Each change is one save (`LyricsController.changeLibrary`) and is
+said with **Undo**; the last 20 are kept in memory (`LibraryUndo`), and
+Ctrl+Z, the undo button and **Undo the last Library change** in Commands
+take back the newest. Undo of a delete puts the items back with when each
+was last used; Undo of Add to plan takes the entries out of the plan.
+Deleting one row (its menu, the editor, the Delete key) asks and then has
+Undo too, instead of "It cannot be undone".
+
+### Keys
+
+While the Slides page or the list has the keyboard and no text box does
+(and no button or folding row, which keep Enter and the arrows): Up and
+Down move a ring through the list (Home and End to the ends; with Shift
+they tick), Enter chooses the row (ticks it in select mode), F2 edits it,
+Delete asks and deletes the ticked rows or the row with the ring, Ctrl+A
+ticks every row shown, Ctrl+Z undoes. Tab reaches the list as one stop
+(`Library list`). The ring scrolls into view; a row not built yet is
+reached by jumping near it first. The slide keys (→ Space ← Esc B P N
+Backspace) are unchanged and work as before: Up and Down were free.
+The keys line under the slides adds "↕ library · F2 edit".
+
+### Songs in sections
+
+`sections` (name and words, each name once whatever its capitals, at most
+40) and `order` (section names; empty means as listed). Slides walk the
+order (`songSectionSlides`): each section's words are cut by
+`parseSongSlides` with the section's name as the label, so a blank line
+inside a section still starts a new slide. **Most lines on a slide** (As
+typed, 2, 3 or 4) shares a long section evenly (six lines at most four:
+three and three). A song saved before sections has no `sections` and its
+`words` are cut exactly as before, four lines then the rest included.
+
+The editor shows any song in sections. For a song saved as words they are
+read with `splitSongSections`, but the song is kept as its words, exactly,
+until a section is changed, so opening and saving an old song changes
+nothing. Pasting into the one empty box of a new song splits it at once;
+**Split into sections** does it for a box that holds several parts.
+`splitSongSections`: blank lines part the sections, a heading names one, a
+part with no heading is the next Verse, a part that repeats one already
+there word for word (or a heading again with no words, "Chorus" at the end
+of a hymn) plays that section again in the order. **Order of play**: a chip
+for each time a section plays, with × to take it out, and a chip per
+section to add it to the end; **Play in the order above** empties it. Save
+is in the editor's bar (a round button on a phone) as well as at the foot.
+
+**The same title**: saving a song, announcement or set whose title (any
+capitals) is another one's of the same kind asks: **Open the one there**
+(the editor of that one, nothing saved), **Save anyway**, or Cancel.
+Re-saving an item under its own title does not ask. Bible verses do not
+ask: the same passage in two translations is usual.
+
+**Edit during the service**: the editor's words are its own until saved,
+so the screens never change while typing. On save (`LyricsController.save`)
+the slide on the screens stays on the same section, the same time it
+plays (the second Chorus stays the second Chorus), or else the same slide
+number. A passage keeps its verse, as before.
+
+### Earlier versions
+
+Each save over an item (an edit, a bulk change, a Replace on import) keeps
+the version before in `AppState.lyricHistory`: five per item, 200 in all,
+the oldest going first, and a save that changed nothing is not kept.
+**Device only** (removed in `exportBackup`): five copies of a thousand
+songs would make a backup several times larger, and a backup already
+carries the library as it is. **Restore an earlier version** at the foot
+of the editor lists them ("Saved 21 Nov, 09:15", with the title if it was
+different); **Restore** puts one in the editor, says so, and changes
+nothing until Save (which keeps the current one in turn).
+
+### Announcement dates
+
+`from` and `until`, each optional, local days. Before `from` the item is
+"later" (Starts 3 Dec), after `until` "expired" (Expired 8 Nov)
+(`LyricItem.windowOn`); either way it is hidden with the archived ones,
+labelled when shown, and can always be sent: nothing checks the dates on
+the way to the screens. The editor has **Show from** and **Until** buttons
+with the app's date picker and a × each.
+
+### Sets
+
+`kind: set`, on the Bible verses tab. Made with **Save as a set** at the
+foot of Today's plan (its passages in order: those found by search, saved
+Bible verses with looked-up verses, and a set's own passages; pasted text
+of another translation has no verses and is left out) or from ticked rows
+in the Library, under a name asked for ("Monday 30 Nov sermon" to begin
+with), with Undo. Its slides are its passages' slides one after the
+other, each cut by Verses per slide; on the screens they are Bible slides
+(`kind: scripture`, with the footer), so every screen of any version draws
+them. Its plus button adds its passages to the plan as passages, in order,
+skipping those already there. Its editor renames it and moves or removes
+passages.
+
+### The library file
+
+`exportLibraryFile`: JSON, `type: church-service-timer-library`,
+`schemaVersion: 1`, the items as saved (no last used, no earlier versions,
+no look), through the app's own export, as programs are exported
+(`DevicePort.exportFile`: the save window on Windows), named
+`slides-library-2026-11-30.json` (or `…-3-items.json` for ticked rows).
+**Import** picks a file with `pickFile` (as programs and backups are), reads
+every item it can (`readLibraryFile`; a newer schema, a backup or another
+file says so and changes nothing) and, when any has the same id or the same
+kind and title as one here (`libraryClashes`), asks once: **Keep both**
+(added under a new id), **Replace** (the one here takes the file's
+contents and keeps its id, so Today's plan still finds it; it is kept as an
+earlier version) or **Skip them**. Everything else is added (a new id when
+its own is taken). One Undo takes the whole import back. A library file
+chosen in Programs › Import says where it goes.
+
+### Older versions of the app
+
+Since a 0.39 app cannot keep what it does not know (it would read a song
+without its sections or tags and save it again without them, and drop a
+set), the saved state is written as **version 18** and a backup as **schema
+15** whenever the library uses tags, archived items, sections or an order,
+announcement dates, a set or 3 lines on a slide
+(`LyricsLibrary.usesNewShape`). An earlier version refuses both with its
+usual messages and changes nothing (a saved state it cannot read is held,
+not overwritten; a backup is refused before anything is replaced), the
+way state version 17 and backup schema 14 were handled. A library without
+any of it is saved as version 17 and backed up as before, so nothing
+changes for a church that does not use them. Version 15 is newer than 14,
+so a restore keeps a stock end screen as 14 does.
 
 ## Phase split
 
