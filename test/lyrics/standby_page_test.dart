@@ -1,5 +1,7 @@
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/live/command_palette.dart';
+import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:flutter/material.dart';
@@ -231,6 +233,32 @@ void main() {
       expect(c.lyrics.panicking, isFalse);
       expect(c.lyrics.standbyKind, 'clock');
       expect(c.lyrics.standingBy, isTrue);
+    });
+  });
+
+  group('Commands', () {
+    testWidgets('list Panic always and Go back when there is a way back, with '
+        'their keys on this page', (t) async {
+      final c = await openLyrics(t);
+      final home = t.state<HomeState>(find.byType(Home));
+      var commands = {for (final e in home.paletteCommands()) e.id: e};
+      expect(commands['slides-panic']!.keys, 'P');
+      expect(commands.containsKey('slides-go-back'), isFalse);
+      c.lyrics.selectedId = 'amazing';
+      c.lyrics.show('amazing', 0);
+      await settle(t);
+      commands = {for (final e in home.paletteCommands()) e.id: e};
+      expect(commands['slides-go-back']!.keys, 'Backspace');
+      await commands['slides-panic']!.run();
+      expect(c.lyrics.panicking, isTrue);
+      await home.goToPage(0);
+      await settle(t);
+      commands = {for (final e in home.paletteCommands()) e.id: e};
+      expect(
+        commands['slides-panic']!.keys,
+        isNull,
+        reason: 'keys are Slides only',
+      );
     });
   });
 
