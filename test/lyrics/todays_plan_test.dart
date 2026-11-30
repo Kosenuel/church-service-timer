@@ -5,6 +5,7 @@ import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/command_palette.dart';
 import 'package:church_service_timer/lyrics/plan_paste.dart';
+import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:flutter/material.dart';
@@ -321,19 +322,57 @@ void main() {
       },
     );
 
-    testWidgets('with Enter sends on, Enter shows it and still adds it', (
-      t,
-    ) async {
-      final c = await open(t, enterSends: true);
-      await type(t, 'john 3 16');
-      await t.sendKeyEvent(LogicalKeyboardKey.enter);
-      await settle(t);
-      expect(c.lyrics.slide!.reference, 'John 3:16 · KJV');
-      expect(planTitles(c), ['John 3:16']);
-      // Sent from the plan it is on the screens now, and shown as such.
-      expect(find.text('On the screens · KJV · 1 slide'), findsNothing);
-      expect(find.textContaining('On the screens'), findsWidgets);
-    });
+    testWidgets(
+      'with Enter sends on, Enter shows it and keeps it under Recent, not in the plan',
+      (t) async {
+        final c = await open(t, enterSends: true);
+        await type(t, 'john 3 16');
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(t);
+        expect(c.lyrics.slide!.reference, 'John 3:16 · KJV');
+        expect(planTitles(c), isEmpty);
+        expect(ScriptureMemory.of(c).recents.map((r) => r.reference), [
+          'John 3:16',
+        ]);
+        // Its slides are in the middle column, with a way into the plan.
+        expect(find.byKey(k('lyrics-slides-title')), findsOneWidget);
+        expect(find.byKey(k('lyrics-slides-add-to-plan')), findsOneWidget);
+        await t.tap(find.byKey(k('lyrics-slides-add-to-plan')));
+        await settle(t);
+        expect(planTitles(c), ['John 3:16']);
+        // The plan's row says it is on the screens; the button has gone, and
+        // the next verse and Save to Library are on its row now.
+        expect(find.byKey(k('lyrics-slides-add-to-plan')), findsNothing);
+        expect(find.textContaining('On the screens'), findsWidgets);
+        expect(find.byKey(k('plan-next-1')), findsOneWidget);
+        expect(c.lyrics.showing, isTrue);
+      },
+    );
+
+    testWidgets(
+      'a passage shown from the search box can have its verse added once it is in the plan',
+      (t) async {
+        final c = await open(t, enterSends: true);
+        await type(t, 'john 3 16');
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(t);
+        expect(planTitles(c), isEmpty);
+        // Ctrl+Enter adds it to the plan without showing it again.
+        await type(t, 'john 3 16');
+        await ctrlEnter(t);
+        // Added without being shown again; it is what is on the screens.
+        expect(planTitles(c), ['John 3:16']);
+        expect(
+          TodaysPlan.of(c).isOnScreens(TodaysPlan.of(c).items.single),
+          isTrue,
+        );
+        await t.tap(find.byKey(k('plan-next-1')));
+        await settle(t);
+        expect(planTitles(c), ['John 3:16-17']);
+        // The screens gained the verse.
+        expect(c.lyrics.slide!.text, contains('For God sent not his Son'));
+      },
+    );
 
     testWidgets('a passage in the plan has no Edit button, a song has', (
       t,
@@ -957,6 +996,45 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      '1366 x 768: a passage shown from the search box, not in the plan',
+      (t) async {
+        final c = await open(t, enterSends: true);
+        await type(t, 'john 3 16');
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(t);
+        expect(planTitles(c), isEmpty);
+        expect(t.takeException(), isNull);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../goldens/plan-shown-1366.png'),
+        );
+      },
+    );
+
+    for (final scale in [1.0, 1.6]) {
+      testWidgets('a phone at text $scale: a passage shown, not in the plan', (
+        t,
+      ) async {
+        final c = await open(
+          t,
+          size: const Size(360, 780),
+          desktop: false,
+          textScale: scale,
+          enterSends: true,
+        );
+        c.lyrics.showTransient(shownPassage(index.bible.read('John 3:16')));
+        await settle(t);
+        await revealAtTop(t, find.byKey(k('lyrics-slides-add-to-plan')));
+        expect(find.byKey(k('lyrics-slides-add-to-plan')), findsOneWidget);
+        expect(t.takeException(), isNull);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../goldens/plan-shown-phone-$scale.png'),
+        );
+      });
+    }
 
     testWidgets('a phone with text at 1.6', (t) async {
       await mixed(

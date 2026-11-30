@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
@@ -259,8 +260,8 @@ class _ScriptureQuickRowState extends State<ScriptureQuickRow> {
             if (_help)
               Text(
                 sends
-                    ? 'Enter or a tap shows a passage on the screens. Ctrl+Enter, or the button on it, only adds it to today’s plan.'
-                    : 'Enter or a tap adds a passage to today’s plan. Ctrl+Enter, or the play button on it, shows it on the screens.',
+                    ? 'Enter or a tap shows a passage on the screens and keeps it under Recent. Ctrl+Enter, or the button on it, adds it to today’s plan without showing it.'
+                    : 'Enter or a tap adds a passage to today’s plan. Ctrl+Enter, or the play button on it, adds it and shows it on the screens.',
                 key: const ValueKey('scripture-enter-note'),
                 style: muted,
               ),
@@ -275,24 +276,55 @@ class _ScriptureQuickRowState extends State<ScriptureQuickRow> {
               ),
             if (!controller.active && memory.recents.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text('RECENT', style: sectionLabelStyle(context)),
-              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('RECENT', style: sectionLabelStyle(context)),
+                  ),
+                  TextButton(
+                    key: const ValueKey('recent-clear'),
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                      ),
+                    ),
+                    onPressed: enabled
+                        ? () {
+                            final before = memory.clear();
+                            planSay(
+                              context,
+                              'Recent passages cleared.',
+                              undo: () => memory.restore(before),
+                            );
+                          }
+                        : null,
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
               Wrap(
                 key: const ValueKey('scripture-recents'),
                 spacing: 6,
                 runSpacing: 4,
                 children: [
                   for (final (i, r) in memory.recents.indexed)
-                    ActionChip(
+                    InputChip(
                       key: ValueKey('recent-$i'),
                       visualDensity: VisualDensity.compact,
                       label: Text(r.reference),
                       onPressed: enabled
                           ? () {
-                              controller.openReading(r, send: sends);
+                              controller.chooseReading(r, send: sends);
                               onPicked?.call();
                             }
                           : null,
+                      deleteIcon: const Icon(Icons.close, size: 16),
+                      deleteButtonTooltipMessage:
+                          'Take “${r.reference}” off Recent',
+                      onDeleted: enabled ? () => memory.forget(r) : null,
                     ),
                 ],
               ),
@@ -916,7 +948,7 @@ class _SearchSheetState extends State<_SearchSheet> {
 
   void _choose(SearchEntry e, {required bool control}) {
     if (e.isBible) {
-      c.addToPlan(e.hit!, send: widget.app.state.bibleEnterSends != control);
+      c.choose(e.hit!, send: widget.app.state.bibleEnterSends != control);
     } else {
       widget.onLibrary(e.item!, send: control);
     }
@@ -998,7 +1030,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                               Navigator.of(context).pop();
                             },
                             onBible: (hit, {required send}) {
-                              c.addToPlan(hit, send: send);
+                              c.choose(hit, send: send);
                               Navigator.of(context).pop();
                             },
                             onBook: (b) {

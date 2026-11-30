@@ -1,3 +1,4 @@
+import 'package:church_service_timer/domain/bible.dart';
 import 'package:church_service_timer/domain/core.dart';
 import 'package:church_service_timer/domain/lyrics.dart';
 import 'package:church_service_timer/domain/session.dart';
@@ -244,3 +245,16 @@ bool planIsFromEarlier(TodaysPlanData? plan, Session session) {
   if (started == null) return false;
   return planDay(started).compareTo(plan.day) > 0;
 }
+
+/// A passage put on the screens from the search box without going into
+/// today's plan: the same passage always has the same id.
+LyricItem shownPassage(BibleReading reading) => LyricItem(
+  id: 'show-${reading.version}-${reading.reference}',
+  kind: 'scripture',
+  title: reading.reference,
+  version: reading.version,
+  verses: reading.verses,
+);
+
+/// Whether [item] is one [shownPassage] made.
+bool isShownPassage(LyricItem item) => item.id.startsWith('show-');

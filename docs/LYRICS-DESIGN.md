@@ -504,8 +504,9 @@ announcements and saved Bible passages are added from Library rows (the
 plus button on a row; once in the plan it shows a tick and does nothing);
 a Bible passage found by search is added wherever the page used to "ready"
 one (Ctrl+Enter, the small button on a result, a tap or Enter with
-Enter sends to the screens off) and, with the setting on, when Enter sends
-it (it goes on the screens and into the plan). A thing is in the plan once:
+Enter sends to the screens off). With the setting on, Enter or a tap only
+shows the passage (see "Enter, follow-on typing and Recents"): it is not
+put in the plan. A thing is in the plan once:
 adding a song or passage that is there leaves it where it is. A plan holds
 40 things; a full plan lets go of the first one already shown, else the
 first.
@@ -531,9 +532,14 @@ also passes `heardAs`; the row shows "Suggested while listening · heard as
 song's credit and slide count, an announcement's detail line, a passage's
 first words), **Send** (its first slide, through the same `LyricsController`
 path as a Library slide; a passage goes through `showTransient`), up and
-down, and remove. On a computer there is also a drag handle. Up and down
-are real buttons that Tab reaches, so reordering works on a phone and by
-keyboard. A passage's row also has **+ next verse** (the next chapter's
+down, and remove. A row is dragged from anywhere on it: a mouse presses
+and drags at once (a plain click does nothing, and the buttons on the row
+stay buttons), a finger presses and holds first, so a swipe still scrolls
+the page. On a computer the six-dot handle is also there and drags at once
+with anything. While held, the row is a small lifted card of the finish's
+own material and nothing behind it changes (`dragProxy`, shared with the
+Programs editor's segment list). Up and down
+are real buttons that Tab reaches, so reordering also works by keyboard. A passage's row also has **+ next verse** (the next chapter's
 first verse at a chapter's end), **Whole chapter** and **Save to Library**
 (as Bible verses, once). **+ next verse** and **Whole chapter** change the
 passage that was asked for (its title, the footer's left side, where
@@ -606,8 +612,9 @@ A passage found by search that is not in the Library has no Edit button
 On the Slides page, **/** or **Ctrl+F** puts the keyboard in the box (on
 a phone with a keyboard, opens the sheet); Ctrl+F also from inside it.
 In the box: **Up** and **Down** move the highlight, **Enter** chooses the
-highlighted result (a Bible passage is **sent to the screens**, or with
-the setting Enter sends to the screens off, added to Today's plan; a Library line
+highlighted result (a Bible passage is **shown on the screens** and kept
+under Recent, not added to Today's plan, or with the setting Enter sends to
+the screens off, added to Today's plan; a Library line
 is selected), **Ctrl+Enter** does the other of the two for a passage (and
 sends a Library line), **Esc** clears the box; a second Esc (box empty) hands
 the keyboard back to the slides, so the arrow keys work without a click (and
@@ -625,7 +632,7 @@ the Ready tray and Ctrl+Enter sent it; the setting brings that back.
 
 The Slides page starts with a search field. It opens a full-height sheet
 (its own box, results below, the keyboard above them); tapping a verse
-does what Enter does (sends it, or adds it to the plan with the setting off) and
+does what Enter does (shows it, or adds it to the plan with the setting off) and
 closes the sheet, the button on it does the other. The Enter sends setting,
 a hint about typing just a verse and the recent chips are under the field on
 the page and in the sheet; Today's plan sits under them, with its empty
@@ -721,8 +728,17 @@ next verse as what comes next.
 
 - **Enter sends to the screens** (`AppState.bibleEnterSends`, default on,
   this device only): Enter or a tap on a passage in the search results
-  sends it; Ctrl+Enter or the small button only adds it to Today's plan. Off is the
-  0.39 behaviour. Songs and announcements in the results are chosen with
+  shows it on the screens and keeps it under Recent, and does not add it to
+  Today's plan (`ScriptureSearchController.choose`); Ctrl+Enter or the small
+  button adds it to the plan without showing it. A passage shown this way is
+  a `shownPassage` (`showTransient`, like a plan row's): its slides are in
+  the middle column, Next and Previous walk it, and the Slides header has
+  **Add to plan** (under the Library picker on a phone). Once it is in the
+  plan it has its row, with next verse, whole chapter and Save to Library,
+  and the row says it is on the screens without the screens changing. A
+  passage that is in the plan already is sent from there. Off is the
+  0.39 behaviour (Enter or a tap adds it to the plan, Ctrl+Enter or the
+  play button adds it and shows it). Songs and announcements in the results are chosen with
   Enter and sent with Ctrl+Enter as before.
 - **Follow-on typing** (`followOnReference`). With a last passage (one sent
   or added to the plan by search, the plan, a chip or a saved passage put on the screens)
@@ -737,7 +753,11 @@ next verse as what comes next.
   away), but the passage is the highlighted line.
 - **Recents**: the last ten passages sent, newest first, each once
   (`ScriptureMemory`), as chips under the box (when the box is empty); one
-  tap sends the passage (or adds it to the plan with the setting off). Memory
+  tap does what Enter does (shows the passage, or adds it to the plan with
+  the setting off). A small x on each chip (a tooltip, reached with Tab)
+  takes that one off, and **Clear** on the RECENT line empties them all and
+  also forgets the last passage, so a bare verse number has nothing to follow
+  and the hint about it goes; the message has Undo. Memory
   only: an app restart starts empty (the plan, unlike Recents, is saved).
 
 ## Standby screens, Panic and Go back (0.40)

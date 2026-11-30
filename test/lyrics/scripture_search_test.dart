@@ -884,7 +884,7 @@ void main() {
     });
 
     testWidgets(
-      'Enter shows the passage on the screens; Ctrl+Enter only adds it to the plan',
+      'Enter shows the passage on the screens and keeps it in Recent; Ctrl+Enter only adds it to the plan',
       (t) async {
         final c = await open(t, enterSends: true);
         await type(t, 'john 3 16');
@@ -893,8 +893,12 @@ void main() {
         expect(c.lyrics.showing, isTrue);
         expect(c.lyrics.slide!.text, contains('For God so loved'));
         expect(c.lyrics.slide!.passage, 'John 3:16 · KJV');
-        // It is in the plan too, and the box is empty for what comes next.
-        expect(trayOf(c).items.single.reference, 'John 3:16');
+        // It is not in the plan, only under Recent, and the box is empty for
+        // what comes next.
+        expect(trayOf(c).items, isEmpty);
+        expect(ScriptureMemory.of(c).recents.map((r) => r.reference), [
+          'John 3:16',
+        ]);
         expect(
           t
               .widget<TextField>(find.byKey(const ValueKey('lyrics-search')))
@@ -911,7 +915,7 @@ void main() {
           isFalse,
           reason: 'Ctrl+Enter does not show it',
         );
-        expect(trayOf(c).items.last.reference, 'Psalm 23:1');
+        expect(trayOf(c).items.single.reference, 'Psalm 23:1');
         expect(t.takeException(), isNull);
       },
     );
@@ -924,6 +928,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('search-hit-0')));
       await settle(t);
       expect(c.lyrics.slide!.text, contains('For God sent not his Son'));
+      expect(trayOf(c).items, isEmpty, reason: 'a tap only shows it');
       c.lyrics.clear();
       await settle(t);
       await type(t, 'john 3:18');
@@ -1115,6 +1120,95 @@ void main() {
       await settle(t);
       expect(c.lyrics.showing, isFalse);
       expect(trayOf(c).items.last.reference, 'John 3:16');
+    });
+
+    testWidgets('Clear empties Recent and the last passage, with Undo', (
+      t,
+    ) async {
+      final c = await open(t, enterSends: true);
+      for (final q in ['john 3 16', 'psalm 23']) {
+        await type(t, q);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(t);
+      }
+      await t.tap(find.byKey(const ValueKey('scripture-enter-help')));
+      await settle(t);
+      expect(
+        find.byKey(const ValueKey('scripture-followon-hint')),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(const ValueKey('recent-clear')));
+      await settle(t);
+      expect(ScriptureMemory.of(c).recents, isEmpty);
+      expect(ScriptureMemory.of(c).last, isNull);
+      expect(find.byKey(const ValueKey('scripture-recents')), findsNothing);
+      expect(find.text('RECENT'), findsNothing);
+      // The hint about a bare verse number goes with it.
+      expect(
+        find.byKey(const ValueKey('scripture-followon-hint')),
+        findsNothing,
+      );
+      expect(find.text('Recent passages cleared.'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('plan-undo')));
+      await settle(t);
+      expect(
+        [for (final r in ScriptureMemory.of(c).recents) r.reference],
+        ['Psalm 23', 'John 3:16'],
+      );
+      expect(ScriptureMemory.of(c).last!.reference, 'Psalm 23');
+      expect(find.byKey(const ValueKey('recent-1')), findsOneWidget);
+    });
+
+    testWidgets('the x on a chip takes off just that one', (t) async {
+      final c = await open(t, enterSends: true);
+      for (final q in ['john 3 16', 'psalm 23', 'romans 8 28']) {
+        await type(t, q);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(t);
+      }
+      final x = find.descendant(
+        of: find.byKey(const ValueKey('recent-1')),
+        matching: find.byIcon(Icons.close),
+      );
+      expect(find.byTooltip('Take “Psalm 23” off Recent'), findsOneWidget);
+      await t.tap(x);
+      await settle(t);
+      expect(
+        [for (final r in ScriptureMemory.of(c).recents) r.reference],
+        ['Romans 8:28', 'John 3:16'],
+      );
+      // The last passage is left alone, so a bare number still follows on.
+      expect(ScriptureMemory.of(c).last!.reference, 'Romans 8:28');
+    });
+
+    testWidgets('the x is reached with the keyboard', (t) async {
+      final c = await open(t, enterSends: true);
+      ScriptureMemory.of(c).sent(index.bible.read('John 3:16'));
+      await settle(t);
+      var reached = false;
+      for (var i = 0; i < 60 && !reached; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await t.pump();
+        final focus = FocusManager.instance.primaryFocus?.context;
+        reached =
+            focus != null &&
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('recent-0')),
+                  matching: find.byIcon(Icons.close),
+                )
+                .evaluate()
+                .any(
+                  (e) =>
+                      focus.findAncestorWidgetOfExactType<InkWell>() ==
+                          e.findAncestorWidgetOfExactType<InkWell>() ||
+                      identical(focus, e),
+                );
+      }
+      expect(reached, isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      expect(ScriptureMemory.of(c).recents, isEmpty);
     });
 
     test('a saved passage put on the screens counts as sent', () async {

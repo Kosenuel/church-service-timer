@@ -576,6 +576,11 @@ class _LyricsPanelState extends State<LyricsPanel>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _picker(),
+                    if (selected case final shown? when _shownApart(shown))
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: _addShownButton(shown),
+                      ),
                     const SizedBox(height: 12),
                     _slides(columns: columns),
                     _tip(),
@@ -635,7 +640,7 @@ class _LyricsPanelState extends State<LyricsPanel>
   }
 
   void _chooseBible(SearchHit hit, {required bool send}) {
-    _bible.addToPlan(hit, send: send);
+    _bible.choose(hit, send: send);
     // After sending, the arrow keys and Esc work on the slides again.
     if (send) _takeKeys();
   }
@@ -651,7 +656,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     }
     // The box is emptied and keeps the keyboard, ready for just a verse
     // number (see followOnReference); Esc hands the keyboard to the slides.
-    _bible.addToPlan(e.hit!, send: c.state.bibleEnterSends != control);
+    _bible.choose(e.hit!, send: c.state.bibleEnterSends != control);
     _clearSearch();
     _bible.focus.requestFocus();
   }
@@ -1274,6 +1279,33 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   // ---- Slides ------------------------------------------------------------------
 
+  /// Whether [item] is a Bible passage on the screens that is neither in
+  /// the Library nor in today's plan (shown from the search box).
+  bool _shownApart(LyricItem item) {
+    if (item.kind != 'scripture' || c.lyrics.library.byId(item.id) != null) {
+      return false;
+    }
+    if (c.lyrics.item?.id != item.id) return false;
+    return !TodaysPlan.of(c).hasPassage(item.title, item.version);
+  }
+
+  Widget _addShownButton(LyricItem item) => TextButton.icon(
+    key: const ValueKey('lyrics-slides-add-to-plan'),
+    onPressed: enabled ? () => _addShownToPlan(item) : null,
+    icon: const Icon(Icons.playlist_add, size: 18),
+    label: const Text('Add to plan'),
+  );
+
+  void _addShownToPlan(LyricItem item) {
+    final plan = TodaysPlan.of(c);
+    final entry = plan.addReady(
+      BibleReading(item.title, item.version, item.verses),
+    );
+    // The screens keep what they show; its row says so.
+    plan.markShown(entry.screenId);
+    setState(() {});
+  }
+
   /// The chosen item's title, with its line from the list under it.
   Widget _slidesHeader() {
     final item = selected;
@@ -1304,6 +1336,10 @@ class _LyricsPanelState extends State<LyricsPanel>
             ],
           ),
         ),
+        // A passage shown from the search box that is not in the plan has a
+        // way in: once there it has its row, with the next verse, the whole
+        // chapter and Save to Library.
+        if (_shownApart(item)) _addShownButton(item),
         // A passage found by search that is not in the Library has nothing
         // to edit.
         if (c.lyrics.library.byId(item.id) != null)

@@ -263,9 +263,19 @@ class TodaysPlan extends ChangeNotifier {
 
   // ---- Sending -------------------------------------------------------------
 
-  /// Whether [entry] is on the screens now.
+  /// Whether [entry] is on the screens now: its own copy, or the same
+  /// passage put up from the search box without being in the plan.
   bool isOnScreens(PlanEntry entry) =>
-      app.lyrics.item?.id == entry.screenId && app.lyrics.slide != null;
+      _showing(entry, app.lyrics.item) && app.lyrics.slide != null;
+
+  static bool _showing(PlanEntry entry, LyricItem? on) {
+    if (on == null) return false;
+    if (on.id == entry.screenId) return true;
+    return !entry.inLibrary &&
+        isShownPassage(on) &&
+        on.title == entry.reference &&
+        on.version == entry.version;
+  }
 
   /// The entry Next in plan would send: the one after what is on the
   /// screens, or, when nothing from the plan is, the first not shown yet.
@@ -378,7 +388,7 @@ class TodaysPlan extends ChangeNotifier {
       saved: false,
       extended: true,
     );
-    final showing = app.lyrics.item?.id == current.passage.id;
+    final showing = _showing(current, app.lyrics.item);
     final keeping = app.lyrics.anchor;
     final at = _items.indexWhere((e) => e.number == number);
     if (at >= 0) _items[at] = next;
