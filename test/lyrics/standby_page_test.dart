@@ -408,6 +408,10 @@ void main() {
       await t.ensureVisible(find.byKey(k('lyrics-standby-try')));
       // The section, clear of the page's top bar.
       await t.drag(find.byKey(k('lyrics-column-narrow')), const Offset(0, 420));
+      // Let the church logo in the bar above decode, as the other shots do.
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
       await settle(t);
       expect(c.lyrics.panicking, isFalse);
       expect(t.takeException(), isNull);
