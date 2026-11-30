@@ -348,6 +348,8 @@ String exportBackup(
     ..remove('slidesOpen')
     ..remove('bibleEnterSends')
     ..remove('todaysPlan')
+    ..remove('slidesSort')
+    ..remove('lyricHistory')
     ..remove('settingsLock')
     ..remove('clickerControls')
     ..remove('fullScreenLayout')
@@ -409,13 +411,17 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
-    // Version 14 only when the default end screen or a program's is the
+    // Version 15 only when the library holds tags, archived items, song
+    // sections, announcement dates or sets, which an earlier version would
+    // lose: it refuses the backup instead. Version 14 only when the default end screen or a program's is the
     // stock one: since state version 17 an older backup's stock end screens
     // are moved to the clock on restore, so a backup that holds a stock one
     // by choice has to say it is not older. Version 13 only with scenes, 12 only with stored songs, 11 only with saved looks, 10 only with a church logo, 9 only with program history or a
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
-    'schemaVersion': stockEnd
+    'schemaVersion': state.lyrics.usesNewShape
+        ? 15
+        : stockEnd
         ? 14
         : carriesScreens
         ? 13
@@ -475,6 +481,7 @@ AppState importBackup(String raw, Stamp now) {
             12,
             13,
             14,
+            15,
           }.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );

@@ -1,0 +1,446 @@
+/// Managing the Slides Library: what the list shows (tab, search, tags,
+/// sort, archived and expired), earlier versions of items, copies, and the
+/// library file for moving songs to another computer. Plain Dart; see
+/// docs/LYRICS-DESIGN.md, "Managing the Library".
+library;
+
+import 'dart:convert';
+
+import 'package:church_service_timer/domain/core.dart';
+import 'package:church_service_timer/domain/lyrics.dart';
+
+// ---- What the list shows ----------------------------------------------------
+
+/// How the Library list is sorted: by when each was last on the screens
+/// (the order the list always had), or by name.
+const librarySorts = {'used': 'Last used', 'name': 'Name'};
+
+/// What the Library list is asked to show.
+class LibraryQuery {
+  /// A tab: `song`, `scripture` (Bible verses and sets), `announcement` or
+  /// `all`.
+  final String kind;
+
+  /// What is typed in the search box; while it is not empty every kind is
+  /// searched, so a search never misses a thing because another tab was
+  /// open.
+  final String text;
+
+  /// Tags the item must all have (none: any).
+  final Set<String> tags;
+
+  /// A key of [librarySorts].
+  final String sort;
+
+  /// Whether archived items and announcements outside their dates show.
+  final bool showHidden;
+
+  /// The local day, "2026-11-30", that announcements' dates are read for.
+  final String today;
+  const LibraryQuery({
+    this.kind = 'all',
+    this.text = '',
+    this.tags = const {},
+    this.sort = 'used',
+    this.showHidden = false,
+    required this.today,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is LibraryQuery &&
+      other.kind == kind &&
+      other.text == text &&
+      other.sort == sort &&
+      other.showHidden == showHidden &&
+      other.today == today &&
+      other.tags.length == tags.length &&
+      other.tags.containsAll(tags);
+
+  @override
+  int get hashCode => Object.hash(
+    kind,
+    text,
+    sort,
+    showHidden,
+    today,
+    Object.hashAllUnordered(tags),
+  );
+}
+
+/// Whether [item] belongs on the tab [kind]: a set of passages sits with the
+/// Bible verses.
+bool libraryTabHas(String kind, LyricItem item) =>
+    kind == 'all' ||
+    item.kind == kind ||
+    (kind == 'scripture' && item.kind == 'set');
+
+/// The items the Library list shows for [q], in its order. One pass over
+/// the items with each item's search text worked out once (see
+/// [LyricItem.searchText]), then a sort: a thousand songs take well under
+/// a millisecond on a computer (see test/lyrics/library_scale_test.dart).
+List<LyricItem> libraryView(LyricsLibrary library, LibraryQuery q) {
+  final text = q.text.trim().toLowerCase();
+  final tags = [for (final t in q.tags) t.toLowerCase()];
+  final out = <LyricItem>[
+    for (final i in library.items)
+      if ((text.isNotEmpty || libraryTabHas(q.kind, i)) &&
+          (q.showHidden || !i.hiddenOn(q.today)) &&
+          (text.isEmpty || i.searchText.contains(text)) &&
+          tags.every(i.hasTag))
+        i,
+  ];
+  final used = library.lastUsed;
+  int byUse(LyricItem a, LyricItem b) {
+    final u = (used[b.id] ?? 0).compareTo(used[a.id] ?? 0);
+    return u != 0 ? u : b.updated.compareTo(a.updated);
+  }
+
+  int byName(LyricItem a, LyricItem b) {
+    final n = a.sortTitle.compareTo(b.sortTitle);
+    return n != 0 ? n : byUse(a, b);
+  }
+
+  out.sort(q.sort == 'name' ? byName : byUse);
+  return out;
+}
+
+/// Every tag in the library, each once (spelt as it was first seen), in
+/// alphabetical order.
+List<String> libraryTags(LyricsLibrary library) {
+  final seen = <String, String>{};
+  for (final i in library.items) {
+    for (final t in i.tags) {
+      seen.putIfAbsent(t.toLowerCase(), () => t);
+    }
+  }
+  final keys = seen.keys.toList()..sort();
+  return [for (final k in keys) seen[k]!];
+}
+
+/// How many items the list leaves out on [today] because they are archived,
+/// expired or not yet due.
+int libraryHiddenCount(LyricsLibrary library, String today) =>
+    library.items.where((i) => i.hiddenOn(today)).length;
+
+/// "16 Nov" for when an item was last used, or "16 Nov 2025" for another
+/// year than [today]'s.
+String libraryDayShort(int wall, String today) {
+  final d = DateTime.fromMillisecondsSinceEpoch(wall);
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final day = '${d.day} ${months[d.month - 1]}';
+  return today.startsWith('${d.year}-') ? day : '$day ${d.year}';
+}
+
+/// "30 Nov" (or "30 Nov 2027") for an announcement's day as kept.
+String libraryDayName(String day, String today) {
+  final d = DateTime.tryParse(day);
+  if (d == null) return day;
+  return libraryDayShort(d.millisecondsSinceEpoch, today);
+}
+
+/// What an announcement's dates say in its row: "Until 30 Nov",
+/// "10 Nov to 30 Nov", "Expired 8 Nov", "Starts 3 Dec". Empty without
+/// dates.
+String libraryWindowLine(LyricItem item, String today) {
+  if (item.from.isEmpty && item.until.isEmpty) return '';
+  String name(String d) => libraryDayName(d, today);
+  return switch (item.windowOn(today)) {
+    'expired' => 'Expired ${name(item.until)}',
+    'later' => 'Starts ${name(item.from)}',
+    _ =>
+      item.from.isNotEmpty && item.until.isNotEmpty
+          ? '${name(item.from)} to ${name(item.until)}'
+          : item.until.isNotEmpty
+          ? 'Until ${name(item.until)}'
+          : 'From ${name(item.from)}',
+  };
+}
+
+// ---- Titles ------------------------------------------------------------------
+
+/// Items that clash by title are of the same kind: two songs or two
+/// announcements of the same name are usually one typed twice.
+bool _sameShelf(LyricItem a, LyricItem b) => a.kind == b.kind;
+
+/// Another item of the same kind with [item]'s title (whatever its
+/// capitals and spaces), or null.
+LyricItem? libraryTitleClash(LyricsLibrary library, LyricItem item) {
+  final t = item.title.trim().toLowerCase();
+  for (final i in library.items) {
+    if (i.id != item.id &&
+        _sameShelf(i, item) &&
+        i.title.trim().toLowerCase() == t) {
+      return i;
+    }
+  }
+  return null;
+}
+
+/// "Amazing Grace (copy)", or "(copy 2)" and on when that is taken too.
+String libraryCopyTitle(LyricsLibrary library, String title) {
+  final taken = {for (final i in library.items) i.title.toLowerCase()};
+  String fit(String suffix) {
+    final room = lyricTitleLimit - suffix.length;
+    final base = title.runes.length > room
+        ? String.fromCharCodes(title.runes.take(room)).trimRight()
+        : title;
+    return '$base$suffix';
+  }
+
+  var name = fit(' (copy)');
+  for (var n = 2; taken.contains(name.toLowerCase()); n++) {
+    name = fit(' (copy $n)');
+  }
+  return name;
+}
+
+// ---- Earlier versions ----------------------------------------------------------
+
+/// How many earlier versions of each item are kept, and of all items
+/// together, on this device. Five is enough to step back from a few bad
+/// edits; the total keeps the saved state small with a large library.
+const lyricVersionsEach = 5;
+const lyricVersionsAll = 200;
+
+/// Earlier saved versions of library items, newest first, kept on this
+/// device only (not in backups: a backup carries the library as it is).
+/// Recorded each time an item is saved over, deleted or replaced by an
+/// import.
+class LyricHistory {
+  final Map<String, List<LyricItem>> versions;
+  const LyricHistory([this.versions = const {}]);
+
+  bool get isEmpty => versions.isEmpty;
+
+  /// The earlier versions of [id], newest first.
+  List<LyricItem> of(String id) => versions[id] ?? const [];
+
+  /// With [previous] kept as the newest earlier version of its item, unless
+  /// it is the same as the one kept last. The oldest go first past
+  /// [lyricVersionsEach] for the item and [lyricVersionsAll] in all.
+  LyricHistory recorded(LyricItem previous) {
+    final mine = of(previous.id);
+    if (mine.isNotEmpty && mine.first.sameAs(previous)) return this;
+    final next = {
+      ...versions,
+      previous.id: [previous, ...mine].take(lyricVersionsEach).toList(),
+    };
+    var count = next.values.fold(0, (n, l) => n + l.length);
+    while (count > lyricVersionsAll) {
+      // The oldest version of any item goes first.
+      String? oldestId;
+      var oldest = 1 << 62;
+      for (final e in next.entries) {
+        final u = e.value.last.updated;
+        if (u < oldest) {
+          oldest = u;
+          oldestId = e.key;
+        }
+      }
+      final list = [...next[oldestId]!]..removeLast();
+      if (list.isEmpty) {
+        next.remove(oldestId);
+      } else {
+        next[oldestId!] = list;
+      }
+      count--;
+    }
+    return LyricHistory(next);
+  }
+
+  Json toJson() => {
+    for (final e in versions.entries)
+      e.key: [for (final v in e.value) v.toJson()],
+  };
+
+  /// Reads what was saved; anything that cannot be read is left out.
+  static LyricHistory tryRead(Object? raw) {
+    if (raw is! Map) return const LyricHistory();
+    final out = <String, List<LyricItem>>{};
+    var count = 0;
+    for (final e in raw.entries) {
+      if (e.key is! String || e.value is! List) continue;
+      final list = <LyricItem>[];
+      for (final v in e.value as List) {
+        if (list.length >= lyricVersionsEach || count >= lyricVersionsAll) {
+          break;
+        }
+        try {
+          final item = LyricItem.fromJson(Map<String, dynamic>.from(v as Map));
+          if (item.id == e.key) {
+            list.add(item);
+            count++;
+          }
+        } catch (_) {
+          // Left out; the rest are kept.
+        }
+      }
+      if (list.isNotEmpty) out[e.key as String] = list;
+    }
+    return LyricHistory(out);
+  }
+}
+
+// ---- The library file ----------------------------------------------------------
+
+/// The `type` of a library file, and the versions this app reads.
+const libraryFileType = 'church-service-timer-library';
+const libraryFileVersion = 1;
+
+/// The library file for [items]: one JSON file another computer imports.
+/// It holds the items as they are (tags, sections, dates, sets), not when
+/// they were last used or their earlier versions, and not the screen look.
+String exportLibraryFile(List<LyricItem> items, int wall) =>
+    const JsonEncoder.withIndent('  ').convert({
+      'type': libraryFileType,
+      'schemaVersion': libraryFileVersion,
+      'createdUtc': DateTime.fromMillisecondsSinceEpoch(
+        wall,
+        isUtc: true,
+      ).toIso8601String(),
+      'items': [for (final i in items) i.toJson()],
+    });
+
+/// The name a library file is offered under: the day, and how many items
+/// when it is not the whole library.
+String libraryFileName(String today, {int? count}) => count == null
+    ? 'slides-library-$today.json'
+    : 'slides-library-$today-$count-${count == 1 ? 'item' : 'items'}.json';
+
+/// Whether [raw] looks like a library file (for a file picked elsewhere in
+/// the app, to say where it goes).
+bool isLibraryFile(String raw) {
+  try {
+    final j = jsonDecode(raw.replaceFirst('﻿', ''));
+    return j is Map && j['type'] == libraryFileType;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The items of a library file, and how many could not be read. Refuses a
+/// file that is not one, or is from a newer version of the app.
+({List<LyricItem> items, int skipped}) readLibraryFile(String raw) {
+  Object? j;
+  try {
+    j = jsonDecode(raw.replaceFirst('﻿', ''));
+  } catch (_) {
+    throw RuleError('This file could not be read as a Slides library.');
+  }
+  if (j is! Map || j['type'] != libraryFileType) {
+    throw RuleError(
+      j is Map && j['type'] == 'church-service-timer-backup'
+          ? 'This file is a full backup. Restore it from Settings › Backup & restore.'
+          : 'This is not a Slides library file. Choose a file made with Export the library.',
+    );
+  }
+  final version = j['schemaVersion'];
+  if (version is! int || version > libraryFileVersion || version < 1) {
+    throw RuleError(
+      'This library file was made by a newer version of the app. Update the app on this computer, then import it.',
+    );
+  }
+  final items = <LyricItem>[];
+  final ids = <String>{};
+  var skipped = 0;
+  for (final e in j['items'] as List? ?? const []) {
+    try {
+      final item = LyricItem.fromJson(Map<String, dynamic>.from(e as Map));
+      if (ids.add(item.id)) {
+        items.add(item);
+      } else {
+        skipped++;
+      }
+    } catch (_) {
+      skipped++;
+    }
+  }
+  if (items.isEmpty) {
+    throw RuleError(
+      skipped == 0
+          ? 'This library file is empty.'
+          : 'Nothing in this library file could be read.',
+    );
+  }
+  return (items: items, skipped: skipped);
+}
+
+/// What to do with an imported item whose title (or id) is already in the
+/// library: keep both, replace the one here, or leave it out.
+enum LibraryClash { keepBoth, replace, skip }
+
+/// The imported items that clash with one already in [library]: the same
+/// item (by id) or another of the same kind and title.
+List<({LyricItem incoming, LyricItem existing})> libraryClashes(
+  LyricsLibrary library,
+  List<LyricItem> incoming,
+) => [
+  for (final i in incoming)
+    if (library.byId(i.id) ?? libraryTitleClash(library, i) case final e?)
+      (incoming: i, existing: e),
+];
+
+/// [library] with [incoming] merged in, item by item: those that clash are
+/// kept beside the one here (under a new id), replace it (keeping its id,
+/// so Today's plan still finds it) or are left out, as [clash] says. Others
+/// are added, under a new id when theirs is taken. Returns what was added
+/// and what was replaced, for Undo and earlier versions.
+({LyricsLibrary library, List<String> added, List<LyricItem> replaced})
+mergeLibrary(
+  LyricsLibrary library,
+  List<LyricItem> incoming,
+  LibraryClash clash, {
+  required String Function() newId,
+  required int wall,
+}) {
+  final clashes = {
+    for (final c in libraryClashes(library, incoming)) c.incoming.id: c.existing,
+  };
+  final taken = {for (final i in library.items) i.id};
+  final save = <LyricItem>[];
+  final added = <String>[];
+  final replaced = <LyricItem>[];
+  for (final i in incoming) {
+    final existing = clashes[i.id];
+    if (existing != null) {
+      switch (clash) {
+        case LibraryClash.skip:
+          continue;
+        case LibraryClash.replace:
+          // A second import line for the same item changes nothing more.
+          if (replaced.any((r) => r.id == existing.id)) continue;
+          replaced.add(existing);
+          save.add(i.copyWith(id: existing.id, updated: wall));
+          continue;
+        case LibraryClash.keepBoth:
+          break;
+      }
+    }
+    var id = i.id;
+    while (taken.contains(id)) {
+      id = newId();
+    }
+    taken.add(id);
+    added.add(id);
+    save.add(i.copyWith(id: id, updated: wall));
+  }
+  return (
+    library: library.savedAll(save),
+    added: added,
+    replaced: replaced,
+  );
+}
