@@ -875,7 +875,10 @@ class AppController extends ChangeNotifier {
       await port.save(jsonEncode(state.toJson()));
       await syncPhoneWarnings(previous: previous);
     } catch (e) {
-      state = AppState.fresh(now);
+      // Not a new install: the finish it had cannot be read, so the plain
+      // one, as before Cashmere was the default.
+      state = AppState.fresh(now)
+        ..appearance = const AppearancePreferences(finish: 'flat');
       hadSavedState = false;
       state.session.held = true;
       corrupt = true;
@@ -1649,7 +1652,8 @@ class AppController extends ChangeNotifier {
     _beginWrite();
     try {
       final at = await port.clock();
-      final fresh = AppState.fresh(at);
+      final fresh = AppState.fresh(at)
+        ..appearance = const AppearancePreferences(finish: 'flat');
       await port.save(jsonEncode(fresh.toJson()));
       state = fresh;
       simulator.clear();

@@ -28,6 +28,13 @@ class _FinishWallState extends State<FinishWall> {
   Widget build(BuildContext context) {
     final look = finishLook(context);
     if (!look.active) return widget.child;
+    // Everything the finish draws is made after this frame, so a page
+    // opened later makes nothing on the frame it opens.
+    warmFinishAfterFrame(
+      look,
+      MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
+      MediaQuery.maybeSizeOf(context) ?? Size.zero,
+    );
     return FinishWallScope(
       wallKey: _wall,
       child: Stack(

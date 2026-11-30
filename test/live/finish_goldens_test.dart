@@ -1,6 +1,7 @@
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/main.dart';
+import 'package:church_service_timer/settings/finish_views.dart';
 import 'package:church_service_timer/shared/device_words.dart';
 import 'package:church_service_timer/shared/finish_paint.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
@@ -383,4 +384,71 @@ void main() {
       });
     }
   }
+
+  group('a new install', () {
+    // The other tests are of an install on Flat (flutter_test_config.dart).
+    setUp(() => newInstallFinish = defaultFinish);
+    tearDown(() => newInstallFinish = 'flat');
+
+    Future<AppController> fresh(WidgetTester t, Size size) async {
+      setScreen(t, size);
+      final c = AppController(size.width >= 1200 ? DesktopPort() : FakePort());
+      await c.initialize(startTicker: false);
+      expect(c.hadSavedState, isFalse);
+      expect(c.state.appearance.finish, 'cashmere');
+      expect(c.state.appearance.strength, 'full');
+      await t.pumpWidget(TimerApp(controller: c));
+      await t.pumpAndSettle();
+      return c;
+    }
+
+    for (final (size, name) in [(desktop, '1366'), (phone, 'phone')]) {
+      testWidgets('starts on Cashmere: Live at $name', (t) async {
+        await fresh(t, size);
+        expect(find.byType(FinishPaint), findsWidgets);
+        await shot(t, 'new-install-live-$name');
+      });
+
+      testWidgets('shows Cashmere chosen in the Finish tiles at $name', (
+        t,
+      ) async {
+        await fresh(t, size);
+        if (size.width < 840) {
+          await t.tap(find.byType(NavigationDestination).at(4));
+        } else {
+          await t.tap(
+            find.descendant(
+              of: find.byKey(const ValueKey('navigation-rail')),
+              matching: find.text('Settings'),
+            ),
+          );
+        }
+        await t.pumpAndSettle();
+        await t.tap(find.text('Appearance'));
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(
+          find.byKey(const ValueKey('finish-title')),
+          300,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await t.pumpAndSettle();
+        bool chosen(String id) => t
+            .widget<FinishTile>(
+              find.ancestor(
+                of: find.byKey(ValueKey('finish-$id')),
+                matching: find.byType(FinishTile),
+              ),
+            )
+            .selected;
+        expect(chosen('cashmere'), isTrue);
+        expect(chosen('flat'), isFalse);
+        await shot(t, 'new-install-appearance-finish-$name');
+      });
+    }
+  });
 }

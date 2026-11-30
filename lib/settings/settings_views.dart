@@ -931,7 +931,7 @@ class _AppearancePageState extends State<AppearancePage> {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            'Back to ${desktopLayoutName(defaultLook.layout)} with ${paletteFor(defaultLook.themeId).name}. Save appearance to keep it.',
+            'Back to ${desktopLayoutName(defaultLook.layout)} with ${paletteFor(defaultLook.themeId).name} and ${finishName(defaultLook.finish)}. Save appearance to keep it.',
           ),
         ),
       );

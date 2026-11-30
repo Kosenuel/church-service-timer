@@ -15,8 +15,64 @@ void main() {
   setUpAll(loadAppFonts);
 
   group('the saved choice', () {
+    test('a new install starts on Cashmere, at Full, with no strength '
+        'chosen', () {
+      // The tests are of an install on Flat (flutter_test_config.dart);
+      // this one is of a new install.
+      newInstallFinish = defaultFinish;
+      addTearDown(() => newInstallFinish = 'flat');
+      expect(defaultFinish, 'cashmere');
+      final fresh = AppState.fresh(start);
+      expect(fresh.appearance.finish, 'cashmere');
+      expect(fresh.appearance.finishStrength, isNull);
+      expect(fresh.appearance.strength, 'full');
+      // Saved and read back, it stays Cashmere.
+      final copy = AppState.fromJson(jsonDecode(jsonEncode(fresh.toJson())));
+      expect(copy.appearance.finish, 'cashmere');
+      // A reset to the default look is the new install's look.
+      expect(
+        defaultLook.applyTo(const AppearancePreferences()).finish,
+        'cashmere',
+      );
+    });
+
+    test('an install on Flat stays on Flat after the update', () {
+      // Saved by 0.39.0, where Flat was the default: it names Flat.
+      newInstallFinish = defaultFinish;
+      addTearDown(() => newInstallFinish = 'flat');
+      final saved = AppState.fresh(start)
+        ..appearance = const AppearancePreferences(finish: 'flat');
+      final json = jsonDecode(jsonEncode(saved.toJson()));
+      expect(json['appearance']['finish'], 'flat');
+      expect(AppState.fromJson(json).appearance.finish, 'flat');
+      // An appearance with no finish in it at all, as before finishes.
+      final none = Map<String, dynamic>.from(json)
+        ..['appearance'] = <String, dynamic>{};
+      expect(AppState.fromJson(none).appearance.finish, 'flat');
+      none.remove('appearance');
+      expect(AppState.fromJson(none).appearance.finish, 'flat');
+      // A plain saved look leaves its finish out (an earlier version reads
+      // it), and is read back as Flat, not as the new default; a Cashmere
+      // one names it.
+      const plain = SavedLook(
+        name: 'Plain',
+        layout: 'classic',
+        themeId: 'royal_navy',
+      );
+      expect(plain.toJson().containsKey('finish'), isFalse);
+      expect(SavedLook.fromJson(plain.toJson()).finish, 'flat');
+      const soft = SavedLook(
+        name: 'Soft',
+        layout: 'classic',
+        themeId: 'royal_navy',
+        finish: 'cashmere',
+      );
+      expect(soft.toJson()['finish'], 'cashmere');
+      expect(SavedLook.fromJson(soft.toJson()).finish, 'cashmere');
+    });
+
     test(
-      'a new install, and a look saved before finishes, is Flat with no strength chosen',
+      'an appearance with no finish, and a look saved before finishes, is Flat with no strength chosen',
       () {
         expect(const AppearancePreferences().finish, 'flat');
         expect(const AppearancePreferences().finishStrength, isNull);
@@ -115,8 +171,8 @@ void main() {
         // earlier version.
         expect(old.toJson().containsKey('finish'), isFalse);
         expect(old.toJson().containsKey('finishStrength'), isFalse);
-        // Reset to the default look puts the plain panels back.
-        expect(defaultLook.applyTo(applied).finish, 'flat');
+        // Reset to the default look is a new install's: Cashmere.
+        expect(defaultLook.applyTo(applied).finish, 'cashmere');
       },
     );
   });
