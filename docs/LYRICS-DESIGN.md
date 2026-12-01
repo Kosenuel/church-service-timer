@@ -177,8 +177,8 @@ pieces laid out on their own).
   - **Look**: a summary built from the look ("Dim 70% · Medium · Centre
     · Gentle · Countdown", "Not dimmed" on Linen, and "Two verses" and so
     on when Verses per slide is not Fill the screen); opens to Dim, Text
-    size, **Verses per slide**, Align, Motion and Countdown in the corner
-    (now a switch).
+    size, **Verses per slide**, Align, Motion, **Drop shadow** and Countdown
+    in the corner (the last two are switches).
   - **Standby**: the choice's name ("Welcome", or "Welcome · no logo yet");
     opens to the five choices as chips, the note where to add a logo, the
     sermon title box, what Panic shows and **Show it on the screens now**.
@@ -225,7 +225,10 @@ the simulator all show it the same way, whatever version they run.
   `motion` (`gentle` or `still`), `versesPerSlide` (`fill`, `1`, `2` or
   `3`; left out of the saved look while it is `fill`, and a missing or
   odd value reads as `fill`), and Send to: `second` (on), `web` (on),
-  `stage` (**off**), and `standby` (what the screens showing Slides show
+  `stage` (**off**), `shadow` (the Drop shadow, default on; left out of the
+  saved look while on, and a missing or odd value reads as on, so saved state
+  and backups from before it have the shadow, and neither version number
+  changes), and `standby` (what the screens showing Slides show
   after Clear; left out while `countdown`, and a missing or odd value reads
   as `countdown`).
 
@@ -288,6 +291,11 @@ slide, only without the two-part footer. Verse numbers still travel in the
 `text` as raised digits, as they always did. Web screens are given them by
 `webLyrics`, and their page draws the footer as the app does.
 
+`shadow` (optional boolean, the look's Drop shadow) is sent in the `lyrics`
+field and in `standby`. A screen that does not know it keeps the lighter single
+shadow it always drew; a screen given a snapshot without it draws the shadow.
+Web screens are sent `shadow` by `webLyrics` and toggle a `noshadow` class.
+
 `black: true` replaces the slide fields while Black is on. `chip` is the
 time left, only while a service runs and the countdown chip is on.
 `bg` is a drawn design's id, `photo:<id>` for a bundled photo, or
@@ -310,8 +318,8 @@ back.)
 
 - `LyricStage`: background, then the Dim layer (black at `dim`%, not on
   Linen, whose words are dark), then the words, then the countdown chip.
-  Words are white with a soft shadow on dark backgrounds and near-black
-  on Linen. The size is the largest that fits (S, M or L sets the most it
+  Words are white with a drop shadow (see Drop shadow, below) and near-black
+  with none on Linen. The size is the largest that fits (S, M or L sets the most it
   may be), found by measuring: every line fits across without a word
   being broken and the whole fits the height. Each typed line stays one
   line when that costs at most a fifth of the size; otherwise a long line
@@ -322,6 +330,20 @@ back.)
   (words never overflow on any shape of screen), and a last `FittedBox`
   guards against any overflow at all. Slides cross-fade, except with
   reduced motion.
+- **Drop shadow** (`LyricInk.shadowFor`, the `shadow` look setting, on by
+  default): two layers on every run of words the stage draws (song lines, Bible
+  text, raised verse numbers, footer, announcement title, body and detail, the
+  standby words and the church name under the logo; not the countdown chip, cue
+  band or clock): a wide soft one (black 60%, 0.3% of the stage width down,
+  blur 1.8% of the width) that lifts the words off the picture, and a tight,
+  darker one (black 80%, 0.15% down, blur 0.4%) that keeps the edges crisp on
+  a bright part of it. Both are fractions of the width, so every screen looks
+  the same. The earlier single shadow (65%, 0.2%, 1.2%) was too faint on bright
+  photos. The web page draws the same two layers in `cqw` units. Off draws no
+  shadow at all. **Dark words on Linen never get one**: a light halo on pale
+  paper cannot be seen and a dark shadow only smudges, so the helper line says
+  so. The operator's preview, the slide cards and the Next box use the same
+  stage, so they follow the switch.
 - A Bible slide's footer is one line with two parts: the passage asked for
   on the left, what is showing on the right; where both do not fit side by
   side at the chosen size, the second goes under the first (`LyricBlock.aside`).

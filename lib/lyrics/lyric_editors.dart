@@ -1428,6 +1428,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
                   'size': look.size,
                   'align': look.align,
                   'motion': false,
+                  'shadow': look.shadow,
                 },
               ),
             ),

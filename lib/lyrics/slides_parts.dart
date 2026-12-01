@@ -49,6 +49,7 @@ String lyricLookSummary(LyricsLook look) => [
       '2' => 'Two verses',
       _ => 'Three verses',
     },
+  if (!look.shadow) 'No shadow',
   if (look.chip) 'Countdown',
 ].join(' · ');
 

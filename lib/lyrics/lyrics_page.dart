@@ -2152,6 +2152,27 @@ class _LyricsPanelState extends State<LyricsPanel>
         MergeSemantics(
           child: Row(
             children: [
+              const Expanded(child: Text('Drop shadow')),
+              Switch(
+                key: const ValueKey('lyrics-shadow-toggle'),
+                value: look.shadow,
+                onChanged: enabled
+                    ? (v) => _setLook(look.copyWith(shadow: v))
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        Text(
+          look.darkInk
+              ? 'A soft shadow behind the words, so they stay readable on bright pictures. Linen has dark words and no shadow.'
+              : 'A soft shadow behind the words, so they stay readable on bright pictures.',
+          key: const ValueKey('lyrics-shadow-note'),
+          style: muted,
+        ),
+        MergeSemantics(
+          child: Row(
+            children: [
               const Expanded(child: Text('Countdown in the corner')),
               Switch(
                 key: const ValueKey('lyrics-chip-toggle'),

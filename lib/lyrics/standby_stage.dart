@@ -56,7 +56,11 @@ class StandbyStage extends StatelessWidget {
               24.0,
               w * .6,
             );
-            final ink = LyricInk.of('${data['bg']}', w);
+            final ink = LyricInk.of(
+              '${data['bg']}',
+              w,
+              shadow: data['shadow'] != false,
+            );
             return Opacity(
               opacity: stale ? .4 : 1,
               child: Center(
