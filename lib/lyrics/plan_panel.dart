@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
+import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/plan_paste.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
+import 'package:church_service_timer/shared/app_menu.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:church_service_timer/shared/row_drag.dart';
@@ -46,11 +48,13 @@ String _kindWords(String kind) => switch (kind) {
   _ => 'Song',
 };
 
-/// Today's plan on the Slides page: the items of this service in order,
-/// each with Send, up and down (and a drag handle on a computer) and
-/// remove; Bible passages found by search also have a way to take in the
-/// next verse or the whole chapter, and Save to Library. Under them Paste
-/// the preacher's references and Clear the plan.
+/// Today's plan on the Slides page: the items of this service in order, one
+/// line each, with up, down, a "more" menu and Send (and a drag handle on a
+/// computer). A row's menu holds what is done less often: for a Bible
+/// passage the next verse, the whole chapter and Save to Library, for the
+/// rest Edit, and for all Remove. The panel's own menu, at the top right,
+/// holds Paste the preacher's references, Save as a set and Clear the plan;
+/// an empty plan keeps a Paste button in view for someone new to it.
 class TodaysPlanPanel extends StatelessWidget {
   final AppController controller;
 
@@ -113,6 +117,53 @@ class TodaysPlanPanel extends StatelessWidget {
     await LibraryActions(context, controller).saveSet(planPassages(plan));
   }
 
+  /// The panel's menu: Paste the preacher's references, Save as a set (while
+  /// the plan has a Bible passage to keep) and Clear the plan.
+  Widget _planMenu(BuildContext context, TodaysPlan plan) {
+    return PopupMenuButton<String>(
+      key: const ValueKey('plan-menu'),
+      tooltip: 'The plan’s menu',
+      enabled: enabled,
+      padding: EdgeInsets.zero,
+      icon: const Icon(Icons.more_vert, size: 20),
+      style: IconButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        minimumSize: const Size(32, 32),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onSelected: (v) {
+        switch (v) {
+          case 'paste':
+            unawaited(_paste(context));
+          case 'set':
+            unawaited(_saveSet(context, plan));
+          case 'clear':
+            _clear(context, plan);
+        }
+      },
+      itemBuilder: (ctx) => appMenuEntries<String>(ctx, [
+        const AppMenuAction(
+          'paste',
+          'Paste the preacher’s references…',
+          key: ValueKey('plan-paste'),
+        ),
+        if (planPassages(plan).isNotEmpty)
+          const AppMenuAction(
+            'set',
+            'Save as a set',
+            key: ValueKey('plan-save-set'),
+          ),
+        const AppMenuAction(
+          'clear',
+          'Clear the plan',
+          destructive: true,
+          key: ValueKey('plan-clear'),
+        ),
+      ]),
+    );
+  }
+
   void _clear(BuildContext context, TodaysPlan plan) {
     final before = plan.clear();
     planSay(context, 'The plan is cleared.', undo: () => plan.restore(before));
@@ -132,17 +183,24 @@ class TodaysPlanPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                items.isEmpty
-                    ? 'TODAY’S PLAN'
-                    : 'TODAY’S PLAN · ${items.length}',
-                key: const ValueKey('plan-heading'),
-                style: sectionLabelStyle(context),
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      items.isEmpty
+                          ? 'TODAY’S PLAN'
+                          : 'TODAY’S PLAN · ${items.length}',
+                      key: const ValueKey('plan-heading'),
+                      style: sectionLabelStyle(context),
+                    ),
+                  ),
+                  if (items.isNotEmpty) _planMenu(context, plan),
+                ],
               ),
             ),
             if (plan.offersClear) _StaleNote(plan: plan, enabled: enabled),
-            if (showNext && upNext != null) ...[
+            if (showNext && items.isNotEmpty) ...[
               PlanNextButton(
                 controller: controller,
                 enabled: enabled,
@@ -150,16 +208,28 @@ class TodaysPlanPanel extends StatelessWidget {
                 gap: 10,
               ),
             ],
-            if (items.isEmpty)
+            if (items.isEmpty) ...[
               Padding(
-                padding: const EdgeInsets.only(bottom: 4),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   'Nothing in today’s plan yet. Add songs and announcements with the plus button on their Library rows, and Bible passages from the search box. Or paste the preacher’s references.',
                   key: const ValueKey('plan-empty'),
                   style: TextStyle(color: colors.muted, fontSize: 13),
                 ),
-              )
-            else
+              ),
+              // Once there is a plan the menu at the top right has this; an
+              // empty plan keeps it in view, for someone who has not found
+              // the menu yet.
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('plan-paste'),
+                  onPressed: enabled ? () => _paste(context) : null,
+                  icon: const Icon(Icons.content_paste, size: 18),
+                  label: const Text('Paste the preacher’s references'),
+                ),
+              ),
+            ] else
               _capped(
                 ReorderableListView.builder(
                   key: const ValueKey('plan-list'),
@@ -188,34 +258,6 @@ class TodaysPlanPanel extends StatelessWidget {
                   },
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  OutlinedButton.icon(
-                    key: const ValueKey('plan-paste'),
-                    onPressed: enabled ? () => _paste(context) : null,
-                    icon: const Icon(Icons.content_paste, size: 18),
-                    label: const Text('Paste the preacher’s references'),
-                  ),
-                  if (planPassages(plan).isNotEmpty)
-                    TextButton(
-                      key: const ValueKey('plan-save-set'),
-                      onPressed: enabled ? () => _saveSet(context, plan) : null,
-                      child: const Text('Save as a set'),
-                    ),
-                  if (items.isNotEmpty)
-                    TextButton(
-                      key: const ValueKey('plan-clear'),
-                      onPressed: enabled ? () => _clear(context, plan) : null,
-                      child: const Text('Clear the plan'),
-                    ),
-                ],
-              ),
-            ),
           ],
         );
         return bare ? body : AppPanel(child: body);
@@ -280,7 +322,13 @@ class _StaleNote extends StatelessWidget {
   }
 }
 
-/// One item of the plan.
+/// One item of the plan, on one line: the drag dots (a computer), its number
+/// (a tick once done), the kind's icon, the title over one grey line, NEXT
+/// when it is the one Next in plan would send, then up, down, "more" and
+/// Send. The buttons never wrap under the words: when the row is tight the
+/// title gives way (with the whole title as a tooltip), and on a narrow
+/// phone up and down move into the "more" menu (a press and hold still
+/// drags the row).
 class PlanRow extends StatelessWidget {
   final TodaysPlan plan;
   final PlanEntry entry;
@@ -337,11 +385,132 @@ class PlanRow extends StatelessWidget {
     );
   }
 
-  /// The second line: what it is, or the first words of a passage.
+  /// Opens the Library item's editor, as Edit on the Slides page does.
+  Future<void> _edit(BuildContext context, LyricItem item) async {
+    final saved = await Navigator.of(context).push<LyricItem>(
+      MaterialPageRoute(
+        builder: (_) => LyricEditorPage(
+          controller: controller,
+          item: item,
+          kind: item.kind,
+        ),
+      ),
+    );
+    if (saved != null) {
+      controller.lyrics.selectedId = saved.id;
+      controller.notifyChanged();
+    }
+  }
+
+  /// The grey line: what it is, or the first words of a passage; for a
+  /// suggestion from the listener, why it is there instead.
   String _detail(LyricItem? item) {
     final mode = controller.lyrics.look.versesPerSlide;
     if (entry.inLibrary) return item?.summaryFor(mode) ?? '';
     return entry.preview;
+  }
+
+  /// Why a passage is in the plan, when it was not just searched for.
+  String? get _source {
+    final from = switch (entry.source) {
+      'search' => null,
+      'listening' => 'Suggested while listening',
+      final other => 'From $other',
+    };
+    if (entry.heardAs == null && from == null) return null;
+    return [
+      ?from,
+      if (entry.heardAs != null) 'heard as “${entry.heardAs}”',
+    ].join(' · ');
+  }
+
+  /// The text scale of the buttons and the tag: the reader's, up to 1.3, so a
+  /// button never takes the row from the words.
+  TextScaler _capped(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+
+  Widget _menu(
+    BuildContext context, {
+    required String title,
+    required LyricItem? item,
+    required bool moves,
+  }) {
+    return PopupMenuButton<String>(
+      key: ValueKey('plan-more-${entry.number}'),
+      tooltip: 'More for “$title”',
+      enabled: enabled,
+      padding: EdgeInsets.zero,
+      icon: const Icon(Icons.more_vert, size: 20),
+      style: IconButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        minimumSize: const Size(30, 32),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onSelected: (v) {
+        switch (v) {
+          case 'up':
+            plan.move(entry.number, -1);
+          case 'down':
+            plan.move(entry.number, 1);
+          case 'next':
+            unawaited(_extend(context));
+          case 'chapter':
+            unawaited(_extend(context, whole: true));
+          case 'save':
+            unawaited(_save(context));
+          case 'edit':
+            if (item != null) unawaited(_edit(context, item));
+          case 'remove':
+            _remove(context, title);
+        }
+      },
+      itemBuilder: (ctx) => appMenuEntries<String>(ctx, [
+        if (moves) ...[
+          AppMenuAction(
+            'up',
+            'Move up',
+            enabled: index > 0,
+            key: ValueKey('plan-up-${entry.number}'),
+          ),
+          AppMenuAction(
+            'down',
+            'Move down',
+            enabled: index < count - 1,
+            key: ValueKey('plan-down-${entry.number}'),
+          ),
+        ],
+        if (!entry.inLibrary) ...[
+          AppMenuAction(
+            'next',
+            '+ next verse',
+            key: ValueKey('plan-next-${entry.number}'),
+          ),
+          AppMenuAction(
+            'chapter',
+            'Whole chapter',
+            key: ValueKey('plan-chapter-${entry.number}'),
+          ),
+          AppMenuAction(
+            'save',
+            entry.saved ? 'In Library' : 'Save to Library',
+            enabled: !entry.saved,
+            key: ValueKey('plan-save-${entry.number}'),
+          ),
+        ] else if (item != null)
+          AppMenuAction(
+            'edit',
+            'Edit',
+            key: ValueKey('plan-edit-${entry.number}'),
+          ),
+        AppMenuAction(
+          'remove',
+          'Remove from the plan',
+          destructive: true,
+          key: ValueKey('plan-remove-${entry.number}'),
+        ),
+      ]),
+    );
   }
 
   @override
@@ -357,83 +526,38 @@ class PlanRow extends StatelessWidget {
         : done
         ? 'Done'
         : null;
-    final from = switch (entry.source) {
-      'search' => null,
-      'listening' => 'Suggested while listening',
-      final other => 'From $other',
-    };
-    final small = TextStyle(fontSize: 12, color: colors.muted);
-    final compactButtons = ButtonStyle(
-      visualDensity: VisualDensity.compact,
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      ),
-      textStyle: WidgetStatePropertyAll(
-        Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13),
-      ),
-    );
-    final sendButton = NoRowDrag(
-      child: FilledButton(
-        key: ValueKey('plan-send-${entry.number}'),
-        style: FilledButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-        ),
-        onPressed: enabled ? () => plan.send(entry.number) : null,
-        child: const Text('Send'),
-      ),
-    );
-    // Up and down: side by side under the words on a phone, one above the
-    // other beside them where there is room.
-    List<Widget> moves({required bool stacked}) {
-      final size = stacked ? 26.0 : 34.0;
-      final box = BoxConstraints.tightFor(
-        width: stacked ? 30 : size,
-        height: size,
-      );
-      return [
-        NoRowDrag(
-          child: IconButton(
-            key: ValueKey('plan-up-${entry.number}'),
-            tooltip: 'Move “$title” up',
-            visualDensity: VisualDensity.compact,
-            constraints: box,
-            padding: EdgeInsets.zero,
-            icon: Icon(Icons.keyboard_arrow_up, size: stacked ? 20 : 22),
-            onPressed: enabled && index > 0
-                ? () => plan.move(entry.number, -1)
-                : null,
-          ),
-        ),
-        NoRowDrag(
-          child: IconButton(
-            key: ValueKey('plan-down-${entry.number}'),
-            tooltip: 'Move “$title” down',
-            visualDensity: VisualDensity.compact,
-            constraints: box,
-            padding: EdgeInsets.zero,
-            icon: Icon(Icons.keyboard_arrow_down, size: stacked ? 20 : 22),
-            onPressed: enabled && index < count - 1
-                ? () => plan.move(entry.number, 1)
-                : null,
-          ),
-        ),
-      ];
-    }
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    // Large text: the words may take two lines, so the row grows, not the
+    // buttons.
+    final lines = scale > 1.3 ? 2 : 1;
+    final source = _source;
+    final grey = [
+      ?status,
+      source ?? _detail(item),
+    ].where((s) => s.isNotEmpty).join(' · ');
 
-    final remove = NoRowDrag(
-      child: IconButton(
-        key: ValueKey('plan-remove-${entry.number}'),
-        tooltip: 'Remove “$title” from the plan',
-        visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints.tightFor(width: 30, height: 34),
-        padding: EdgeInsets.zero,
-        icon: const Icon(Icons.close, size: 18),
-        onPressed: enabled ? () => _remove(context, title) : null,
-      ),
-    );
-    Widget lead() => SizedBox(
-      width: 22,
+    final showTag = isNext && !onScreens;
+    final tag = showTag
+        ? Text(
+            'NEXT',
+            key: ValueKey('plan-next-tag-${entry.number}'),
+            textScaler: _capped(context),
+            style: TextStyle(
+              fontSize: 10,
+              letterSpacing: 1,
+              fontWeight: FontWeight.w700,
+              color: colors.accent,
+            ),
+          )
+        : null;
+    // Large text: the tag goes in front of the grey line instead of taking a
+    // share of the title's width, and the kind's icon is left out (the row
+    // still says what it is to a screen reader).
+    final big = scale > 1.3;
+    final tagInGrey = tag != null && big;
+
+    Widget lead() => ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 22),
       child: done
           ? Icon(
               Icons.check_circle_outline,
@@ -451,184 +575,180 @@ class PlanRow extends StatelessWidget {
               ),
             ),
     );
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: entry.inLibrary ? colors.text : colors.accent,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (isNext && !onScreens)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Text(
-                  'NEXT',
-                  key: ValueKey('plan-next-tag-${entry.number}'),
-                  style: TextStyle(
-                    fontSize: 10,
-                    letterSpacing: 1,
-                    fontWeight: FontWeight.w700,
-                    color: colors.accent,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        Text(
-          [?status, _detail(item)].where((s) => s.isNotEmpty).join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: onScreens ? colors.accent : colors.muted,
-          ),
-        ),
-        if (entry.heardAs != null || from != null)
-          Text(
-            [
-              ?from,
-              if (entry.heardAs != null) 'heard as “${entry.heardAs}”',
-            ].join(' · '),
-            key: ValueKey('plan-source-${entry.number}'),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: small.copyWith(fontStyle: FontStyle.italic),
-          ),
-      ],
+
+    final greyText = Text(
+      grey,
+      key: source == null ? null : ValueKey('plan-source-${entry.number}'),
+      maxLines: lines,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 12,
+        color: onScreens ? colors.accent : colors.muted,
+      ),
     );
+
+    Widget moveButton({required bool up}) => IconButton(
+      key: ValueKey('plan-${up ? 'up' : 'down'}-${entry.number}'),
+      tooltip: 'Move “$title” ${up ? 'up' : 'down'}',
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 28, height: 32),
+      padding: EdgeInsets.zero,
+      icon: Icon(
+        up ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+        size: 22,
+      ),
+      onPressed: enabled && (up ? index > 0 : index < count - 1)
+          ? () => plan.move(entry.number, up ? -1 : 1)
+          : null,
+    );
+
+    final sendStyle = FilledButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      minimumSize: const Size(0, 32),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    final send = done
+        ? FilledButton.tonal(
+            key: ValueKey('plan-send-${entry.number}'),
+            style: sendStyle,
+            onPressed: enabled ? () => plan.send(entry.number) : null,
+            child: const Text('Send'),
+          )
+        : FilledButton(
+            key: ValueKey('plan-send-${entry.number}'),
+            style: sendStyle,
+            onPressed: enabled ? () => plan.send(entry.number) : null,
+            child: const Text('Send'),
+          );
+
     return _ScrollIntoView(
       active: scrollIntoView && onScreens,
       child: Semantics(
         container: true,
         label:
-            '${index + 1} of $count, ${_kindWords(kind)}, $title${status == null ? '' : ', $status'}',
-        child: Opacity(
-          opacity: done ? .62 : 1,
-          child: RowDrag(
-            index: index,
-            enabled: enabled,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
-              decoration: BoxDecoration(
-                color: onScreens ? colors.accent.withValues(alpha: .14) : null,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: onScreens
-                      ? colors.accent
-                      : isNext
-                      ? colors.accent.withValues(alpha: .5)
-                      : colors.border,
-                ),
+            '${index + 1} of $count, ${_kindWords(kind)}, $title${status == null ? '' : ', $status'}${isNext ? ', next in the plan' : ''}',
+        child: RowDrag(
+          index: index,
+          enabled: enabled,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
+            decoration: BoxDecoration(
+              color: onScreens ? colors.accent.withValues(alpha: .14) : null,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: onScreens ? colors.accent : colors.border,
               ),
-              child: LayoutBuilder(
-                builder: (context, space) {
-                  // A phone, or large text: the buttons go under the words.
-                  final narrow = space.maxWidth < 340;
-                  final head = Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (drag)
-                        NoRowDrag(
-                          child: ReorderableDragStartListener(
-                            index: index,
-                            child: Tooltip(
-                              message: 'Drag to move “$title”',
-                              child: MouseRegion(
-                                cursor: SystemMouseCursors.grab,
-                                child: Icon(
-                                  Icons.drag_indicator,
-                                  key: ValueKey('plan-drag-${entry.number}'),
-                                  size: 20,
-                                  color: colors.muted,
-                                ),
+            ),
+            child: LayoutBuilder(
+              builder: (context, space) {
+                // Room for up and down beside the words; below this they
+                // go into the menu, and the title keeps a readable share.
+                final moves =
+                    space.maxWidth >=
+                    (drag ? 350 : 340) + 130 * (scale - 1).clamp(0, 1);
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (drag)
+                      NoRowDrag(
+                        child: ReorderableDragStartListener(
+                          index: index,
+                          child: Tooltip(
+                            message: 'Drag to move “$title”',
+                            excludeFromSemantics: true,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.grab,
+                              child: Icon(
+                                Icons.drag_indicator,
+                                key: ValueKey('plan-drag-${entry.number}'),
+                                size: 20,
+                                color: colors.muted,
                               ),
                             ),
                           ),
                         ),
-                      lead(),
-                      const SizedBox(width: 6),
+                      ),
+                    lead(),
+                    const SizedBox(width: 4),
+                    if (!big || moves) ...[
                       Icon(
                         planKindIcon(kind),
                         size: 18,
                         color: colors.muted,
                         semanticLabel: _kindWords(kind),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(child: words),
-                      if (!narrow) ...[
-                        const SizedBox(width: 8),
-                        sendButton,
-                        const SizedBox(width: 2),
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: moves(stacked: true),
-                        ),
-                        remove,
-                      ],
-                    ],
-                  );
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      head,
-                      if (narrow)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                      const SizedBox(width: 8),
+                    ] else
+                      const SizedBox(width: 4),
+                    Expanded(
+                      child: Tooltip(
+                        message: title,
+                        excludeFromSemantics: true,
+                        triggerMode: TooltipTriggerMode.manual,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            sendButton,
-                            ...moves(stacked: false),
-                            remove,
+                            Text(
+                              title,
+                              maxLines: lines,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: done
+                                    ? colors.muted
+                                    : entry.inLibrary
+                                    ? colors.text
+                                    : colors.accent,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (tagInGrey)
+                              Row(
+                                children: [
+                                  tag,
+                                  const SizedBox(width: 6),
+                                  Expanded(child: greyText),
+                                ],
+                              )
+                            else
+                              greyText,
                           ],
                         ),
-                      if (!entry.inLibrary)
-                        NoRowDrag(
-                          child: Wrap(
-                            children: [
-                              TextButton(
-                                key: ValueKey('plan-next-${entry.number}'),
-                                style: compactButtons,
-                                onPressed: enabled
-                                    ? () => _extend(context)
-                                    : null,
-                                child: const Text('+ next verse'),
-                              ),
-                              TextButton(
-                                key: ValueKey('plan-chapter-${entry.number}'),
-                                style: compactButtons,
-                                onPressed: enabled
-                                    ? () => _extend(context, whole: true)
-                                    : null,
-                                child: const Text('Whole chapter'),
-                              ),
-                              TextButton(
-                                key: ValueKey('plan-save-${entry.number}'),
-                                style: compactButtons,
-                                onPressed: enabled && !entry.saved
-                                    ? () => _save(context)
-                                    : null,
-                                child: Text(
-                                  entry.saved
-                                      ? 'In Library'
-                                      : 'Save to Library',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      ),
+                    ),
+                    if (tag != null && !tagInGrey) ...[
+                      const SizedBox(width: 6),
+                      tag,
                     ],
-                  );
-                },
-              ),
+                    const SizedBox(width: 4),
+                    NoRowDrag(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (moves) ...[
+                            moveButton(up: true),
+                            moveButton(up: false),
+                          ],
+                          _menu(
+                            context,
+                            title: title,
+                            item: item,
+                            moves: !moves,
+                          ),
+                          const SizedBox(width: 2),
+                          MediaQuery(
+                            data: MediaQuery.of(
+                              context,
+                            ).copyWith(textScaler: _capped(context)),
+                            child: send,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -637,9 +757,10 @@ class PlanRow extends StatelessWidget {
   }
 }
 
-/// "Next in plan: Amazing Grace": puts the next item of the plan on the
-/// screens. Draws nothing when there is no next item. The N key does the
-/// same.
+/// "Next in plan: Amazing Grace": puts the next item of the plan that has not
+/// been shown yet on the screens. When everything has been shown it says
+/// "End of the plan" and is off; an empty plan draws nothing. The N key does
+/// the same.
 class PlanNextButton extends StatelessWidget {
   final AppController controller;
   final bool enabled;
@@ -664,8 +785,7 @@ class PlanNextButton extends StatelessWidget {
       listenable: Listenable.merge([plan, controller]),
       builder: (context, _) {
         final next = plan.nextUp();
-        if (next == null) return const SizedBox.shrink();
-        final title = plan.titleOf(next);
+        if (plan.items.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: EdgeInsets.only(bottom: gap),
           child: FilledButton.tonalIcon(
@@ -674,18 +794,22 @@ class PlanNextButton extends StatelessWidget {
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             ),
-            onPressed: enabled ? () => plan.send(next.number) : null,
+            onPressed: enabled && next != null
+                ? () => plan.send(next.number)
+                : null,
             icon: const Icon(Icons.skip_next, size: 20),
             label: Row(
               children: [
                 Expanded(
                   child: Text(
-                    'Next in plan: $title',
+                    next == null
+                        ? 'End of the plan'
+                        : 'Next in plan: ${plan.titleOf(next)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (keyHint) ...[
+                if (keyHint && next != null) ...[
                   const SizedBox(width: 8),
                   ExcludeSemantics(
                     child: Text(

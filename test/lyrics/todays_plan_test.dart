@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/command_palette.dart';
+import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/plan_paste.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,6 +72,25 @@ Future<void> ctrlEnter(WidgetTester t) async {
   await settle(t);
 }
 
+/// Opens a row's "more" menu and chooses [action] ('next', 'chapter', 'save',
+/// 'edit', 'remove', and on a narrow phone 'up' or 'down'): the same keys the
+/// menu's lines carry, `plan-ACTION-NUMBER`.
+Future<void> rowMenu(WidgetTester t, int number, String action) async {
+  await t.tap(find.byKey(k('plan-more-$number')));
+  await settle(t);
+  await t.tap(find.byKey(k('plan-$action-$number')));
+  await settle(t);
+}
+
+/// Opens the plan's own menu and chooses [action]: 'paste', 'save-set' or
+/// 'clear' (the lines' keys are 'plan-paste', 'plan-save-set', 'plan-clear').
+Future<void> planMenu(WidgetTester t, String action) async {
+  await t.tap(find.byKey(k('plan-menu')));
+  await settle(t);
+  await t.tap(find.byKey(k('plan-$action')));
+  await settle(t);
+}
+
 /// The titles of the plan's rows, top to bottom.
 List<String> planTitles(AppController c) {
   final plan = TodaysPlan.of(c);
@@ -126,6 +147,20 @@ Future<void> tabTo(WidgetTester t, String key) async {
   fail('Tab never reached $key');
 }
 
+/// Presses Tab until the keyboard is on the menu button with [key].
+Future<void> tabToMenu(WidgetTester t, String key) async {
+  for (var i = 0; i < 150; i++) {
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus?.findAncestorWidgetOfExactType<PopupMenuButton<String>>()?.key ==
+        k(key)) {
+      return;
+    }
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+  }
+  fail('Tab never reached $key');
+}
+
 /// A plan of a song, a passage and an announcement, as a service has.
 Future<void> threeThings(WidgetTester t, AppController c) async {
   await c.lyrics.save(notice());
@@ -145,6 +180,45 @@ Future<void> threeThings(WidgetTester t, AppController c) async {
   await settle(t);
   await t.tap(find.byKey(k('lyrics-item-plan-notice')));
   await settle(t);
+}
+
+/// A service's plan of six: the first is done, the second is on the screens
+/// and the third (a passage) is next.
+Future<AppController> mixedPlan(
+  WidgetTester t, {
+  Size? size,
+  bool desktop = true,
+  double textScale = 1,
+}) async {
+  final c = await open(
+    t,
+    size: size ?? const Size(1366, 768),
+    desktop: desktop,
+    textScale: textScale,
+  );
+  await c.lyrics.save(notice());
+  await c.lyrics.save(
+    LyricItem(
+      id: 'well2',
+      kind: 'song',
+      title: 'Great Is Thy Faithfulness',
+      words: 'Verse 1\nGreat is Thy faithfulness, O God my Father',
+      by: 'Thomas Chisholm',
+    ),
+  );
+  final plan = TodaysPlan.of(c);
+  plan
+    ..addLibrary(c.lyrics.library.byId('holy')!)
+    ..addLibrary(c.lyrics.library.byId('amazing')!)
+    ..addReady(index.bible.read('Psalm 23:1-3'))
+    ..addLibrary(c.lyrics.library.byId('notice')!)
+    ..addReady(index.bible.read('Romans 8:28-30'))
+    ..addLibrary(c.lyrics.library.byId('well2')!);
+  // The first is done, the second is on the screens.
+  plan.send(plan.items[0].number);
+  plan.send(plan.items[1].number);
+  await settle(t);
+  return c;
 }
 
 void main() {
@@ -344,7 +418,11 @@ void main() {
         // the next verse and Save to Library are on its row now.
         expect(find.byKey(k('lyrics-slides-add-to-plan')), findsNothing);
         expect(find.textContaining('On the screens'), findsWidgets);
+        await t.tap(find.byKey(k('plan-more-1')));
+        await settle(t);
         expect(find.byKey(k('plan-next-1')), findsOneWidget);
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(t);
         expect(c.lyrics.showing, isTrue);
       },
     );
@@ -366,8 +444,7 @@ void main() {
           TodaysPlan.of(c).isOnScreens(TodaysPlan.of(c).items.single),
           isTrue,
         );
-        await t.tap(find.byKey(k('plan-next-1')));
-        await settle(t);
+        await rowMenu(t, 1, 'next');
         expect(planTitles(c), ['John 3:16-17']);
         // The screens gained the verse.
         expect(c.lyrics.slide!.text, contains('For God sent not his Son'));
@@ -498,7 +575,7 @@ void main() {
       expect(find.byKey(k('plan-drag-1')), findsOneWidget);
       await t.timedDrag(
         find.byKey(k('plan-drag-1')),
-        const Offset(0, 130),
+        const Offset(0, 75),
         const Duration(milliseconds: 400),
       );
       await settle(t);
@@ -511,31 +588,42 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('on a phone there is no drag handle, only up and down', (
-      t,
-    ) async {
-      final c = await open(t, size: const Size(360, 780), desktop: false);
-      await c.lyrics.save(notice());
-      TodaysPlan.of(c)
-        ..addLibrary(c.lyrics.library.byId('amazing')!)
-        ..addReady(index.bible.read('John 3:16'));
-      await settle(t);
-      await reveal(t, find.byKey(k('plan-down-1')));
-      expect(find.byKey(k('plan-drag-1')), findsNothing);
-      expect(find.byKey(k('plan-down-1')), findsOneWidget);
-      await t.tap(find.byKey(k('plan-down-1')));
-      await settle(t);
-      expect(planTitles(c), ['John 3:16', 'Amazing Grace']);
-      expect(t.takeException(), isNull);
-    });
+    testWidgets(
+      'on a phone there is no drag handle; up and down are in the row’s menu',
+      (t) async {
+        final c = await open(t, size: const Size(360, 780), desktop: false);
+        await c.lyrics.save(notice());
+        TodaysPlan.of(c)
+          ..addLibrary(c.lyrics.library.byId('amazing')!)
+          ..addReady(index.bible.read('John 3:16'));
+        await settle(t);
+        await reveal(t, find.byKey(k('plan-more-1')));
+        expect(find.byKey(k('plan-drag-1')), findsNothing);
+        // Send and the menu stay on the row; the arrows do not fit.
+        expect(find.byKey(k('plan-send-1')), findsOneWidget);
+        expect(find.byKey(k('plan-down-1')), findsNothing);
+        await t.tap(find.byKey(k('plan-more-1')));
+        await settle(t);
+        expect(find.text('Move up'), findsOneWidget);
+        expect(find.text('Move down'), findsOneWidget);
+        // The first has no up.
+        expect(
+          t.widget<PopupMenuItem<String>>(find.byKey(k('plan-up-1'))).enabled,
+          isFalse,
+        );
+        await t.tap(find.byKey(k('plan-down-1')));
+        await settle(t);
+        expect(planTitles(c), ['John 3:16', 'Amazing Grace']);
+        expect(t.takeException(), isNull);
+      },
+    );
 
     testWidgets('remove asks nothing and Undo puts it back where it was', (
       t,
     ) async {
       final c = await open(t);
       await threeThings(t, c);
-      await t.tap(find.byKey(k('plan-remove-2')));
-      await settle(t);
+      await rowMenu(t, 2, 'remove');
       expect(planTitles(c), ['Amazing Grace', 'Youth camp sign-up']);
       expect(
         find.text('Removed “Psalm 23:1-3” from the plan.'),
@@ -555,11 +643,10 @@ void main() {
     ) async {
       final c = await open(t);
       await threeThings(t, c);
-      await t.tap(find.byKey(k('plan-clear')));
-      await settle(t);
+      await planMenu(t, 'clear');
       expect(planTitles(c), isEmpty);
       expect(find.byKey(k('plan-empty')), findsOneWidget);
-      expect(find.byKey(k('plan-clear')), findsNothing);
+      expect(find.byKey(k('plan-menu')), findsNothing);
       await t.tap(find.byKey(k('plan-undo')));
       await settle(t);
       expect(planTitles(c), [
@@ -575,24 +662,30 @@ void main() {
       final c = await open(t);
       TodaysPlan.of(c).addReady(index.bible.read('Psalm 23:1-2'));
       await settle(t);
-      await t.tap(find.byKey(k('plan-next-1')));
-      await settle(t);
+      await rowMenu(t, 1, 'next');
       expect(TodaysPlan.of(c).byNumber(1)!.reference, 'Psalm 23:1-3');
-      await t.tap(find.byKey(k('plan-chapter-1')));
-      await settle(t);
+      await rowMenu(t, 1, 'chapter');
       expect(TodaysPlan.of(c).byNumber(1)!.reference, 'Psalm 23');
-      await t.tap(find.byKey(k('plan-save-1')));
-      await settle(t);
+      await rowMenu(t, 1, 'save');
       expect(
         c.state.lyrics.items.where((i) => i.kind == 'scripture').single.title,
         'Psalm 23',
       );
+      // Saved once: the line says so and does nothing.
+      await t.tap(find.byKey(k('plan-more-1')));
+      await settle(t);
       expect(find.text('In Library'), findsOneWidget);
+      expect(find.byKey(k('plan-save-1')), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t);
       // A song has none of these.
       await t.tap(find.byKey(k('lyrics-item-plan-amazing')));
       await settle(t);
+      await t.tap(find.byKey(k('plan-more-2')));
+      await settle(t);
       expect(find.byKey(k('plan-next-2')), findsNothing);
       expect(find.byKey(k('plan-save-2')), findsNothing);
+      expect(find.byKey(k('plan-edit-2')), findsOneWidget);
     });
   });
 
@@ -661,16 +754,61 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('at the end of the plan there is no Next in plan', (t) async {
+    testWidgets('at the end of the plan Next in plan says so and is off', (
+      t,
+    ) async {
       final c = await open(t);
       TodaysPlan.of(c).addReady(index.bible.read('John 3:16'));
       TodaysPlan.of(c).send(1);
       await settle(t);
       expect(TodaysPlan.of(c).nextUp(), isNull);
-      expect(find.byKey(k('plan-next-in-plan')), findsNothing);
+      expect(find.text('End of the plan'), findsOneWidget);
+      expect(
+        t.widget<FilledButton>(find.byKey(k('plan-next-in-plan'))).onPressed,
+        isNull,
+      );
       await t.sendKeyEvent(LogicalKeyboardKey.keyN);
       await settle(t);
       expect(c.lyrics.slide!.reference, 'John 3:16 · KJV');
+    });
+
+    testWidgets('Next in plan skips what is done, and wraps to what is not', (
+      t,
+    ) async {
+      final c = await open(t);
+      await threeThings(t, c);
+      final plan = TodaysPlan.of(c);
+      Finder tag(int n) => find.byKey(k('plan-next-tag-$n'));
+      // Nothing shown yet: the first one is next.
+      expect(plan.nextUp()!.number, 1);
+      expect(tag(1), findsOneWidget);
+      // The first is on the screens: the second is next.
+      plan.send(1);
+      await settle(t);
+      expect(plan.nextUp()!.number, 2);
+      // Skip the second: with the third on the screens, nothing is after it,
+      // so the first one not done (the second) is next, not the done first.
+      plan.send(3);
+      await settle(t);
+      expect(plan.nextUp()!.number, 2);
+      expect(tag(2), findsOneWidget);
+      expect(tag(1), findsNothing);
+      expect(find.text('Next in plan: Psalm 23:1-3'), findsOneWidget);
+      // The second goes up: everything is done.
+      plan.send(2);
+      await settle(t);
+      expect(plan.nextUp(), isNull);
+      for (final n in [1, 2, 3]) {
+        expect(tag(n), findsNothing);
+      }
+      expect(find.text('End of the plan'), findsOneWidget);
+      // Sending a done one again by hand works, and it is not done while it
+      // is showing.
+      await t.tap(find.byKey(k('plan-send-1')));
+      await settle(t);
+      expect(plan.isOnScreens(plan.items[0]), isTrue);
+      expect(find.textContaining('On the screens'), findsWidgets);
+      expect(find.text('End of the plan'), findsOneWidget);
     });
 
     testWidgets('Go back still works after a plan item is sent', (t) async {
@@ -722,9 +860,7 @@ void main() {
       final c = await open(t);
       await t.tap(find.byKey(k('lyrics-item-plan-amazing')));
       await settle(t);
-      await t.ensureVisible(find.byKey(k('plan-paste')));
-      await t.tap(find.byKey(k('plan-paste')));
-      await settle(t);
+      await planMenu(t, 'paste');
       expect(find.byKey(k('plan-paste-hint')), findsOneWidget);
       expect(
         t.widget<FilledButton>(find.byKey(k('plan-paste-add'))).onPressed,
@@ -758,9 +894,7 @@ void main() {
       expect(find.byKey(k('plan-paste-field')), findsNothing);
       expect(find.text('Added 3 passages to the plan.'), findsOneWidget);
       // Pasting them again adds nothing twice.
-      await t.ensureVisible(find.byKey(k('plan-paste')));
-      await t.tap(find.byKey(k('plan-paste')));
-      await settle(t);
+      await planMenu(t, 'paste');
       await t.enterText(
         find.byKey(k('plan-paste-field')),
         'John 3:16\nJohn 3:17',
@@ -933,48 +1067,308 @@ void main() {
     });
   });
 
-  group('screenshots of the plan', () {
-    Future<AppController> mixed(
+  group('one tidy line per row', () {
+    /// Every row of the plan is one line of controls: Send and the menu sit
+    /// level with each other, inside the row, to the right of the words.
+    void expectControlsOnTheRow(WidgetTester t, AppController c) {
+      var checked = 0;
+      for (final e in TodaysPlan.of(c).items) {
+        // A long plan builds the rows near the window only.
+        if (find.byKey(k('plan-${e.number}')).evaluate().isEmpty) continue;
+        checked++;
+        final row = t.getRect(find.byKey(k('plan-${e.number}')));
+        final send = t.getRect(find.byKey(k('plan-send-${e.number}')));
+        final more = t.getRect(find.byKey(k('plan-more-${e.number}')));
+        final reason = 'row ${e.number}: row $row, more $more, send $send';
+        expect(
+          (send.center.dy - more.center.dy).abs(),
+          lessThan(1),
+          reason: reason,
+        );
+        expect(more.right, lessThanOrEqualTo(send.left + 1), reason: reason);
+        expect(send.right, lessThanOrEqualTo(row.right), reason: reason);
+        expect(send.top, greaterThanOrEqualTo(row.top), reason: reason);
+        expect(send.bottom, lessThanOrEqualTo(row.bottom), reason: reason);
+      }
+      expect(checked, greaterThanOrEqualTo(2));
+    }
+
+    Future<void> sweep(
       WidgetTester t, {
-      Size? size,
-      bool desktop = true,
+      required Size size,
+      required bool desktop,
       double textScale = 1,
     }) async {
-      final c = await open(
+      final c = await mixedPlan(
         t,
-        size: size ?? const Size(1366, 768),
+        size: size,
         desktop: desktop,
         textScale: textScale,
       );
-      await c.lyrics.save(notice());
-      await c.lyrics.save(
-        LyricItem(
-          id: 'well2',
-          kind: 'song',
-          title: 'Great Is Thy Faithfulness',
-          words: 'Verse 1\nGreat is Thy faithfulness, O God my Father',
-          by: 'Thomas Chisholm',
-        ),
-      );
-      final plan = TodaysPlan.of(c);
-      plan
-        ..addLibrary(c.lyrics.library.byId('holy')!)
-        ..addLibrary(c.lyrics.library.byId('amazing')!)
-        ..addReady(index.bible.read('Psalm 23:1-3'))
-        ..addLibrary(c.lyrics.library.byId('notice')!)
-        ..addReady(index.bible.read('Romans 8:28-30'))
-        ..addLibrary(c.lyrics.library.byId('well2')!);
-      // The first is done, the second is on the screens.
-      plan.send(plan.items[0].number);
-      plan.send(plan.items[1].number);
-      await settle(t);
-      return c;
+      expect(t.takeException(), isNull);
+      if (find.byKey(k('lyrics-column-narrow')).evaluate().isNotEmpty) {
+        await revealAtTop(t, find.byKey(k('plan-heading')));
+      }
+      expectControlsOnTheRow(t, c);
+      // Up and down are on the row when there is room, else in its menu.
+      final inline = find.byKey(k('plan-down-2')).evaluate().isNotEmpty;
+      if (size.width >= 1000 && textScale == 1) expect(inline, isTrue);
+      expect(find.byKey(k('plan-more-2')), findsOneWidget);
+      // One line a row at ordinary text.
+      if (textScale == 1) {
+        final rect = t.getRect(find.byKey(k('plan-2')));
+        expect(rect.height, lessThan(62));
+      }
     }
 
+    testWidgets('1366 x 768', (t) async {
+      await sweep(t, size: const Size(1366, 768), desktop: true);
+    });
+    testWidgets('1920 x 1080', (t) async {
+      await sweep(t, size: const Size(1920, 1080), desktop: true);
+    });
+    testWidgets('1366 x 768 at text 1.6', (t) async {
+      await sweep(
+        t,
+        size: const Size(1366, 768),
+        desktop: true,
+        textScale: 1.6,
+      );
+    });
+    testWidgets('a phone upright', (t) async {
+      await sweep(t, size: const Size(360, 780), desktop: false);
+    });
+    testWidgets('a phone upright at text 1.6', (t) async {
+      await sweep(
+        t,
+        size: const Size(360, 780),
+        desktop: false,
+        textScale: 1.6,
+      );
+    });
+    testWidgets('a phone on its side', (t) async {
+      await sweep(t, size: const Size(780, 360), desktop: false);
+    });
+    testWidgets('a phone on its side at text 1.6', (t) async {
+      await sweep(
+        t,
+        size: const Size(780, 360),
+        desktop: false,
+        textScale: 1.6,
+      );
+    });
+
+    testWidgets('a long title gives way, with the whole title as a tooltip', (
+      t,
+    ) async {
+      final c = await open(t, size: const Size(360, 780), desktop: false);
+      await c.lyrics.save(
+        LyricItem(
+          id: 'long',
+          kind: 'song',
+          title: 'A very long title that could never fit in a narrow row',
+          words: 'Verse 1\nLine one',
+        ),
+      );
+      TodaysPlan.of(c).addLibrary(c.lyrics.library.byId('long')!);
+      await settle(t);
+      await reveal(t, find.byKey(k('plan-more-1')));
+      expect(
+        find.byTooltip(
+          'A very long title that could never fit in a narrow row',
+        ),
+        findsOneWidget,
+      );
+      final row = t.getRect(find.byKey(k('plan-1')));
+      expect(row.height, lessThan(62));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('pointing at a title shows it whole', (t) async {
+      final c = await open(t);
+      const long = 'A very long title that could never fit in a narrow row';
+      await c.lyrics.save(
+        LyricItem(id: 'long', kind: 'song', title: long, words: 'Verse 1\nOne'),
+      );
+      TodaysPlan.of(c).addLibrary(c.lyrics.library.byId('long')!);
+      await settle(t);
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(t.getCenter(find.text(long).first));
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text(long), findsNWidgets(2), reason: 'row and tooltip');
+      await mouse.removePointer();
+    });
+
+    testWidgets('the grey line says where a row is', (t) async {
+      final c = await mixedPlan(t);
+      final plan = TodaysPlan.of(c);
+      expect(find.textContaining('Done · Reginald Heber'), findsOneWidget);
+      expect(find.textContaining('On the screens · John Newton'), findsWidgets);
+      expect(plan.nextUp()!.number, 3);
+      expect(find.byKey(k('plan-next-tag-3')), findsOneWidget);
+      // Done and on-screens rows are never NEXT.
+      expect(find.byKey(k('plan-next-tag-1')), findsNothing);
+      expect(find.byKey(k('plan-next-tag-2')), findsNothing);
+    });
+
+    testWidgets('the controls are there without pointing at the row', (
+      t,
+    ) async {
+      final c = await open(t);
+      await threeThings(t, c);
+      for (final n in [1, 2, 3]) {
+        expect(find.byKey(k('plan-up-$n')), findsOneWidget);
+        expect(find.byKey(k('plan-down-$n')), findsOneWidget);
+        expect(find.byKey(k('plan-more-$n')), findsOneWidget);
+        expect(find.byKey(k('plan-send-$n')), findsOneWidget);
+        expect(find.byKey(k('plan-remove-$n')), findsNothing, reason: 'no X');
+      }
+      // The word Send, not a symbol.
+      expect(find.widgetWithText(FilledButton, 'Send'), findsNWidgets(3));
+    });
+  });
+
+  group('the menus', () {
+    testWidgets('a passage’s menu', (t) async {
+      final c = await open(t);
+      TodaysPlan.of(c).addReady(index.bible.read('Psalm 23:1-2'));
+      await settle(t);
+      await t.tap(find.byKey(k('plan-more-1')));
+      await settle(t);
+      expect(find.text('+ next verse'), findsOneWidget);
+      expect(find.text('Whole chapter'), findsOneWidget);
+      expect(find.text('Save to Library'), findsOneWidget);
+      expect(find.text('Remove from the plan'), findsOneWidget);
+      expect(find.text('Edit'), findsNothing);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../goldens/plan-menu-row-1366.png'),
+      );
+    });
+
+    testWidgets('a song’s menu: Edit opens its editor, Remove has Undo', (
+      t,
+    ) async {
+      final c = await open(t);
+      await t.tap(find.byKey(k('lyrics-item-plan-amazing')));
+      await settle(t);
+      await t.tap(find.byKey(k('plan-more-1')));
+      await settle(t);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Remove from the plan'), findsOneWidget);
+      expect(find.text('+ next verse'), findsNothing);
+      await t.tap(find.byKey(k('plan-edit-1')));
+      await settle(t);
+      expect(find.byType(LyricEditorPage), findsOneWidget);
+      expect(
+        t.widget<LyricEditorPage>(find.byType(LyricEditorPage)).item!.id,
+        'amazing',
+      );
+      await t.pageBack();
+      await settle(t);
+      expect(find.byType(LyricEditorPage), findsNothing);
+      await rowMenu(t, 1, 'remove');
+      expect(planTitles(c), isEmpty);
+      await t.tap(find.byKey(k('plan-undo')));
+      await settle(t);
+      expect(planTitles(c), ['Amazing Grace']);
+    });
+
+    testWidgets('the plan’s menu, and Save as a set only with a passage', (
+      t,
+    ) async {
+      final c = await open(t);
+      await t.tap(find.byKey(k('lyrics-item-plan-amazing')));
+      await settle(t);
+      await t.tap(find.byKey(k('plan-menu')));
+      await settle(t);
+      expect(find.text('Paste the preacher’s references…'), findsOneWidget);
+      expect(find.text('Clear the plan'), findsOneWidget);
+      expect(find.byKey(k('plan-save-set')), findsNothing);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t);
+      TodaysPlan.of(c).addReady(index.bible.read('Psalm 23:1-3'));
+      await settle(t);
+      await t.tap(find.byKey(k('plan-menu')));
+      await settle(t);
+      expect(find.text('Save as a set'), findsOneWidget);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../goldens/plan-menu-plan-1366.png'),
+      );
+      await t.tap(find.byKey(k('plan-save-set')));
+      await settle(t);
+      expect(find.byKey(k('library-name-field')), findsOneWidget);
+    });
+
+    testWidgets('the old buttons are gone once there is a plan', (t) async {
+      final c = await open(t);
+      await threeThings(t, c);
+      expect(find.byKey(k('plan-paste')), findsNothing);
+      expect(find.byKey(k('plan-clear')), findsNothing);
+      expect(find.byKey(k('plan-save-set')), findsNothing);
+      expect(find.text('Save to Library'), findsNothing);
+      expect(find.text('Whole chapter'), findsNothing);
+    });
+
+    testWidgets('an empty plan keeps a visible Paste button and no menu', (
+      t,
+    ) async {
+      final c = await open(t);
+      expect(find.byKey(k('plan-paste')), findsOneWidget);
+      expect(find.byKey(k('plan-menu')), findsNothing);
+      expect(find.byKey(k('plan-next-in-plan')), findsNothing);
+      await t.tap(find.byKey(k('plan-paste')));
+      await settle(t);
+      expect(find.byKey(k('plan-paste-field')), findsOneWidget);
+      expect(planTitles(c), isEmpty);
+    });
+
+    testWidgets('a row’s menu works from the keyboard', (t) async {
+      final c = await open(t);
+      TodaysPlan.of(c).addReady(index.bible.read('Psalm 23:1-2'));
+      await settle(t);
+      await tabToMenu(t, 'plan-more-1');
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      expect(find.text('+ next verse'), findsOneWidget);
+      // Down to the first line and Enter: the next verse is added.
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      expect(TodaysPlan.of(c).byNumber(1)!.reference, 'Psalm 23:1-3');
+      // Escape closes a menu without choosing.
+      await tabToMenu(t, 'plan-more-1');
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t);
+      expect(find.text('+ next verse'), findsNothing);
+      expect(planTitles(c), ['Psalm 23:1-3']);
+    });
+
+    testWidgets('the plan’s menu works from the keyboard', (t) async {
+      final c = await open(t);
+      await threeThings(t, c);
+      await tabToMenu(t, 'plan-menu');
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      // Paste is first; the last line is Clear the plan.
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      expect(planTitles(c), isEmpty);
+      expect(find.byKey(k('plan-undo')), findsOneWidget);
+    });
+  });
+
+  group('screenshots of the plan', () {
     testWidgets(
       '1366 x 768: songs, passages and a notice, one on the screens',
       (t) async {
-        await mixed(t);
+        await mixedPlan(t);
         expect(t.takeException(), isNull);
         await expectLater(
           find.byType(MaterialApp),
@@ -986,7 +1380,7 @@ void main() {
     testWidgets(
       'a phone: the plan under the picture, Next in plan in the bar',
       (t) async {
-        await mixed(t, size: const Size(360, 780), desktop: false);
+        await mixedPlan(t, size: const Size(360, 780), desktop: false);
         // The plan is a card under the picture: scroll it into view.
         await revealAtTop(t, find.byKey(k('plan-heading')));
         expect(t.takeException(), isNull);
@@ -1037,7 +1431,7 @@ void main() {
     }
 
     testWidgets('a phone with text at 1.6', (t) async {
-      await mixed(
+      await mixedPlan(
         t,
         size: const Size(360, 780),
         desktop: false,
@@ -1049,6 +1443,40 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('../goldens/plan-phone-1.6.png'),
+      );
+    });
+
+    testWidgets('a phone with text at 1.6, further down: the NEXT row', (
+      t,
+    ) async {
+      await mixedPlan(
+        t,
+        size: const Size(360, 780),
+        desktop: false,
+        textScale: 1.6,
+      );
+      await revealAtTop(t, find.byKey(k('plan-heading')));
+      await t.drag(
+        find.byKey(k('lyrics-column-narrow')),
+        const Offset(0, -330),
+      );
+      await settle(t);
+      expect(t.takeException(), isNull);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../goldens/plan-phone-1.6-next.png'),
+      );
+    });
+
+    testWidgets('a phone: a row’s menu has Move up and Move down', (t) async {
+      await mixedPlan(t, size: const Size(360, 780), desktop: false);
+      await revealAtTop(t, find.byKey(k('plan-heading')));
+      await t.tap(find.byKey(k('plan-more-3')));
+      await settle(t);
+      expect(find.text('Move up'), findsOneWidget);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../goldens/plan-menu-row-phone.png'),
       );
     });
 

@@ -277,12 +277,18 @@ class TodaysPlan extends ChangeNotifier {
         on.version == entry.version;
   }
 
-  /// The entry Next in plan would send: the one after what is on the
-  /// screens, or, when nothing from the plan is, the first not shown yet.
+  /// The entry Next in plan would send: the first one after what is on the
+  /// screens that has not been shown yet, else the first not shown yet
+  /// anywhere in the plan. Null when everything has been shown, so a row is
+  /// never both done and next.
   PlanEntry? nextUp() {
     final shown = items;
     final at = shown.indexWhere(isOnScreens);
-    if (at >= 0) return at + 1 < shown.length ? shown[at + 1] : null;
+    if (at >= 0) {
+      for (var i = at + 1; i < shown.length; i++) {
+        if (!shown[i].shown) return shown[i];
+      }
+    }
     for (final e in shown) {
       if (!e.shown) return e;
     }
