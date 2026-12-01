@@ -1389,10 +1389,9 @@ void main() {
         await settle(t);
         expect(c.lyrics.beyond, isTrue);
         expect(t.widget<Text>(status).data, 'Zechariah 1:9-10 · verse 11');
-        expect(
-          find.textContaining('Beyond the passage you asked for'),
-          findsOneWidget,
-        );
+        // A small tag on the status line; the old note is gone.
+        expect(find.text('Beyond the passage'), findsOneWidget);
+        expect(find.textContaining('Next and Previous carry on'), findsNothing);
         // No slide card is live or dashed next beyond the passage.
         expect(find.byKey(const ValueKey('lyrics-slide-0')), findsOneWidget);
         await t.tap(find.byKey(const ValueKey('lyrics-next')));
@@ -1633,9 +1632,11 @@ void main() {
       final look = find.byKey(const ValueKey('lyrics-look-header'));
       final verses = find.byKey(const ValueKey('lyrics-verses-per-slide'));
       final phone = narrow.evaluate().isNotEmpty;
-      if (phone && look.evaluate().isEmpty) {
-        await t.scrollUntilVisible(look, 300, scrollable: narrow.first);
-        await t.drag(narrow.first, const Offset(0, -120));
+      if (phone) {
+        // The strip sits in the card, built before it is in view.
+        await t.ensureVisible(look);
+        // Clear of the page's top bar, as a person scrolls it.
+        await t.drag(narrow.first, const Offset(0, 150));
         await settle(t);
       }
       await t.tap(look);

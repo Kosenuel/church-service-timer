@@ -33,6 +33,19 @@ const standbyChoices = {
   'sermon': 'Sermon title',
 };
 
+/// What Panic can show, in the order the choosers list them. Automatic is
+/// today's order (the logo if there is one, else the sermon title if one
+/// is typed, else Welcome) and is what nothing saved reads as. Black puts
+/// the screens to black, as the Black button does.
+const panicChoices = {
+  'auto': 'Automatic',
+  'logo': 'Logo',
+  'sermon': 'Sermon title',
+  'welcome': 'Welcome',
+  'clock': 'Clock',
+  'black': 'Black',
+};
+
 /// The longest sermon title the Standby row takes.
 const standbyTitleLimit = 100;
 
@@ -1039,6 +1052,10 @@ class LyricsLook {
   /// What the screens showing Slides show after Clear: a key of
   /// [standbyChoices]. One setting for the whole app.
   final String standby;
+
+  /// What Panic shows: a key of [panicChoices]. One setting for the whole
+  /// app, kept and backed up as [standby] is.
+  final String panic;
   final int dim;
 
   /// A soft drop shadow behind every word on the slides, so they stay
@@ -1055,6 +1072,7 @@ class LyricsLook {
     this.motion = 'gentle',
     this.versesPerSlide = 'fill',
     this.standby = 'countdown',
+    this.panic = 'auto',
     this.shadow = true,
     this.toSecond = true,
     this.toWeb = true,
@@ -1073,6 +1091,7 @@ class LyricsLook {
     String? motion,
     String? versesPerSlide,
     String? standby,
+    String? panic,
     bool? shadow,
     bool? toSecond,
     bool? toWeb,
@@ -1086,6 +1105,7 @@ class LyricsLook {
     motion: motion ?? this.motion,
     versesPerSlide: versesPerSlide ?? this.versesPerSlide,
     standby: standby ?? this.standby,
+    panic: panic ?? this.panic,
     shadow: shadow ?? this.shadow,
     toSecond: toSecond ?? this.toSecond,
     toWeb: toWeb ?? this.toWeb,
@@ -1103,6 +1123,7 @@ class LyricsLook {
     // and backed up exactly as before.
     if (versesPerSlide != 'fill') 'versesPerSlide': versesPerSlide,
     if (standby != 'countdown') 'standby': standby,
+    if (panic != 'auto') 'panic': panic,
     if (!shadow) 'shadow': false,
     'second': toSecond,
     'web': toWeb,
@@ -1151,6 +1172,7 @@ class LyricsLook {
         versesPerSlideChoices.containsKey,
       ),
       standby: pick<String>('standby', d.standby, standbyChoices.containsKey),
+      panic: pick<String>('panic', d.panic, panicChoices.containsKey),
       shadow: pick<bool>('shadow', d.shadow, (_) => true),
       toSecond: pick<bool>('second', d.toSecond, (_) => true),
       toWeb: pick<bool>('web', d.toWeb, (_) => true),

@@ -2,6 +2,7 @@ import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
+import 'package:church_service_timer/lyrics/screens_now_parts.dart';
 import 'package:church_service_timer/lyrics/slides_parts.dart';
 import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/web_stage/web_stage_server.dart';
@@ -54,10 +55,10 @@ void expectWhole(WidgetTester t, Finder text, String reason) {
   }
 }
 
-/// The row whose header has the keyboard, by its key.
+/// The cell of the settings strip that has the keyboard, by its key.
 String? focusedRow() {
   final context = FocusManager.instance.primaryFocus?.context;
-  final key = context?.findAncestorWidgetOfExactType<SlidesFold>()?.key;
+  final key = context?.findAncestorWidgetOfExactType<SlidesSettingCell>()?.key;
   return key is ValueKey<String> ? key.value : null;
 }
 
@@ -74,14 +75,10 @@ void main() {
     await BibleLibrary.load();
   });
 
-  group('the four buttons', () {
-    testWidgets('stay on one row at one height at every size and text scale', (
-      t,
-    ) async {
+  group('the buttons', () {
+    testWidgets('Previous and Next on one row, the four quiet ones in one '
+        'strip, at every size and text scale', (t) async {
       for (final (size, desktop) in const [
-        (Size(360, 780), false),
-        (Size(780, 360), false),
-        (Size(1024, 768), true),
         (Size(1366, 768), true),
         (Size(1920, 1080), true),
       ]) {
@@ -97,44 +94,97 @@ void main() {
           await settle(t);
           final why = '$size ×$scale';
           expect(t.takeException(), isNull, reason: why);
-          final rects = [
-            for (final b in ['previous', 'next', 'clear', 'black'])
+          final previous = t.getRect(find.byKey(k('lyrics-previous')));
+          final next = t.getRect(find.byKey(k('lyrics-next')));
+          expect(next.top, moreOrLessEquals(previous.top), reason: why);
+          expect(next.height, moreOrLessEquals(previous.height), reason: why);
+          expect(next.left, greaterThan(previous.right), reason: why);
+          expect(next.width, greaterThan(previous.width * 2), reason: why);
+          // The strip: four equal cells at one height, under the two.
+          final cells = [
+            for (final b in ['clear', 'black', 'panic', 'back'])
               t.getRect(find.byKey(k('lyrics-$b'))),
           ];
-          for (final r in rects) {
-            expect(r.top, moreOrLessEquals(rects.first.top), reason: why);
-            expect(r.height, moreOrLessEquals(rects.first.height), reason: why);
-          }
-          // Left to right, and Next the widest.
-          for (var i = 1; i < rects.length; i++) {
-            expect(rects[i].left, greaterThan(rects[i - 1].right), reason: why);
-          }
-          for (final i in [0, 2, 3]) {
-            expect(rects[1].width, greaterThan(rects[i].width), reason: why);
+          for (final r in cells) {
+            expect(r.top, moreOrLessEquals(cells.first.top), reason: why);
+            expect(r.height, moreOrLessEquals(cells.first.height), reason: why);
+            expect(r.width, moreOrLessEquals(cells.first.width), reason: why);
+            expect(r.top, greaterThan(next.bottom), reason: why);
           }
           await t.pumpWidget(const SizedBox());
         }
       }
     });
 
-    testWidgets('show their keys on a computer, under the words', (t) async {
+    testWidgets('on a phone the six buttons are along the bottom, as before', (
+      t,
+    ) async {
+      for (final (size, scale) in const [
+        (Size(360, 780), 1.0),
+        (Size(360, 780), 1.6),
+        (Size(780, 360), 1.0),
+        (Size(1024, 768), 1.0),
+      ]) {
+        final c = await openLyrics(
+          t,
+          size: size,
+          desktop: false,
+          textScale: scale,
+        );
+        c.lyrics.show('amazing', 1);
+        await settle(t);
+        final why = '$size ×$scale';
+        expect(t.takeException(), isNull, reason: why);
+        final rects = [
+          for (final b in ['previous', 'next', 'clear', 'black'])
+            t.getRect(find.byKey(k('lyrics-$b'))),
+        ];
+        for (final r in rects) {
+          expect(r.top, moreOrLessEquals(rects.first.top), reason: why);
+          expect(r.height, moreOrLessEquals(rects.first.height), reason: why);
+        }
+        for (var i = 1; i < rects.length; i++) {
+          expect(rects[i].left, greaterThan(rects[i - 1].right), reason: why);
+        }
+        for (final i in [0, 2, 3]) {
+          expect(rects[1].width, greaterThan(rects[i].width), reason: why);
+        }
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('show their keys on a computer', (t) async {
       await openLyrics(t);
-      final row = find.byKey(k('lyrics-transport'));
-      for (final word in ['Previous', 'Next', 'Clear', 'Black']) {
+      final go = find.byKey(k('lyrics-transport'));
+      final strip = find.byKey(k('lyrics-safety'));
+      for (final (row, word) in [
+        (go, 'Previous'),
+        (go, 'Next'),
+        (strip, 'Clear'),
+        (strip, 'Black'),
+        (strip, 'Panic'),
+        (strip, 'Go back'),
+      ]) {
         expect(
           find.descendant(of: row, matching: find.text(word)),
           findsOneWidget,
+          reason: word,
         );
       }
-      for (final key in ['or Space', 'Esc', 'B']) {
+      for (final (row, key) in [
+        (go, 'Space'),
+        (strip, 'Esc'),
+        (strip, 'B'),
+        (strip, 'P'),
+        (strip, 'Backspace'),
+      ]) {
         expect(
           find.descendant(of: row, matching: find.text(key)),
           findsOneWidget,
           reason: key,
         );
       }
-      // The keys go before the words get small: none on a narrow phone
-      // with large text, and still one row (checked above).
+      // On a phone there are no key hints.
       await t.pumpWidget(const SizedBox());
       await openLyrics(
         t,
@@ -144,25 +194,25 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byKey(k('lyrics-transport')),
+          of: find.byKey(k('lyrics-bar')),
           matching: find.text('Esc'),
         ),
         findsNothing,
       );
     });
 
-    testWidgets('Black shows as on while the screens are black', (t) async {
+    testWidgets('Black shows as lit while the screens are black', (t) async {
       final c = await openLyrics(t);
       c.lyrics.show('amazing', 0);
       await settle(t);
       await t.tap(find.byKey(k('lyrics-black')));
       await settle(t);
       expect(c.lyrics.black, isTrue);
-      final black = t.widget<ButtonStyleButton>(find.byKey(k('lyrics-black')));
+      final black = t.widget<TextButton>(find.byKey(k('lyrics-black')));
       expect(
-        black.style?.backgroundColor?.resolve({}),
-        Colors.black,
-        reason: 'black, as the screens are',
+        black.style?.backgroundColor?.resolve({})?.a,
+        greaterThan(0),
+        reason: 'filled, as the one in force',
       );
       final handle = t.ensureSemantics();
       expect(
@@ -201,7 +251,8 @@ void main() {
 
       c.lyrics.show('amazing', 1);
       await settle(t);
-      expect(t.widget<Text>(status).data, 'Amazing Grace · Verse 2 · 2 of 4');
+      expect(t.widget<Text>(status).data, 'Amazing Grace · Verse 2');
+      expect(t.widget<Text>(find.byKey(k('lyrics-position'))).data, '2 of 4');
       c.lyrics.toggleBlack();
       await settle(t);
       expect(t.widget<Text>(status).data, 'Black on the screens');
@@ -210,7 +261,7 @@ void main() {
       await settle(t);
       expect(
         t.widget<Text>(status).data,
-        'Amazing Grace · Verse 2 · 2 of 4 · on no screen',
+        'Amazing Grace · Verse 2 · on no screen',
       );
       expect(t.takeException(), isNull);
     });
@@ -258,9 +309,9 @@ void main() {
   // Tall, so every row and its controls are built without scrolling.
   const tall = Size(1366, 1700);
 
-  group('rows that fold open', () {
-    testWidgets('Background and Look start closed, open in place, and are '
-        'remembered on this device only', (t) async {
+  group('the strip of settings', () {
+    testWidgets('Background and Look start closed, open in place one at a '
+        'time, and are not remembered', (t) async {
       final c = await openLyrics(t, size: tall, running: false);
       for (final row in ['lyrics-background-row', 'lyrics-look']) {
         expect(find.byKey(k('$row-header')), findsOneWidget);
@@ -268,42 +319,41 @@ void main() {
       }
       // Closed, each says what is chosen.
       expect(find.text('Mountain dusk'), findsOneWidget);
-      expect(find.byKey(k('lyrics-bg-swatch')), findsOneWidget);
       expect(
         find.text('Dim 40% · Medium · Centre · Gentle · Countdown'),
         findsOneWidget,
       );
 
       await openRow(t, 'lyrics-background-row');
-      await openRow(t, 'lyrics-look');
       expect(find.byKey(k('lyrics-background-row-body')), findsOneWidget);
+      await openRow(t, 'lyrics-look');
       expect(find.byKey(k('lyrics-look-body')), findsOneWidget);
-      expect(c.state.slidesOpen, {'background', 'look'});
+      expect(
+        find.byKey(k('lyrics-background-row-body')),
+        findsNothing,
+        reason: 'one section at a time',
+      );
       expect(t.takeException(), isNull);
 
-      // Kept with this device's saved state, read back after a restart.
-      expect(AppState.fromJson(c.state.toJson()).slidesOpen, {
-        'background',
-        'look',
-      });
-      // Leaving the page and coming back finds them as they were.
+      // Kept in memory while the app runs, never saved: a section that was
+      // open is still open on coming back, and nothing is written.
       await home(t).goToPage(0);
       await settle(t);
       await home(t).goToPage(lyricsPage);
       await settle(t);
-      expect(find.byKey(k('lyrics-background-row-body')), findsOneWidget);
-      expect(find.byKey(k('lyrics-look-body')), findsOneWidget);
+      expect(c.state.slidesOpen, isEmpty);
+      expect(
+        find.byKey(k('lyrics-look-body')),
+        findsOneWidget,
+        reason: 'still open while the app is',
+      );
+      await openRow(t, 'lyrics-look');
+      expect(find.byKey(k('lyrics-look-body')), findsNothing);
 
-      // Not in a backup, and restoring one leaves them alone.
+      // Not in a backup, and the tab is still kept apart.
       final backup = exportBackup(c.state, c.now);
       expect(backup, isNot(contains('slidesOpen')));
       expect(backup, isNot(contains('slidesTab')));
-      expect(await c.restoreBackup(importBackup(backup, c.now)), isTrue);
-      expect(c.state.slidesOpen, {'background', 'look'});
-
-      await openRow(t, 'lyrics-look');
-      expect(find.byKey(k('lyrics-look-body')), findsNothing);
-      expect(c.state.slidesOpen, {'background'});
     });
 
     test(
@@ -405,7 +455,10 @@ void main() {
       );
       await t.tap(find.byKey(k('lyrics-bg-group-people')));
       await settle(t);
-      expect(find.byKey(k('lyrics-bg-photo:worship-crowd-hands')), findsOne);
+      expect(
+        find.byKey(k('lyrics-bg-photo:worship-crowd-hands')),
+        findsOneWidget,
+      );
       await t.tap(find.byKey(k('lyrics-bg-group-yours')));
       await settle(t);
       expect(find.byKey(k('lyrics-bg-own')), findsOneWidget);
@@ -443,10 +496,7 @@ void main() {
       });
       await settle(t);
       expect(
-        find.descendant(
-          of: header,
-          matching: find.text('No screens are showing slides'),
-        ),
+        find.descendant(of: header, matching: find.text('None showing slides')),
         findsOneWidget,
       );
       // One tap fixes it, in the row and beside the status line.
@@ -876,18 +926,11 @@ void main() {
       );
     });
 
-    testWidgets('a phone, the rows closed', (t) async {
+    testWidgets('a phone, the settings strip closed', (t) async {
       await page(t, size: const Size(360, 780), desktop: false);
-      await t.scrollUntilVisible(
-        find.byKey(k('lyrics-look-header')),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byKey(k('lyrics-column-narrow')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      await t.ensureVisible(find.byKey(k('lyrics-look-header')));
+      // The strip and what is above it, clear of the page's top bar.
+      await t.drag(find.byKey(k('lyrics-column-narrow')), const Offset(0, 330));
       await settle(t);
       expect(t.takeException(), isNull);
       await expectLater(
@@ -898,16 +941,9 @@ void main() {
 
     testWidgets('a phone with large text', (t) async {
       await page(t, size: const Size(360, 780), desktop: false, scale: 1.6);
-      await t.scrollUntilVisible(
-        find.byKey(k('lyrics-look-header')),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byKey(k('lyrics-column-narrow')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      await t.ensureVisible(find.byKey(k('lyrics-look-header')));
+      // The strip and what is above it, clear of the page's top bar.
+      await t.drag(find.byKey(k('lyrics-column-narrow')), const Offset(0, 330));
       await settle(t);
       expect(t.takeException(), isNull);
       await expectLater(

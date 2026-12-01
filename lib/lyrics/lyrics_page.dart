@@ -10,6 +10,7 @@ import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
+import 'package:church_service_timer/lyrics/screens_now_parts.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/scripture_search_ui.dart';
 import 'package:church_service_timer/lyrics/slides_parts.dart';
@@ -99,6 +100,11 @@ extension LyricsPageViews on HomeState {
       case LyricsKey.previous:
         l.previous(selected: l.selectedId);
       case LyricsKey.clear:
+        // Esc first closes the section of settings that is open.
+        if (l.paneSection != null) {
+          l.setPaneSection(null);
+          return true;
+        }
         if (!l.showing && !l.panicking) return false;
         l.clear();
       case LyricsKey.black:
@@ -211,7 +217,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     'all': 'All',
   };
 
-  /// Which Library tab shows and which rows are open. Read from this
+  /// Which Library tab shows. Read from this
   /// device's saved state when the page opens and saved on each change,
   /// but used from here, so a tap shows at once even while a save is
   /// under way.
@@ -220,14 +226,20 @@ class _LyricsPanelState extends State<LyricsPanel>
     vsync: this,
     initialIndex: math.max(0, _tabs.indexOf(c.state.slidesTab)),
   )..addListener(_tabChanged);
-  late final Set<String> _open = {...c.state.slidesOpen};
-
-  /// The Screens row's choices, open until closed again; not remembered.
-  bool _screensOpen = false;
 
   /// A short window (a laptop at 1366 x 768): the output pane is set a
   /// little closer, so everything in it is in view without scrolling.
   bool _short = false;
+
+  /// The section of settings open under the strip, and which one was seen
+  /// last: a section that has just opened is scrolled into view, as it
+  /// opens below the buttons, off the bottom of a short window.
+  final _sectionKey = GlobalKey();
+  String? _sectionSeen;
+
+  /// Whether the page has its three columns (and so the pane has its own
+  /// buttons) or is the phone's one column with the bar along the bottom.
+  bool _wideNow = true;
 
   /// The background group shown in the picker; at first the current
   /// background's.
@@ -267,12 +279,6 @@ class _LyricsPanelState extends State<LyricsPanel>
     setState(() {});
     final kind = _kind;
     unawaited(_remember((d) => d.slidesTab = kind));
-  }
-
-  void _toggle(String row) {
-    setState(() => _open.contains(row) ? _open.remove(row) : _open.add(row));
-    final open = {..._open};
-    unawaited(_remember((d) => d.slidesOpen = open));
   }
 
   /// Saves a choice kept on this device only, after any save already under
@@ -450,6 +456,7 @@ class _LyricsPanelState extends State<LyricsPanel>
   }
 
   Widget _wideLayout(BoxConstraints space) {
+    _wideNow = true;
     _short = space.maxHeight < 700;
     return _wideColumns(space);
   }
@@ -487,39 +494,18 @@ class _LyricsPanelState extends State<LyricsPanel>
         const SizedBox(width: 14),
         Expanded(
           flex: 115,
-          child: _column('screens', padding: _short ? 12 : 16, [
-            _label('On the screens now', gap: _short ? 6 : 10),
-            // On a short window the preview is kept narrower (400 wide
-            // up to 900 high, 336 on a laptop at 768), so the buttons,
-            // what Next will show and the rows that fold are all in
-            // view without scrolling.
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: _short
-                      ? 336
-                      : space.maxHeight < 900
-                      ? 400
-                      : double.infinity,
-                ),
-                child: _preview(),
-              ),
-            ),
-            _status(),
-            const SlidesHairline(),
-            SizedBox(height: _short ? 8 : 12),
-            _nextBox(),
-            SizedBox(height: _short ? 8 : 10),
-            _controls(),
-            SizedBox(height: _short ? 6 : 12),
-            ..._rows(),
-          ]),
+          child: _column(
+            'screens',
+            padding: _short ? 12 : 16,
+            _screensNow(wide: true, space: space),
+          ),
         ),
       ],
     ),
   );
 
   Widget _narrow(BoxConstraints space) {
+    _wideNow = false;
     final columns = space.maxWidth >= 700 ? 3 : 2;
     _bible.openSheet = _openSearch;
     return Column(
@@ -543,23 +529,7 @@ class _LyricsPanelState extends State<LyricsPanel>
               AppPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: ConstrainedBox(
-                        // Sideways on a phone, a preview the whole width
-                        // would push the slides off the screen.
-                        constraints: BoxConstraints(
-                          maxWidth: math.max(
-                            240,
-                            MediaQuery.sizeOf(context).height * .9,
-                          ),
-                        ),
-                        child: _preview(),
-                      ),
-                    ),
-                    _status(),
-                    _nextBox(),
-                  ],
+                  children: _screensNow(wide: false, space: space),
                 ),
               ),
               const SizedBox(height: 12),
@@ -585,17 +555,6 @@ class _LyricsPanelState extends State<LyricsPanel>
                     _slides(columns: columns),
                     _tip(),
                   ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              AppPanel(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: _rows(first: true),
                 ),
               ),
             ],
@@ -1489,9 +1448,19 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
-  /// One line, never wrapped: what is on the screens and where in it.
+  /// What the pane's state pill says: a slide is up (LIVE), the screens
+  /// are black, or they are on a standby screen (cleared, Panic, or
+  /// nothing put up yet).
+  PaneState get _paneState {
+    final l = c.lyrics;
+    if (l.black) return PaneState.black;
+    return l.slide != null ? PaneState.live : PaneState.standby;
+  }
+
+  /// One line, never wrapped: what is on the screens at the left and where
+  /// in it at the right; past a passage a small tag says so.
   Widget _status() {
-    final l = c.lyrics, colors = appColors(context);
+    final l = c.lyrics;
     final on = l.showing;
     final item = l.item, index = l.index;
     final slides = item == null ? const <LyricSlide>[] : l.slidesOf(item);
@@ -1499,10 +1468,9 @@ class _LyricsPanelState extends State<LyricsPanel>
     // A Bible slide says what was asked for and what is showing, as the
     // screens' footer does.
     final scripture = slide != null && slide.passage.isNotEmpty;
-    final where = scripture
-        ? ' · ${slide.shown}'
-        : item != null && index != null && slides.length > 1
-        ? ' · ${index + 1} of ${slides.length}'
+    final position =
+        !l.black && item != null && index != null && slides.length > 1
+        ? '${index + 1} of ${slides.length}'
         : '';
     // Cleared or panicked, with a standby screen drawn (Countdown is the
     // timer as it always was).
@@ -1511,78 +1479,142 @@ class _LyricsPanelState extends State<LyricsPanel>
         ? ' · on no screen'
         : '';
     final text = l.black
-        ? 'Black on the screens$nowhere'
+        ? l.panicking
+              ? 'Panic · Black$nowhere'
+              : 'Black on the screens$nowhere'
         : on
-        ? '${scripture ? item!.title : l.statusLine}$where$nowhere'
+        ? '${scripture ? '${item!.title} · ${slide.shown}' : l.statusLine}$nowhere'
         : standby
         ? '${l.panicking ? 'Panic' : 'Standby'} · ${standbyChoices[l.standbyKind]}$nowhere'
         : c.state.session.active
         ? 'Showing the countdown'
         : 'No slide on the screens';
-    final row = Padding(
-      padding: EdgeInsets.symmetric(vertical: _short ? 6 : 10),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: (on && !l.black) || standby ? colors.error : colors.muted,
-              boxShadow: (on && !l.black) || standby
-                  ? [
-                      BoxShadow(
-                        color: colors.error.withValues(alpha: .25),
-                        spreadRadius: 3,
-                      ),
-                    ]
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              key: const ValueKey('lyrics-status'),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: _short ? 2 : 4),
+      child: SlidesStatusLine(
+        text: text,
+        position: position,
+        beyond: l.beyond && !l.black,
       ),
     );
-    // Past the end of the passage that was asked for, said plainly.
-    final note = l.beyond && !l.black
-        ? Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Text(
-              'Beyond the passage you asked for. Next and Previous carry on one verse at a time.',
-              key: const ValueKey('lyrics-beyond'),
-              style: TextStyle(fontSize: 13, color: colors.warning),
-            ),
-          )
-        : null;
-    if (c.screens.slideGroups.isNotEmpty) {
-      return note == null
-          ? row
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [row, note],
-            );
-    }
-    // Beside the status, where the operator looks while clicking slides.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        row,
-        ?note,
+  }
+
+  /// The slide marks under the picture: one for each slide of what is on
+  /// the screens, or of what is chosen in the Library.
+  Widget _marks() {
+    final l = c.lyrics;
+    final item = l.item ?? selected;
+    final slides = item == null ? const <LyricSlide>[] : l.slidesOf(item);
+    final live = l.slide != null && !l.black;
+    return SlideMarks(
+      names: [
+        for (var i = 0; i < slides.length; i++)
+          slides[i].label.isEmpty ? 'Slide ${i + 1}' : slides[i].label,
+      ],
+      lit: live ? l.index : null,
+      allPast: live && l.beyond,
+      onGo: item == null || !enabled
+          ? null
+          : (n) {
+              _takeKeys();
+              l.show(item.id, n);
+            },
+    );
+  }
+
+  /// The pane's header button: where slides go.
+  ({String where, bool none}) get _where {
+    final names = [for (final g in c.screens.slideGroups) g.name];
+    return (
+      where: names.isEmpty
+          ? 'No screens'
+          : names.length == 1
+          ? names.first
+          : '${names.length} groups',
+      none: names.isEmpty,
+    );
+  }
+
+  /// Everything of the "On the screens now" pane, top to bottom. On the
+  /// phone the buttons are in the bar along the bottom, so they are left
+  /// out here.
+  List<Widget> _screensNow({
+    required bool wide,
+    required BoxConstraints space,
+  }) {
+    final l = c.lyrics;
+    final gap = _short ? 6.0 : 8.0;
+    final where = _where;
+    // On a short window (a laptop at 1366 x 768) the preview is kept
+    // narrower (400 wide up to 900 high, 336 on a laptop at 768), so the
+    // whole pane is in view without scrolling.
+    final maxPicture = !wide
+        ? math.max(240.0, MediaQuery.sizeOf(context).height * .9)
+        : _short
+        ? 336.0
+        : space.maxHeight < 900
+        ? 400.0
+        : double.infinity;
+    return [
+      SlidesPaneHeader(
+        state: _paneState,
+        where: where.where,
+        noScreens: where.none,
+        open: l.paneSection == 'screens',
+        onWhere: () => l.togglePaneSection('screens'),
+      ),
+      SizedBox(height: gap),
+      Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxPicture),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SlidesPreviewFrame(
+                live: _paneState == PaneState.live,
+                child: _preview(),
+              ),
+              SizedBox(height: _short ? 2 : 4),
+              _marks(),
+              _status(),
+            ],
+          ),
+        ),
+      ),
+      if (c.screens.slideGroups.isEmpty)
         _noGroupsFix(
           key: const ValueKey('lyrics-no-groups-top'),
           button: const ValueKey('lyrics-fix-groups-top'),
         ),
+      SizedBox(height: gap),
+      _nextBox(),
+      if (wide) ...[
+        SizedBox(height: gap),
+        SlidesGoRow(
+          enabled: enabled,
+          keyHints: widget.keyHints,
+          onPrevious: _previous,
+          onNext: _next,
+        ),
+        SizedBox(height: _short ? 6 : 8),
+        SlidesOffStrip(
+          enabled: enabled,
+          keyHints: widget.keyHints,
+          canGoBack: l.canGoBack,
+          canClear: l.showing || l.panicking,
+          cleared: l.standingBy && !l.panicking,
+          black: l.black,
+          panicking: l.panicking,
+          onClear: l.clear,
+          onBlack: l.toggleBlack,
+          onPanic: l.panic,
+          onPanicChoose: () => l.setPaneSection('panic'),
+          onBack: l.goBack,
+        ),
       ],
-    );
+      SizedBox(height: _short ? 8 : 12),
+      ..._settings(),
+    ];
   }
 
   void _previous() => c.lyrics.previous(selected: c.lyrics.selectedId);
@@ -1607,6 +1639,8 @@ class _LyricsPanelState extends State<LyricsPanel>
       keyHints: widget.keyHints,
       onBack: l.goBack,
       onPanic: l.panic,
+      onPanicChoose: _wideNow ? () => l.setPaneSection('panic') : _panicSheet,
+      panicking: l.panicking,
     );
     // A phone on its side has no height to spare: all six in one row.
     if (oneRow) {
@@ -1639,12 +1673,12 @@ class _LyricsPanelState extends State<LyricsPanel>
     if (n != null) {
       final s = n.slide;
       if (n.starts) {
-        title = 'Next: ${n.item.title}';
+        title = n.item.title;
         detail = s.label.isEmpty || s.label == n.item.title
             ? 'The first slide'
             : 'Starts with ${s.label}';
       } else {
-        title = 'Next: ${s.label.isEmpty ? n.item.title : s.label}';
+        title = s.label.isEmpty ? n.item.title : s.label;
         detail = s.beyond
             ? 'After the passage you asked for'
             : n.item.kind == 'scripture'
@@ -1712,10 +1746,11 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   void _setLook(LyricsLook next) => unawaited(c.lyrics.setLook(next));
 
-  /// Screens, Background and Look: one row each, with a hairline
-  /// between, each opening in place. Background and Look are closed to
-  /// begin with and stay as this device left them.
-  List<Widget> _rows({bool first = false}) {
+  /// Screens, Background, Look and Standby as one strip of four cells,
+  /// each with its name and what is chosen now. One opens in place below
+  /// the strip at a time; the same cell again, or Esc, closes it. What
+  /// each holds is the same as when they were rows that fold open.
+  List<Widget> _settings() {
     final l = c.lyrics, look = l.look, colors = appColors(context);
     final muted = TextStyle(fontSize: 12, color: colors.muted);
     final second = c.secondScreen;
@@ -1726,30 +1761,89 @@ class _LyricsPanelState extends State<LyricsPanel>
         showsSlides(c.screens.groupOf(thisScreenKey).show) &&
         !second.host.open;
     final names = _targetNames();
+    final open = l.paneSection;
+    SlidesSettingCell cell(
+      String id,
+      String key,
+      String name,
+      String value, {
+      Color? color,
+    }) => SlidesSettingCell(
+      key: ValueKey(key),
+      headerKey: ValueKey('$key-header'),
+      name: name,
+      value: value,
+      open: open == id,
+      valueColor: color,
+      onTap: () => l.togglePaneSection(id),
+    );
+    final body = switch (open) {
+      'screens' => _groupsBody(muted),
+      'background' => _backgrounds(muted),
+      'look' => _lookControls(muted),
+      'standby' => _standbyControls(muted),
+      'panic' => _panicChooser(muted, done: () => l.setPaneSection(null)),
+      _ => null,
+    };
+    if (open != _sectionSeen) {
+      _sectionSeen = open;
+      if (open != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final shown = _sectionKey.currentContext;
+          if (!mounted || shown == null || !shown.mounted) return;
+          // Only the pane's own scroll moves, never the page's.
+          final box = shown.findRenderObject();
+          final scroll = Scrollable.maybeOf(shown);
+          if (box != null && scroll != null) {
+            unawaited(
+              scroll.position.ensureVisible(
+                box,
+                duration: reduceAppMotion(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+              ),
+            );
+          }
+        });
+      }
+    }
+    final bodyKey = switch (open) {
+      'screens' => 'lyrics-screens-row',
+      'background' => 'lyrics-background-row',
+      'look' => 'lyrics-look',
+      'standby' => 'lyrics-standby',
+      _ => 'lyrics-panic-chooser',
+    };
     return [
-      if (!first) const SlidesHairline(),
-      SlidesFold(
-        dense: _short,
-        key: const ValueKey('lyrics-screens-row'),
-        name: 'Screens',
-        value: names.isEmpty
-            ? 'No screens are showing slides'
-            : names.join(' · '),
-        valueColor: names.isEmpty ? colors.warning : null,
-        open: _screensOpen,
-        onToggle: () => setState(() => _screensOpen = !_screensOpen),
-        body: _groupsBody(muted),
+      SlidesSettingsStrip(
+        cells: [
+          cell(
+            'screens',
+            'lyrics-screens-row',
+            'Screens',
+            names.isEmpty ? 'None showing slides' : names.join(' · '),
+            color: names.isEmpty ? colors.warning : null,
+          ),
+          cell(
+            'background',
+            'lyrics-background-row',
+            'Background',
+            lyricBackgroundName(look.background),
+          ),
+          cell('look', 'lyrics-look', 'Look', lyricLookSummary(look)),
+          cell('standby', 'lyrics-standby', 'Standby', _standbySummary()),
+        ],
       ),
-      // Said even with the row closed: a slide would reach no screen.
+      // Said even with the strip closed: a slide would reach no screen.
       if (names.isEmpty)
         _noGroupsFix(
           key: const ValueKey('lyrics-no-groups'),
           button: const ValueKey('lyrics-fix-groups'),
         ),
-      // Said even with the row closed: the slides are not being seen.
+      // Said even with the strip closed: the slides are not being seen.
       if (secondShut)
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Wrap(
             spacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1764,41 +1858,120 @@ class _LyricsPanelState extends State<LyricsPanel>
             ],
           ),
         ),
-      const SlidesHairline(),
-      SlidesFold(
-        dense: _short,
-        key: const ValueKey('lyrics-background-row'),
-        name: 'Background',
-        value: lyricBackgroundName(look.background),
-        swatch: LyricBackgroundSwatch(
-          key: const ValueKey('lyrics-bg-swatch'),
-          thumb: LyricBackgroundTile.thumb(look.background),
+      if (body != null)
+        Padding(
+          key: _sectionKey,
+          padding: const EdgeInsets.only(top: 8),
+          child: Container(
+            key: ValueKey('$bodyKey-body'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colors.input,
+              border: Border.all(color: colors.border),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: body,
+          ),
         ),
-        open: _open.contains('background'),
-        onToggle: () => _toggle('background'),
-        body: _backgrounds(muted),
-      ),
-      const SlidesHairline(),
-      SlidesFold(
-        dense: _short,
-        key: const ValueKey('lyrics-look'),
-        name: 'Look',
-        value: lyricLookSummary(look),
-        open: _open.contains('look'),
-        onToggle: () => _toggle('look'),
-        body: _lookControls(muted),
-      ),
-      const SlidesHairline(),
-      SlidesFold(
-        dense: _short,
-        key: const ValueKey('lyrics-standby'),
-        name: 'Standby',
-        value: _standbySummary(),
-        open: _open.contains('standby'),
-        onToggle: () => _toggle('standby'),
-        body: _standbyControls(muted),
-      ),
     ];
+  }
+
+  /// A phone has no room for the Panic choice in the pane, which scrolls
+  /// off while the bar stays: it opens as a sheet from the bottom.
+  void _panicSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: AnimatedBuilder(
+            animation: c,
+            builder: (_, _) => _panicChooser(
+              TextStyle(fontSize: 12, color: appColors(sheet).muted),
+              done: () => Navigator.of(sheet).pop(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// What Panic would show for the choice made, in words: and, when that
+  /// choice cannot be shown, what it falls back to.
+  String _panicNote() {
+    final l = c.lyrics, choice = l.look.panic, shown = l.panicShown(choice);
+    String name(String kind) => standbyChoices[kind] ?? 'Black';
+    if (choice == 'auto') {
+      return 'Automatic: the logo if one is set, otherwise the sermon title, otherwise Welcome. Panic shows ${name(shown)} now.';
+    }
+    if (shown == choice) {
+      return 'Panic will show ${name(shown)}. Choosing here does not change the screens.';
+    }
+    final why = choice == 'logo'
+        ? 'no logo is set'
+        : 'no sermon title is typed';
+    return '${panicChoices[choice]} cannot show yet, because $why. Panic shows ${name(shown)} instead, as Automatic does.';
+  }
+
+  /// The choice of what Panic shows: Automatic, Logo, Sermon title, Welcome,
+  /// Clock or Black. [prefix] keeps the keys of the two places it is shown
+  /// apart.
+  Widget _panicChips(String prefix) {
+    final l = c.lyrics, look = l.look;
+    return Wrap(
+      key: ValueKey('$prefix-choices'),
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final e in panicChoices.entries)
+          ChoiceChip(
+            key: ValueKey('$prefix-${e.key}'),
+            label: Text(e.value),
+            selected: look.panic == e.key,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: const StadiumBorder(),
+            onSelected: enabled
+                ? (_) => _setLook(look.copyWith(panic: e.key))
+                : null,
+          ),
+      ],
+    );
+  }
+
+  /// "Panic shows", opened by holding Panic: the choice, and a note on
+  /// what it will do. Choosing does not change the screens.
+  Widget _panicChooser(TextStyle muted, {required VoidCallback done}) {
+    return Column(
+      key: const ValueKey('lyrics-panic-chooser'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Panic shows',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        _panicChips('lyrics-panic-choice'),
+        const SizedBox(height: 8),
+        Text(
+          _panicNote(),
+          key: const ValueKey('lyrics-panic-note'),
+          style: muted,
+        ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            key: const ValueKey('lyrics-panic-done'),
+            onPressed: done,
+            child: const Text('Done'),
+          ),
+        ),
+      ],
+    );
   }
 
   /// The Standby row's line: what the screens show after Clear, and when
@@ -1810,8 +1983,8 @@ class _LyricsPanelState extends State<LyricsPanel>
     return '$name · ${choice == 'logo' ? 'no logo yet' : 'no title typed'}';
   }
 
-  /// The Standby row opened: what the screens showing Slides show after
-  /// Clear, the sermon title, and what Panic shows.
+  /// The Standby section opened: what the screens showing Slides show
+  /// after Clear, the sermon title, and what Panic shows.
   Widget _standbyControls(TextStyle muted) {
     final l = c.lyrics, look = l.look;
     return Column(
@@ -1868,8 +2041,12 @@ class _LyricsPanelState extends State<LyricsPanel>
           onChanged: l.setSermonTitle,
         ),
         const SizedBox(height: 10),
+        Text('Panic (P) shows', style: muted),
+        const SizedBox(height: 6),
+        _panicChips('lyrics-standby-panic'),
+        const SizedBox(height: 6),
         Text(
-          'Panic (P) shows the logo, or the sermon title if there is no logo, or Welcome. Screens set to Slides and timer keep their timer. The LED sign never shows slides.',
+          '${_panicNote()} Screens set to Slides and timer keep their timer. The LED sign never shows slides.',
           key: const ValueKey('lyrics-standby-note'),
           style: muted,
         ),
