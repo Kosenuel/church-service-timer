@@ -54,6 +54,17 @@ Newest first. Each release links to its full guide in `docs/history/`. Dates are
   - **Scripture text always fits.** Slides are cut once by the host, so every screen shows the same verses on the same slide, and a screen of another shape scales the words down to fit. With the countdown in the corner, a Bible slide sits a little lower so it never touches it. Paired screens and web screens on an older version show the same words, with their verse numbers as before and the footer as one line naming the verses showing.
   - **Paste from another translation.** The Add row is now **+ Song** and **+ Announcement**, because searching finds and saves King James passages. On the **Bible verses** tab, **Paste from another translation** opens the paste box for a translation that does not come with the app (NLT, NIV, ESV). Passages you saved before still open with **Edit**.
 
+## 0.40.0-beta.3, 1/December/2026
+
+A third test version of 0.40. Please try these on the PC and phone before the real 0.40.0:
+
+- **Today's plan, tidied.** Each item is one line, with move up, move down, a menu and **Send** always showing (on a phone the move arrows are in the menu). Open a row's menu and the plan's menu at the top right. Check **NEXT** skips items already shown.
+- **On the screens now, tidied.** Look for **LIVE**, **STANDBY** or **BLACK** at the top, the bar of slide marks under the picture (click one to jump), and the strip of Clear, Black, Panic and Go back. Open Screens, Background, Look and Standby from the strip at the bottom; one opens at a time.
+- **Hold Panic.** A short press shows the panic screen. Press and hold it for half a second (or right-click on the PC) to choose what Panic shows. On a phone, hold Panic in the bar at the bottom. This has only been tried with simulated presses.
+- **Drop shadow.** Words on the screens now have a clearer shadow, on by default. Look at a slide on a bright picture, then turn **Drop shadow** off and on in **Look**. Say if you want it bolder.
+
+The full notes for these are under **Unreleased** above and move into 0.40.0.
+
 ## 0.40.0-beta.2, 30/November/2026
 
 A second test version of 0.40, with fixes for what the first one showed. Please try these on the PC and phone:
