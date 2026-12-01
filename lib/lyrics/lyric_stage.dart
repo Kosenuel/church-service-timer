@@ -21,13 +21,33 @@ Json? stageLyrics(Json data) {
 }
 
 /// The colours of a slide's words: light on the dark backgrounds, dark on
-/// Linen.
+/// Linen, and the drop shadow that keeps them readable.
 class LyricInk {
   final Color text, accent, detail;
   final List<Shadow> shadows;
   const LyricInk(this.text, this.accent, this.detail, this.shadows);
 
-  static LyricInk of(String background, double width) =>
+  /// The shadow behind light words: a soft wide one that lifts them off the
+  /// picture and a tight, slightly lower and darker one that keeps the
+  /// edges crisp on a bright part of it. Everything is a fraction of the
+  /// stage's [width], so it looks the same on a phone and on a hall screen.
+  static List<Shadow> shadowFor(double width) => [
+    Shadow(
+      color: const Color(0x99000000),
+      offset: Offset(0, width * .003),
+      blurRadius: width * .018,
+    ),
+    Shadow(
+      color: const Color(0xcc000000),
+      offset: Offset(0, width * .0015),
+      blurRadius: width * .004,
+    ),
+  ];
+
+  /// [shadow] is the Look's Drop shadow. Dark words on Linen have none
+  /// either way: a dark shadow under them only smudges, and the paper is
+  /// already plain.
+  static LyricInk of(String background, double width, {bool shadow = true}) =>
       lyricDarkInkBackgrounds.contains(background)
       ? const LyricInk(
           Color(0xff1b2420),
@@ -39,13 +59,7 @@ class LyricInk {
           Colors.white,
           const Color(0xfff5d88c),
           const Color(0xe6ffffff),
-          [
-            Shadow(
-              color: const Color(0xa6000000),
-              offset: Offset(0, width * .002),
-              blurRadius: width * .012,
-            ),
-          ],
+          shadow ? shadowFor(width) : const [],
         );
 }
 
@@ -396,7 +410,11 @@ class LyricStage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, space) {
         final size = space.biggest;
-        final ink = LyricInk.of(bg, size.width);
+        final ink = LyricInk.of(
+          bg,
+          size.width,
+          shadow: data['shadow'] != false,
+        );
         return Stack(
           key: const ValueKey('lyric-stage'),
           fit: StackFit.expand,
@@ -441,7 +459,7 @@ class LyricStage extends StatelessWidget {
     decoration: BoxDecoration(
       // In overtime the chip turns the stage's red with dark ink, as the
       // countdown's own screen does, so it is plain to see over any slide.
-      color: over ? StageColors.overtimeRed : const Color(0x8c000000),
+      color: over ? StageColors.overtimeRed : const Color(0x99000000),
       borderRadius: BorderRadius.circular(999),
     ),
     child: Padding(

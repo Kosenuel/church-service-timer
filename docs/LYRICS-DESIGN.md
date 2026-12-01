@@ -230,6 +230,43 @@ pieces laid out on their own).
 - Keys: each cell of the strip is one focusable button (Tab reaches it)
   that a screen reader hears as expanded or collapsed. Enter opens and
   closes it; Space does too while it has the keyboard
+- **On the screens now** (right; on a phone the preview card, the rows
+  card and the bar along the bottom): the preview; a one-line status
+  (`maxLines: 1`, never wrapped: "Amazing Grace · Verse 2 · 2 of 4",
+  "Psalm 23:1-3", "Black on the screens", with "· on no screen" when
+  no screen is chosen); one row of **Previous**, **Next** (widest,
+  filled), **Clear** and **Black** (black while on). The four never
+  wrap: the keys under the words are dropped first, then the four words
+  shrink together (to at most 60%, then a FittedBox). Above them a small
+  **Next box** shows the slide Next will put up (or says there is none),
+  and under them a second, shorter row holds **Go back** (Backspace) and
+  **Panic** (P). Then four rows with hairlines between:
+  - **Screens**: the chosen targets as text and **Change**, which opens
+    the existing Send to chips and note in place (not remembered). The
+    send-to state and logic are unchanged. "The second screen is not
+    showing" stays visible with the row closed.
+  - **Background**: a swatch, the background's name and a chevron; opens
+    to the picker with a chip for each group (Designs, Nature, People,
+    Your picture; the current background's group first), the tiles, the
+    note and Photo credits.
+  - **Look**: a summary built from the look ("Dim 70% · Medium · Centre
+    · Gentle · Countdown", "Not dimmed" on Linen, and "Two verses" and so
+    on when Verses per slide is not Fill the screen); opens to Dim, Text
+    size, **Verses per slide**, Align, Motion, **Drop shadow** and Countdown
+    in the corner (the last two are switches).
+  - **Standby**: the choice's name ("Welcome", or "Welcome · no logo yet");
+    opens to the five choices as chips, the note where to add a logo, the
+    sermon title box, what Panic shows and **Show it on the screens now**.
+  In a narrow card the value goes under the row's name.
+- Background, Look and Standby start closed; which are open is
+  `AppState.slidesOpen` (`background`, `look`, `standby`). Both it and the tab are
+  kept on this device only, like `dismissedHints`: removed in
+  `exportBackup`, untouched by a restore, and a missing or unknown value
+  reads as the default. The panel keeps its own copy, so a tap shows at
+  once even while a save is under way, and saves after it.
+- Keys: each row's header is one focusable button (Tab reaches it) that
+  a screen reader hears as expanded or collapsed. Enter opens and
+  closes it; Space does too while the header has the keyboard
   (`slidesFoldHasFocus`), and moves to the next slide everywhere else.
   The arrows, Esc, B, / and Ctrl+F work as before.
 
@@ -263,7 +300,10 @@ the simulator all show it the same way, whatever version they run.
   `motion` (`gentle` or `still`), `versesPerSlide` (`fill`, `1`, `2` or
   `3`; left out of the saved look while it is `fill`, and a missing or
   odd value reads as `fill`), and Send to: `second` (on), `web` (on),
-  `stage` (**off**), and `standby` (what the screens showing Slides show
+  `stage` (**off**), `shadow` (the Drop shadow, default on; left out of the
+  saved look while on, and a missing or odd value reads as on, so saved state
+  and backups from before it have the shadow, and neither version number
+  changes), and `standby` (what the screens showing Slides show
   after Clear; left out while `countdown`, and a missing or odd value reads
   as `countdown`).
 
@@ -326,6 +366,11 @@ slide, only without the two-part footer. Verse numbers still travel in the
 `text` as raised digits, as they always did. Web screens are given them by
 `webLyrics`, and their page draws the footer as the app does.
 
+`shadow` (optional boolean, the look's Drop shadow) is sent in the `lyrics`
+field and in `standby`. A screen that does not know it keeps the lighter single
+shadow it always drew; a screen given a snapshot without it draws the shadow.
+Web screens are sent `shadow` by `webLyrics` and toggle a `noshadow` class.
+
 `black: true` replaces the slide fields while Black is on. `chip` is the
 time left, only while a service runs and the countdown chip is on.
 `bg` is a drawn design's id, `photo:<id>` for a bundled photo, or
@@ -348,8 +393,8 @@ back.)
 
 - `LyricStage`: background, then the Dim layer (black at `dim`%, not on
   Linen, whose words are dark), then the words, then the countdown chip.
-  Words are white with a soft shadow on dark backgrounds and near-black
-  on Linen. The size is the largest that fits (S, M or L sets the most it
+  Words are white with a drop shadow (see Drop shadow, below) and near-black
+  with none on Linen. The size is the largest that fits (S, M or L sets the most it
   may be), found by measuring: every line fits across without a word
   being broken and the whole fits the height. Each typed line stays one
   line when that costs at most a fifth of the size; otherwise a long line
@@ -360,6 +405,20 @@ back.)
   (words never overflow on any shape of screen), and a last `FittedBox`
   guards against any overflow at all. Slides cross-fade, except with
   reduced motion.
+- **Drop shadow** (`LyricInk.shadowFor`, the `shadow` look setting, on by
+  default): two layers on every run of words the stage draws (song lines, Bible
+  text, raised verse numbers, footer, announcement title, body and detail, the
+  standby words and the church name under the logo; not the countdown chip, cue
+  band or clock): a wide soft one (black 60%, 0.3% of the stage width down,
+  blur 1.8% of the width) that lifts the words off the picture, and a tight,
+  darker one (black 80%, 0.15% down, blur 0.4%) that keeps the edges crisp on
+  a bright part of it. Both are fractions of the width, so every screen looks
+  the same. The earlier single shadow (65%, 0.2%, 1.2%) was too faint on bright
+  photos. The web page draws the same two layers in `cqw` units. Off draws no
+  shadow at all. **Dark words on Linen never get one**: a light halo on pale
+  paper cannot be seen and a dark shadow only smudges, so the helper line says
+  so. The operator's preview, the slide cards and the Next box use the same
+  stage, so they follow the switch.
 - A Bible slide's footer is one line with two parts: the passage asked for
   on the left, what is showing on the right; where both do not fit side by
   side at the chosen size, the second goes under the first (`LyricBlock.aside`).
@@ -566,31 +625,60 @@ is `search`, or `listening` for a suggestion from the verse listener, which
 also passes `heardAs`; the row shows "Suggested while listening · heard as
 “…”". Sending a passage also records it in `ScriptureMemory`.
 
-**A row**: its number, the kind's icon, the title, a short second line (a
-song's credit and slide count, an announcement's detail line, a passage's
-first words), **Send** (its first slide, through the same `LyricsController`
-path as a Library slide; a passage goes through `showTransient`), up and
-down, and remove. A row is dragged from anywhere on it: a mouse presses
-and drags at once (a plain click does nothing, and the buttons on the row
-stay buttons), a finger presses and holds first, so a swipe still scrolls
-the page. On a computer the six-dot handle is also there and drags at once
-with anything. While held, the row is a small lifted card of the finish's
-own material and nothing behind it changes (`dragProxy`, shared with the
-Programs editor's segment list). Up and down
-are real buttons that Tab reaches, so reordering also works by keyboard. A passage's row also has **+ next verse** (the next chapter's
-first verse at a chapter's end), **Whole chapter** and **Save to Library**
-(as Bible verses, once). **+ next verse** and **Whole chapter** change the
-passage that was asked for (its title, the footer's left side, where
-"beyond" starts and what Fill the screen may take) and keep the slide
-showing; Next past the end only looks at the following verses and never
-changes the passage. Extending a passage that is on the screens keeps its
-slide and gives the screens the new words.
+**A row** is one line (`PlanRow`, `lib/lyrics/plan_panel.dart`), left to right:
+the six-dot handle (a computer), its number (a tick once done), the kind's
+icon, the title over one grey line (what it is: a song's credit and slide
+count, an announcement's detail, a passage's first words; "Suggested while
+listening · heard as “…”" for a suggestion from the listener; "On the screens
+· …" or "Done · …" in front), the NEXT tag, then **Move up**, **Move down**, a
+**⋮** menu and **Send** (the word, a compact filled button: its first slide,
+through the same `LyricsController` path as a Library slide; a passage goes
+through `showTransient`). The controls are always there, not only under the
+pointer, and never wrap under the words: the title (and the grey line) give
+way with an ellipsis, and the whole title is the row's tooltip. The menu's
+button and Send keep their text size to at most 1.3 times, so large text grows
+the words, not the buttons; at text larger than 1.3 the rows may take two lines
+of words, the kind's icon is left out on a narrow phone and NEXT goes in front
+of the grey line.
+
+Where the row has less than about 350 logical pixels (more with large text:
+a phone upright), Move up and Move down leave the row and are the first two
+lines of its **⋮** menu (Tab still reaches them there; a press and hold still
+drags the row). A 1366 wide laptop has room for all of them at ordinary text.
+
+The row's **⋮** menu (`plan-more-N`): for a Bible passage **+ next verse**
+(the next chapter's first verse at a chapter's end), **Whole chapter**,
+**Save to Library** (as Bible verses, once; the line then reads "In
+Library" and is off) and **Remove from the plan**; for a Library item **Edit**
+(it opens the item's editor, as Edit above the slides does) and **Remove from
+the plan**. Remove says so with an Undo. The menu is a `PopupMenuButton`, so
+Tab reaches it, Enter or Space opens it, the arrows move and Enter chooses.
+**+ next verse** and **Whole chapter** change the passage that was asked for
+(its title, the footer's left side, where "beyond" starts and what Fill the
+screen may take) and keep the slide showing; Next past the end only looks at
+the following verses and never changes the passage. Extending a passage that
+is on the screens keeps its slide and gives the screens the new words.
+
+A row is dragged from anywhere on it: a mouse presses and drags at once (a
+plain click does nothing, and the buttons on the row stay buttons), a finger
+presses and holds first, so a swipe still scrolls the page. While held, the
+row is a small lifted card of the finish's own material and nothing behind it
+changes (`dragProxy`, shared with the Programs editor's segment list).
+
+**The plan's menu**: the **⋮** at the top right of the heading holds **Paste
+the preacher's references…**, **Save as a set** (only while the plan has a
+Bible passage to keep) and **Clear the plan** (with Undo). It is there while
+the plan has items. An empty plan has no menu and keeps a visible **Paste the
+preacher's references** button under its explanation instead, so someone new
+to it can find it. The offer to clear a plan from an earlier day (below) stays
+in view above the rows, not in the menu.
 
 **Marks**: the row on the screens is outlined in the accent colour and says
 "On the screens"; a row that has been on the screens is **done**: dimmed,
 with a tick in place of its number. `LyricsController` tells the plan
 whenever anything goes up (`TodaysPlan.markShown`), so a song shown from the
-Library counts too. The row Next in plan would send is tagged NEXT.
+Library counts too. The row Next in plan would send is tagged NEXT; a row is never both done and
+NEXT.
 
 **Stepping through the plan**: Next, Space and the arrows do what they did
 (a song stops at its last slide; a passage walks on one verse at a time past
@@ -599,9 +687,16 @@ item of the plan by themselves. The next item is offered instead:
 **Next in plan: <title>** (the first thing in the plan panel on a wide page; in the
 bar along the bottom on a phone, or the first thing in the plan where the
 bar has no room: a phone on its side, large text), and the **N** key and a
-Commands entry do the same. "Next in plan" is the item after the one on the
-screens, or, when nothing from the plan is, the first one not yet done. It
-is not shown at the end of the plan. The mockup carries on to the next row
+Commands entry do the same. "Next in plan" is the first item after the one on
+the screens that has not been shown yet; when there is none after it, the first
+one not shown yet anywhere in the plan (so a skipped item is still offered);
+and when nothing from the plan is on the screens, the first one not shown yet.
+Done items are skipped, so what it offers is never done. When everything has
+been shown the button says **End of the plan** and is off (the N key and the
+Commands entry do nothing); an empty plan shows no button. Sending a done item
+by hand still works, and while it is showing it is "on the screens", not done.
+
+The mockup carries on to the next row
 with Next; the owner's brief asked for a deliberate step instead, because a
 walk past a passage's end and a song's last slide are both easy to overshoot.
 
@@ -618,8 +713,8 @@ tick and the passage as it will be shown (with "You typed …" when that
 differs), or a cross, the line, and what is wrong in the words the search box
 uses; each is checked against the Bible (a chapter that is not there is a line
 not understood). Add puts the understood ones on the end of the plan, in
-order, and says how many were already there. **Save as a set** at the foot
-of the plan (shown while the plan has a Bible passage) keeps its passages
+order, and says how many were already there. **Save as a set** in the plan's
+menu (shown while the plan has a Bible passage) keeps its passages
 as a set in the Library; see Managing the Library.
 
 **One service**: the plan is for one service, kept in memory while the app is
@@ -633,7 +728,7 @@ offers to be cleared ("This plan is from Sunday 22 Nov. Start fresh for
 today's service?" with **Clear the plan** and **Keep it for today**). It is
 never cleared by itself, never offered while no service runs (a plan made the
 evening before is safe), and never for a Quick timer. **Clear the plan**
-(also always at the foot of the plan) and removing one item both say so with
+(also always in the plan's menu) and removing one item both say so with
 an Undo.
 
 On a phone the plan is a card under the picture (so what is on the screens is
@@ -674,7 +769,7 @@ does what Enter does (shows it, or adds it to the plan with the setting off) and
 closes the sheet, the button on it does the other. The Enter sends setting,
 a hint about typing just a verse and the recent chips are under the field on
 the page and in the sheet; Today's plan sits under them, with its empty
-state telling how to add things.
+state telling how to add things and a Paste the preacher's references button.
 
 ### Known weak spots
 
@@ -1084,8 +1179,8 @@ with the app's date picker and a × each.
 
 ### Sets
 
-`kind: set`, on the Bible verses tab. Made with **Save as a set** at the
-foot of Today's plan (its passages in order: those found by search, saved
+`kind: set`, on the Bible verses tab. Made with **Save as a set** in the
+plan's menu (its passages in order: those found by search, saved
 Bible verses with looked-up verses, and a set's own passages; pasted text
 of another translation has no verses and is left out) or from ticked rows
 in the Library, under a name asked for ("Monday 30 Nov sermon" to begin

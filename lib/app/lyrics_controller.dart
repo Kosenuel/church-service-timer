@@ -300,6 +300,7 @@ class LyricsController {
       'size': look.size,
       'align': look.align,
       'motion': false,
+      'shadow': look.shadow,
     };
   }
 
@@ -635,6 +636,7 @@ class LyricsController {
       'size': look.size,
       'align': look.align,
       'motion': look.moving,
+      'shadow': look.shadow,
       // A small countdown on the slide while a service runs.
       if (look.chip && s.active) ...{
         'chip': s.overtime(now) > 0
@@ -683,6 +685,7 @@ class LyricsController {
       'size': look.size,
       'align': look.align,
       'motion': look.moving,
+      'shadow': look.shadow,
     };
   }
 

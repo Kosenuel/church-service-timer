@@ -922,6 +922,8 @@ Json webLyrics(Map l) {
     'size': const {'s', 'm', 'l'}.contains(l['size']) ? l['size'] : 'm',
     'align': l['align'] == 'left' ? 'left' : 'center',
     'motion': l['motion'] != false,
+    // A picture with no word on it (an older host) has the shadow.
+    'shadow': l['shadow'] != false,
     if (l['chip'] case final String chip
         when RegExp(r'^[+-]?\d{1,3}(:\d\d){1,2}$').hasMatch(chip)) ...{
       'chip': chip,

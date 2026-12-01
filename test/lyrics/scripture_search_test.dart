@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show openLyrics, settle, home;
+import 'todays_plan_test.dart' show rowMenu;
 
 late BibleSearchIndex index;
 
@@ -303,26 +304,21 @@ void main() {
       final ctx = FocusManager.instance.primaryFocus?.context;
       return ctx?.findAncestorWidgetOfExactType<FilledButton>()?.key ??
           ctx?.findAncestorWidgetOfExactType<TextButton>()?.key ??
+          ctx?.findAncestorWidgetOfExactType<PopupMenuButton<String>>()?.key ??
           ctx?.findAncestorWidgetOfExactType<IconButton>()?.key;
     }
 
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 40; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pump();
       seen.add(buttonKey());
     }
-    for (final k in const [
-      'plan-send-1',
-      'plan-remove-1',
-      'plan-next-1',
-      'plan-chapter-1',
-      'plan-save-1',
-    ]) {
+    for (final k in const ['plan-menu', 'plan-more-1', 'plan-send-1']) {
       expect(seen, contains(ValueKey(k)), reason: '$k reachable by Tab');
     }
     expect(
-      seen.indexOf(const ValueKey('plan-send-1')),
-      lessThan(seen.indexOf(const ValueKey('plan-save-1'))),
+      seen.indexOf(const ValueKey('plan-more-1')),
+      lessThan(seen.indexOf(const ValueKey('plan-send-1'))),
     );
     // And back with Shift+Tab.
     await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -506,30 +502,29 @@ void main() {
         expect(find.byKey(const ValueKey('plan-source-1')), findsNothing);
 
         // + next verse.
-        await t.tap(find.byKey(const ValueKey('plan-next-1')));
-        await settle(t);
+        await rowMenu(t, 1, 'next');
         expect(tray.byNumber(1)!.reference, 'John 3:16-17');
         expect(tray.byNumber(2)!.reference, 'Psalm 23:1-2');
-        await t.tap(find.byKey(const ValueKey('plan-next-2')));
-        await settle(t);
+        await rowMenu(t, 2, 'next');
         expect(tray.byNumber(2)!.reference, 'Psalm 23:1-3');
         // Whole chapter.
-        await t.tap(find.byKey(const ValueKey('plan-chapter-2')));
-        await settle(t);
+        await rowMenu(t, 2, 'chapter');
         expect(tray.byNumber(2)!.reference, 'Psalm 23');
         expect(tray.byNumber(2)!.verses, hasLength(6));
-        await t.tap(find.byKey(const ValueKey('plan-chapter-2')));
-        await settle(t);
+        await rowMenu(t, 2, 'chapter');
         expect(find.text('That is already the whole chapter.'), findsOneWidget);
 
         // Save to Library, once.
-        await t.tap(find.byKey(const ValueKey('plan-save-2')));
-        await settle(t);
+        await rowMenu(t, 2, 'save');
         final saved = c.state.lyrics.items.where((i) => i.kind == 'scripture');
         expect(saved.single.title, 'Psalm 23');
         expect(saved.single.version, 'KJV');
         expect(saved.single.verses, hasLength(6));
+        await t.tap(find.byKey(const ValueKey('plan-more-2')));
+        await settle(t);
         expect(find.text('In Library'), findsOneWidget);
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(t);
 
         // Leaving the page and coming back keeps the tray.
         await home(t).goToPage(0);
@@ -540,8 +535,7 @@ void main() {
         expect(find.byKey(const ValueKey('plan-2')), findsOneWidget);
 
         // Remove.
-        await t.tap(find.byKey(const ValueKey('plan-remove-1')));
-        await settle(t);
+        await rowMenu(t, 1, 'remove');
         expect(tray.items.map((p) => p.number), [2]);
         expect(t.takeException(), isNull);
       },
@@ -556,8 +550,7 @@ void main() {
         tray.send(1);
         await settle(t);
         expect(c.lyrics.slide!.reference, 'John 3:16 · KJV');
-        await t.tap(find.byKey(const ValueKey('plan-next-1')));
-        await settle(t);
+        await rowMenu(t, 1, 'next');
         expect(c.lyrics.slide!.reference, 'John 3:16-17 · KJV');
         expect(c.lyrics.showing, isTrue);
         // Its key changes, so every screen sees new words.
@@ -1505,12 +1498,10 @@ void main() {
         trayOf(c).send(1);
         await settle(t);
         expect(c.lyrics.slide!.passage, 'Psalm 23:1-2 · KJV');
-        await t.tap(find.byKey(const ValueKey('plan-next-1')));
-        await settle(t);
+        await rowMenu(t, 1, 'next');
         expect(c.lyrics.slide!.passage, 'Psalm 23:1-3 · KJV');
         expect(c.lyrics.beyond, isFalse);
-        await t.tap(find.byKey(const ValueKey('plan-chapter-1')));
-        await settle(t);
+        await rowMenu(t, 1, 'chapter');
         expect(c.lyrics.slide!.passage, 'Psalm 23 · KJV');
         expect(c.lyrics.slide!.shown, 'verses 1-3', reason: 'the slide stays');
       },
