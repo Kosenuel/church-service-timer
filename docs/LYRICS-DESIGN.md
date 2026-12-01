@@ -409,9 +409,9 @@ back.)
   default): two layers on every run of words the stage draws (song lines, Bible
   text, raised verse numbers, footer, announcement title, body and detail, the
   standby words and the church name under the logo; not the countdown chip, cue
-  band or clock): a wide soft one (black 60%, 0.3% of the stage width down,
-  blur 1.8% of the width) that lifts the words off the picture, and a tight,
-  darker one (black 80%, 0.15% down, blur 0.4%) that keeps the edges crisp on
+  band or clock): a wide soft one (black 70%, 0.35% of the stage width down,
+  blur 2.1% of the width) that lifts the words off the picture, and a tight,
+  darker one (black 93%, 0.17% down, blur 0.46%) that keeps the edges crisp on
   a bright part of it. Both are fractions of the width, so every screen looks
   the same. The earlier single shadow (65%, 0.2%, 1.2%) was too faint on bright
   photos. The web page draws the same two layers in `cqw` units. Off draws no

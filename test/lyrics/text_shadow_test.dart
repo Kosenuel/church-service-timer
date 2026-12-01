@@ -284,8 +284,8 @@ void main() {
 
     test('the web page draws two layers, none when off, and redraws', () {
       const page = webStagePage;
-      expect(page, contains('text-shadow:0 .3cqw 1.8cqw rgba(0,0,0,.6)'));
-      expect(page, contains('0 .15cqw .4cqw rgba(0,0,0,.8)'));
+      expect(page, contains('text-shadow:0 .35cqw 2.1cqw rgba(0,0,0,.7)'));
+      expect(page, contains('0 .17cqw .46cqw rgba(0,0,0,.93)'));
       expect(page, contains('#lyr.noshadow .words { text-shadow:none; }'));
       expect(page, contains("toggle('noshadow', l.shadow === false)"));
       expect(page, contains('l.motion, l.shadow, l.logo'));
