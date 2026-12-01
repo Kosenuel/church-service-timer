@@ -33,14 +33,14 @@ class LyricInk {
   /// stage's [width], so it looks the same on a phone and on a hall screen.
   static List<Shadow> shadowFor(double width) => [
     Shadow(
-      color: const Color(0x99000000),
-      offset: Offset(0, width * .003),
-      blurRadius: width * .018,
+      color: const Color(0xb3000000),
+      offset: Offset(0, width * .0035),
+      blurRadius: width * .021,
     ),
     Shadow(
-      color: const Color(0xcc000000),
-      offset: Offset(0, width * .0015),
-      blurRadius: width * .004,
+      color: const Color(0xed000000),
+      offset: Offset(0, width * .0017),
+      blurRadius: width * .0046,
     ),
   ];
 
