@@ -467,7 +467,7 @@ void main() {
     test('a library with none of the new things is saved as before', () {
       final a = AppState.fresh(epoch)
         ..lyrics = LyricsLibrary(items: [song('a', 'Plain')]);
-      expect(a.toJson()['version'], 17);
+      expect(a.toJson()['version'], 19);
       expect(
         (jsonDecode(exportBackup(a, epoch)) as Json)['schemaVersion'],
         lessThan(15),
@@ -499,7 +499,7 @@ void main() {
           final state = a.toJson();
           // An earlier version refuses saved state of a version it does not
           // know and keeps it, rather than dropping what it cannot read.
-          expect(state['version'], 18, reason: item.toJson().toString());
+          expect(state['version'], 20, reason: item.toJson().toString());
           final back = AppState.fromJson(
             jsonDecode(jsonEncode(state)) as Json,
             now: epoch,

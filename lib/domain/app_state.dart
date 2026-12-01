@@ -342,6 +342,8 @@ class AppState {
         16,
         17,
         18,
+        19,
+        20,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -568,6 +570,14 @@ class AppState {
         for (final t in a.templates) t.withDisplay(toClock(t.display)),
       ];
     }
+    // Groups saved before 0.41 start with Church Auditorium and Stage; they
+    // become Church Auditorium, Stage Screens and Web Screens, with the web
+    // screens moved out of Church Auditorium. Runs once: later versions
+    // hold the church's own groups. Data from before groups has none yet
+    // and is made in the new shape at start.
+    if ((j['version'] as int) < 19 && a.screens != null) {
+      a.screens = withStartingGroups(a.screens!);
+    }
     a.session.clockFormat = a.clockFormat;
     a.session.clockBlink = a.clockBlink;
     a.applySharedZero();
@@ -577,11 +587,12 @@ class AppState {
   Json toJson() => _toJson();
 
   Json _toJson({bool lyricsToo = true}) => {
-    // 18 only while the library holds what an earlier version would lose
-    // (tags, archived items, sections, dates, sets): that version then
-    // refuses the saved state and keeps it, rather than dropping them when
-    // it next saves. A library without them is saved as 17, as before.
-    'version': lyrics.usesNewShape ? 18 : 17,
+    // 19 since the starting groups became Church Auditorium, Stage Screens
+    // and Web Screens: an earlier version refuses the saved state and keeps
+    // it, rather than saving it back as it was and having the change made
+    // again. 20 is 19 while the library holds what an earlier version
+    // would lose (tags, archived items, sections, dates, sets).
+    'version': lyrics.usesNewShape ? 20 : 19,
     'appearance': appearance.toJson(),
     'programLibrary': programLibrary.toJson(),
     'programHistory': writeProgramHistory(programHistory),

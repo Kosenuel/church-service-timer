@@ -41,8 +41,11 @@ Countdown; see `docs/LYRICS-DESIGN.md`, Standby screens.
 
 - `groups`: `[{id, name, show, fallback}]`, 1 to 12 groups, names 1 to
   40 characters, unique without regard to case. Ids are short random
-  strings kept for life (`g` + 8 letters), except the groups made by the
-  migration (`room`, `web`, `stage`, `stage-2`, ...).
+  strings kept for life (`g` + 8 letters), except the groups the app
+  starts with (`room` Church Auditorium, `stage` Stage Screens, `web`
+  Web Screens) and the extra stage groups the migration may make
+  (`stage-2`, ...). The three are the built-in groups: they are found by
+  id, never by name, because the church may rename them.
 - `defaultGroup`: the group a phone or tablet joins when it pairs for the
   first time, and where screens of a deleted group go.
 - `scenes`: `[{id, name, shows: {groupId: show}}]`, at most 24, names
@@ -94,19 +97,60 @@ was ticked, else its layout; the fallback is its layout either way.
 
 | Old settings | Groups made |
 |---|---|
-| this and web the same | **Church Auditorium** {this, web} (default) |
-| this and web differ | **Church Auditorium** {this}, **Web screens** {web} (default) |
-| no paired screens | **Stage** {} with the Stage screens choice |
-| all paired screens the same | **Stage** {all paired} |
-| paired screens differ | **Stage** {the most common choice; ties: the first saved}, then **Stage 2**, **Stage 3** ... for each other choice in the order first seen |
+| always | **Church Auditorium** {this}, **Stage Screens**, **Web Screens** {web}, in that order (default group: Stage Screens) |
+| no paired screens | **Stage Screens** {} with the Stage screens choice |
+| all paired screens the same | **Stage Screens** {all paired} |
+| paired screens differ | **Stage Screens** {the most common choice; ties: the first saved}, then after Web Screens **Stage Screens 2**, **Stage Screens 3** ... for each other choice in the order first seen |
 
-The default group is Stage: a phone or tablet paired for the first time
-is a speaker's screen, as it always was (Timer only, with cues). Every
-browser joins as a new screen after the update, so the group for new web
-screens is the one holding the web screens (Church Auditorium, or Web screens),
-and they keep showing what web screens showed. A new install runs the same migration with the
-old defaults: Church Auditorium shows Slides (Send to Second and Web were on), Stage
-shows Timer only (Send to Stage was off).
+Web Screens shows what the web screens showed (the same as Church
+Auditorium unless the two differed), with Shows cues off.
+
+The default group is Stage Screens: a phone or tablet paired for the first
+time is a speaker's screen, as it always was (Timer only, with cues).
+Every browser joins as a new screen after the update, so the group for
+new web screens is Web Screens. A new install runs the same migration with
+the old defaults: Church Auditorium and Web Screens show Slides (Send to
+Second and Web were on), Stage Screens shows Timer only (Send to Stage was
+off).
+
+### Groups saved before 0.41 (state version 19)
+
+Before 0.41 the app started with two groups, Church Auditorium (this
+computer's screens and the web screens) and Stage. State saved before
+version 19, and a backup from before 0.41 when it is restored, goes through
+`withStartingGroups` once. It is safe to run twice and finds the built-in
+groups by id:
+
+- a group with id `stage` still named exactly "Stage" is renamed Stage
+  Screens (a name the church chose is kept, and so is "Stage" if another
+  group already has the new name); `web` named exactly "Web screens" is
+  renamed Web Screens;
+- Web Screens (id `web`) is added when no group has that id and fewer than
+  12 groups exist, showing what Church Auditorium shows (the timer when
+  that was deleted) with Shows cues off; if its name is taken it is
+  Web Screens 2, 3 ...;
+- when New web screens points at Church Auditorium it now points at Web
+  Screens; when the church chose another group it stays;
+- the built-in groups come first (Church Auditorium, Stage Screens, Web
+  Screens), then the church's own groups in their order. A deleted
+  built-in group is not made again (Web Screens apart, which is new).
+
+Scenes, members, the default group, quick message groups (a separate fixed
+list) and segments' scenes refer to groups and scenes by id, so none of
+them is touched. A scene saved before Web Screens existed has no entry for
+it: applying it leaves Web Screens as it is, and it stays lit while the
+groups it lists match. State version 19 (20 when the library holds the
+newer lyrics shape, as 18 did) is refused by 0.40, which keeps the saved
+state instead of saving it back. Backups keep their schema numbers because
+their shape did not change: a backup that carries scenes is restored and
+brought to the new shape, so restoring your own newer backup after deleting
+Web Screens brings Web Screens back.
+
+The web page forgets once, per browser, that it was in Church Auditorium
+by default (`cst-group` equal to `room` is cleared the first time the new
+page runs), so a browser joins Web Screens; any other remembered group, and
+a group link, are kept. A browser tab opened before the update keeps
+sending its old group until it is reloaded.
 
 What is not carried over: the stage simulator's own layout. The
 simulator now shows This computer's group (it was a preview of a stage
@@ -207,8 +251,8 @@ are not cues and apply as before.
   the speaker).
 - Cues on, Slides and timer: the cue takes the time's place in the right
   panel, the time stays in the panel's heading, the words stay.
-- Defaults: the migration sets Stage (and Stage 2...) on, Church Auditorium and Web
-  screens off. New groups start off, with the switch on the card. This
+- Defaults: the migration sets Stage Screens (and Stage Screens 2...) on, Church
+  Auditorium and Web Screens off. New groups start off, with the switch on the card. This
   changes what the second screen and web screens did (they showed every
   cue); the CHANGELOG says so.
 - The stage simulator on Live always shows cues (`decorate(cues: true)`):
@@ -255,10 +299,10 @@ are not cues and apply as before.
 |---|---|
 | Settings › Screens & devices › Second screen: layout tiles | "Shows: Church Auditorium · Slides" and **Screens** |
 | Paired device › Screen options: layout tiles | the group chooser, what that group shows, and **Screens**; the old "Screen group" (who gets quick messages) is now called **Message group** |
-| Web screens: "Stage displays show" tiles | "Web screens join Church Auditorium ..." and **Screens**, with per-group links |
+| Web screens: "Stage displays show" tiles | "Web screens join Web Screens ..." and **Screens**, with per-group links |
 | Full screen's layout tiles (phone) | the group line and **Screens** |
 | Simulator's layout tiles in Choose display | the group line and **Screens** |
-| Slides page Send to (the Screens row's chips behind Change) | the Screens row shows the groups showing slides ("Church Auditorium · Stage"); opened, what that means for cues and an **Open Screens** button. With none: "No screens are showing slides" in the row, and **Show slides in Church Auditorium** under the row and under the status line. Passages sent from Ready follow the groups exactly as Library slides do |
+| Slides page Send to (the Screens row's chips behind Change) | the Screens row shows the groups showing slides ("Church Auditorium · Web Screens"; "2 groups" in the header button); opened, what that means for cues and an **Open Screens** button. With none: "No screens are showing slides" in the row, and **Show slides in Church Auditorium** under the row and under the status line. Passages sent from Ready follow the groups exactly as Library slides do |
 
 ## Screen awake
 
@@ -268,9 +312,9 @@ screen in it shows Slides or Slides and timer.
 
 ## Decisions the owner may overrule
 
-- The default group (new paired phones) is Stage; browsers that open the
-  plain address have their own setting, New web screens (Church Auditorium at
-  first).
+- The default group (new paired phones) is Stage Screens; browsers that
+  open the plain address have their own setting, New web screens (Web
+  Screens at first).
 - The stage simulator's own old layout is not migrated; it follows This
   computer's group (and always shows cues).
 - The old quick-message audience groups (General, Preacher, Choir, Media

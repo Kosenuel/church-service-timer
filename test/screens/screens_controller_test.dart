@@ -116,12 +116,17 @@ void main() {
       final s = c.state.screens!;
       expect(
         [for (final g in s.groups) g.name],
-        ['Church Auditorium', 'Web screens', 'Stage', 'Stage 2'],
+        [
+          'Church Auditorium',
+          'Stage Screens',
+          'Web Screens',
+          'Stage Screens 2',
+        ],
       );
       expect(c.screens.groupOf(thisScreenKey).show, 'slides');
       expect(c.screens.groupOf(thisScreenKey).layout, 'current');
-      expect(c.screens.groupOf('pair:a').name, 'Stage');
-      expect(c.screens.groupOf('pair:b').name, 'Stage 2');
+      expect(c.screens.groupOf('pair:a').name, 'Stage Screens');
+      expect(c.screens.groupOf('pair:b').name, 'Stage Screens 2');
       expect(c.stageWindowSnapshot()['stageLayout'], 'current');
       expect(
         c.decoratePairedSnapshot(
@@ -148,7 +153,8 @@ void main() {
       );
       expect(c.state.screens!.groups.map((g) => g.name), [
         'Church Auditorium',
-        'Stage',
+        'Stage Screens',
+        'Web Screens',
       ]);
       expect(c.screens.groupOf(thisScreenKey).show, 'next');
       expect(c.stageSimulatorSnapshot()['stageLayout'], 'next');
@@ -171,15 +177,19 @@ void main() {
       },
     );
 
-    test('a new install starts with Church Auditorium and Stage', () async {
+    test('a new install starts with the three groups', () async {
       final c = await boot(FakePort());
       expect(c.state.screens!.groups.map((g) => g.name), [
         'Church Auditorium',
-        'Stage',
+        'Stage Screens',
+        'Web Screens',
       ]);
       expect(c.screens.groupOf(thisScreenKey).show, 'slides');
-      expect(c.screens.setup.defaultOne.name, 'Stage');
-      expect(c.screens.webDefault.name, 'Church Auditorium');
+      expect(c.screens.setup.defaultOne.name, 'Stage Screens');
+      expect(c.screens.webDefault.name, 'Web Screens');
+      expect(c.screens.webDefault.cues, isFalse);
+      expect(c.screens.setup.byId('room')!.cues, isFalse);
+      expect(c.screens.setup.byId('stage')!.cues, isTrue);
     });
   });
 
@@ -325,18 +335,18 @@ void main() {
       c.webStage.devices['c'] = WebDevice('c', WebRole.stage, 'Old', '3')
         ..group = 'deleted-long-ago';
       expect(c.screens.groupOf('web:a').name, 'Lobby');
-      expect(c.screens.groupOf('web:b').name, 'Church Auditorium');
-      expect(c.screens.groupOf('web:c').name, 'Church Auditorium');
+      expect(c.screens.groupOf('web:b').name, 'Web Screens');
+      expect(c.screens.groupOf('web:c').name, 'Web Screens');
       expect(await c.screens.move('web:b', added!), isTrue);
       expect(c.webStage.devices['b']!.group, added);
-      // Deleting a group sends its screens to the default group.
+      // Deleting a group sends its web screens to the group for new ones.
       expect(await c.screens.deleteGroup(added), isTrue);
-      expect(c.screens.groupOf('web:a').name, 'Church Auditorium');
+      expect(c.screens.groupOf('web:a').name, 'Web Screens');
     });
 
     test('a new screen joins the default group', () async {
       final c = await boot(FakePort());
-      expect(c.screens.groupOf('pair:new').name, 'Stage');
+      expect(c.screens.groupOf('pair:new').name, 'Stage Screens');
       await c.screens.setDefault('room');
       expect(c.screens.groupOf('pair:new').name, 'Church Auditorium');
       expect(c.screens.groupOf(thisScreenKey).name, 'Church Auditorium');
@@ -353,6 +363,7 @@ void main() {
       expect(c.error, contains('already a group'));
       expect(await c.screens.deleteGroup('room'), isTrue);
       expect(c.screens.groupOf(thisScreenKey).name, 'Pulpit');
+      expect(await c.screens.deleteGroup('web'), isTrue);
       expect(await c.screens.deleteGroup('stage'), isFalse);
     });
   });

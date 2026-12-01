@@ -79,7 +79,7 @@ void main() {
         const QuickTimerChoice('', 300).timeline(a.defaults).display.end,
         isNull,
       );
-      expect(roundTrip(a).toJson()['version'], 17);
+      expect(roundTrip(a).toJson()['version'], 19);
     }
   });
 

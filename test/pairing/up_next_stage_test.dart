@@ -165,7 +165,12 @@ void main() {
         'next',
       );
       expect(exportBackup(c.state, c.now), isNot(contains('"members"')));
-      // Web stage displays: what their group shows.
+      // Web stage displays: what their group shows (Web Screens, which
+      // started the same as this computer's group).
+      final web = c.screens.webDefault.id;
+      expect(web, isNot(room));
+      expect(c.webStageSnapshot()['stageLayout'], 'timer');
+      await c.screens.setShow(web, 'next');
       await c.screens.move(thisScreenKey, 'stage');
       final view = viewFor(
         WebRole.stage,
@@ -178,7 +183,7 @@ void main() {
         'detail': 'Pastor Ade · 40 min',
       });
       expect(c.stageWindowSnapshot()['stageLayout'], 'timer');
-      await c.screens.setShow(room, 'current');
+      await c.screens.setShow(web, 'current');
       expect(
         viewFor(
           WebRole.stage,
@@ -187,7 +192,7 @@ void main() {
         )['countdown']['now'],
         {'name': 'Welcome', 'by': ''},
       );
-      await c.screens.setShow(room, 'only');
+      await c.screens.setShow(web, 'only');
       expect(c.webStageSnapshot()['stageLayout'], 'only');
     });
 

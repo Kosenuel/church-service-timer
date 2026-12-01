@@ -89,6 +89,7 @@ void main() {
       () async {
         final c = await ready();
         await c.screens.setShow('room', 'timer');
+        await c.screens.setShow('web', 'timer');
         c.lyrics.show('amazing', 1);
         expect(c.stageWindowSnapshot().containsKey('lyrics'), isFalse);
         expect(c.webStageSnapshot().containsKey('lyrics'), isFalse);

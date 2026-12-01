@@ -126,13 +126,14 @@ void main() {
     FakePort port,
     Size size, {
     double text = 1,
+    Future<AppController> Function(FakePort port)? make,
   }) async {
     setScreen(t, size);
     t.platformDispatcher.textScaleFactorTestValue = text;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     desktopWording = port.isDesktop;
     late AppController c;
-    await t.runAsync(() async => c = await service(port));
+    await t.runAsync(() async => c = await (make ?? service)(port));
     await t.pumpWidget(TimerApp(controller: c));
     await t.pumpAndSettle();
     // Live itself is not what this checks: at 1366 × 768 and text 1.6 its
@@ -163,6 +164,73 @@ void main() {
     await open(t, PcPort(), const Size(1366, 768));
     expect(find.text('Church Auditorium'), findsWidgets);
     await golden(t, '1366');
+  });
+
+  /// An app as it starts, with a service running and the groups it began
+  /// with.
+  Future<AppController> fresh(FakePort port) async {
+    final c = AppController(port);
+    await c.initialize(startTicker: false);
+    await c.act(
+      'load',
+      value: Timeline('Sunday Service', const [
+        Segment('Welcome', 5),
+        Segment('Worship', 20),
+      ], DisplaySettings()),
+    );
+    await c.act('start');
+    return c;
+  }
+
+  /// An app updated from 0.40: saved with Church Auditorium and Stage, a
+  /// group the church added, and a browser's group moved by hand.
+  Future<AppController> updated(FakePort port) async {
+    port.data = jsonEncode(
+      AppState.fresh(start).toJson()
+        ..['version'] = 18
+        ..['screens'] = ScreenSetup(
+          groups: const [
+            ScreenGroup('room', 'Church Auditorium', 'slides', cues: false),
+            ScreenGroup('stage', 'Stage', 'timer', cues: true),
+            ScreenGroup('gchoir0001', 'Choir loft', 'next'),
+          ],
+          defaultGroup: 'stage',
+          members: const {
+            thisScreenKey: 'room',
+            newWebScreensKey: 'room',
+            'pair:tab': 'stage',
+            'pair:pastor': 'gchoir0001',
+          },
+        ).toJson(),
+    );
+    return fresh(port);
+  }
+
+  testWidgets('golden: a new install, three groups, 1366 × 768', (t) async {
+    final c = await open(t, PcPort(), const Size(1366, 768), make: fresh);
+    expect(
+      [for (final g in c.screens.setup.groups) g.name],
+      ['Church Auditorium', 'Stage Screens', 'Web Screens'],
+    );
+    expect(find.text('Stage Screens'), findsWidgets);
+    expect(find.text('Web Screens'), findsWidgets);
+    await golden(t, 'new-install-1366');
+  });
+
+  testWidgets('golden: a new install, three groups, a phone', (t) async {
+    await open(t, PhonePort(), const Size(360, 3000), make: fresh);
+    expect(find.text('Web Screens'), findsWidgets);
+    await golden(t, 'new-install-phone');
+  });
+
+  testWidgets('golden: updated from 0.40 with a group of its own', (t) async {
+    final c = await open(t, PcPort(), const Size(1366, 1500), make: updated);
+    expect(
+      [for (final g in c.screens.setup.groups) g.name],
+      ['Church Auditorium', 'Stage Screens', 'Web Screens', 'Choir loft'],
+    );
+    expect(c.screens.groupOf('pair:pastor').name, 'Choir loft');
+    await golden(t, 'updated-1366');
   });
 
   testWidgets('golden: 1920 × 1080', (t) async {
@@ -236,7 +304,7 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(c.screens.setup.byId('stage')!.show, 'only');
     expect(
-      find.text('Stage now shows Up next only on 2 screens.'),
+      find.text('Stage Screens now shows Up next only on 2 screens.'),
       findsOneWidget,
     );
     expect(c.screens.showingScene, isNull, reason: 'no scene matches now');

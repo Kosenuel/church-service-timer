@@ -223,6 +223,11 @@ try { token = localStorage.getItem('cst-token'); role = localStorage.getItem('cs
 // The screen group this browser is in: from a per-group link (?group=),
 // else the one it was last in. The host may move it; the page keeps that.
 let group = null;
+// Before 0.41 every browser was remembered in Church Auditorium ('room') by
+// default. Once, that memory is forgotten so the browser joins Web Screens;
+// a browser opened from a group's link (even Church Auditorium's) is
+// remembered again below, and any other group is kept.
+try { if (!localStorage.getItem('cst-group-seen')) { localStorage.setItem('cst-group-seen', '1'); if (localStorage.getItem('cst-group') === 'room') localStorage.removeItem('cst-group'); } } catch (_) {}
 try { group = localStorage.getItem('cst-group'); } catch (_) {}
 try { const g = new URLSearchParams(location.search).get('group'); if (g && /^[a-z0-9-]{1,24}$/.test(g)) { group = g; localStorage.setItem('cst-group', g); } } catch (_) {}
 function keepGroup(g) { if (!g || !g.id || g.id === group) return; group = g.id; try { localStorage.setItem('cst-group', group); } catch (_) {} }
