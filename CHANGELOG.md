@@ -4,6 +4,8 @@ Newest first. Each release links to its full guide in `docs/history/`. Dates are
 
 ## Unreleased
 
+## 0.40.0, 1/December/2026
+
 - **Choose what Panic shows.** Press and hold the **Panic** button (about half a second, with a finger or the mouse), or right-click it, and **Panic shows** opens without changing the screens: **Automatic** (the logo if you have one, else the sermon title, else Welcome, as before), **Logo**, **Sermon title**, **Welcome**, **Clock** or **Black**. A short press still shows the panic screen at once. The same choice is in **Standby** under **Panic (P) shows**, and the **P** key and Commands use it. If the choice cannot be shown (Logo with no logo, Sermon title with none typed) Panic shows what Automatic would, never an empty screen, and the note says so. It is kept and backed up like the Standby choice; a backup from before reads as Automatic.
 - **"On the screens now" is easier to read in a hurry.** The right-hand side of the Slides page now has a **LIVE**, **STANDBY** or **BLACK** label at the top, with an outline round the picture while a slide is live, and a button naming the screens that show slides (it opens the same choice as before). Under the picture a bar has one mark for each slide of the song or passage: the one showing is lit, and a click on a mark goes to that slide. One line says what is showing and "2 of 4", with a small **Beyond the passage** tag in place of the old two-line note. **Next** is the big button with **Previous** smaller beside it, and **Clear**, **Black**, **Panic** and **Go back** are one quiet strip in which the one in force stays lit. **Screens**, **Background**, **Look** and **Standby** are one strip of four, each showing what it is set to; tap one to open it below (Esc closes it). On a 1366 x 768 laptop with a service running it all still fits without scrolling.
 - **Words on the screens have a drop shadow, so they stay readable on bright pictures.** In the Slides page's **Look**, a new **Drop shadow** switch is on from the start (also for songs, Bible verses and announcements you already have, and after you restore an older backup). A soft shadow behind the words and a tighter, darker one right under their edges make them stand out from a bright sky or a busy photo, and they look the same on a phone and on a hall screen. It covers the words of songs, Bible verses and their numbers and footer, announcements, and the Welcome, Sermon title and church name on the standby screens, on this computer's screen, paired phones and web screens. Turn it off for no shadow at all. Linen, with its dark words on pale paper, never has one. The countdown, the cue band and the clock are not changed. A phone running an older version of the app keeps the lighter shadow it had. After the third test version the shadow was made a little firmer, about a sixth darker and wider.
@@ -63,7 +65,7 @@ A third test version of 0.40. Please try these on the PC and phone before the re
 - **Hold Panic.** A short press shows the panic screen. Press and hold it for half a second (or right-click on the PC) to choose what Panic shows. On a phone, hold Panic in the bar at the bottom. This has only been tried with simulated presses.
 - **Drop shadow.** Words on the screens now have a clearer shadow, on by default. Look at a slide on a bright picture, then turn **Drop shadow** off and on in **Look**. Say if you want it bolder.
 
-The full notes for these are under **Unreleased** above and move into 0.40.0.
+The full notes for these are under **0.40.0** above.
 
 ## 0.40.0-beta.2, 30/November/2026
 
@@ -75,7 +77,7 @@ A second test version of 0.40, with fixes for what the first one showed. Please 
 - **Recent passages.** Use **Clear** on the RECENT line, and the **x** on a single passage.
 - **Enter on a search.** With **Enter sends to the screens** on, Enter should show the passage and leave Today's plan alone. **Add to plan** beside its title adds it if you want it.
 
-The full notes for these are under **Unreleased** above and move into 0.40.0.
+The full notes for these are under **0.40.0** above.
 
 ## 0.40.0-beta.1, 30/November/2026
 
@@ -89,7 +91,7 @@ A first test version of 0.40. Please try these on the PC and phone before the re
 - **On a phone.** After changing something in the Library, check you can reach **Undo**.
 - **A new install starts on Cashmere.** Yours should have kept the finish it had.
 
-The full notes for these are under **Unreleased** above and move into 0.40.0.
+The full notes for these are under **0.40.0** above.
 
 ## 0.39.0, 24/November/2026
 
