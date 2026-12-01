@@ -49,14 +49,17 @@ void main() {
       // The Screens row says which groups; opened, it leads to Screens.
       final header = find.byKey(const ValueKey('lyrics-screens-row-header'));
       expect(
-        find.descendant(of: header, matching: find.text('Church Auditorium')),
+        find.descendant(
+          of: header,
+          matching: find.text('Church Auditorium · Web Screens'),
+        ),
         findsOneWidget,
       );
       await t.ensureVisible(header);
       await t.tap(header);
       await settle(t);
       expect(find.byKey(const ValueKey('lyrics-groups')), findsOneWidget);
-      expect(find.text('Church Auditorium'), findsWidgets);
+      expect(find.text('2 groups'), findsWidgets);
       final line = find.byKey(const ValueKey('lyrics-groups'));
       await t.ensureVisible(line);
       await settle(t);
@@ -74,7 +77,10 @@ void main() {
       'with no group showing slides, says so and fixes it in one tap',
       (t) async {
         final c = await openLyrics(t, size: const Size(1920, 1080));
-        await t.runAsync(() => c.screens.setShow('room', 'timer'));
+        await t.runAsync(() async {
+          await c.screens.setShow('room', 'timer');
+          await c.screens.setShow('web', 'timer');
+        });
         c.lyrics.selectedId = 'amazing';
         await settle(t);
         expect(find.text('No screens are showing slides.'), findsNWidgets(2));
@@ -109,7 +115,10 @@ void main() {
         desktop: false,
         textScale: 1.6,
       );
-      await t.runAsync(() => c.screens.setShow('room', 'timer'));
+      await t.runAsync(() async {
+        await c.screens.setShow('room', 'timer');
+        await c.screens.setShow('web', 'timer');
+      });
       c.lyrics.selectedId = 'amazing';
       await settle(t);
       expect(t.takeException(), isNull);
@@ -178,7 +187,9 @@ void main() {
       expect(find.byKey(const ValueKey('screen-layout-timer')), findsNothing);
       expect(find.text('Message group'), findsOneWidget);
       expect(
-        find.textContaining('Shows what Stage shows: Timer only, with cues'),
+        find.textContaining(
+          'Shows what Stage Screens shows: Timer only, with cues',
+        ),
         findsOneWidget,
       );
       expect(t.takeException(), isNull);

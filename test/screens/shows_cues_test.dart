@@ -51,7 +51,7 @@ void main() {
   });
 
   test(
-    'the migration: Stage shows cues, Church Auditorium does not; new groups do not',
+    'the migration: Stage Screens shows cues, the others do not; new groups do not',
     () async {
       final c = await ready();
       expect(c.screens.setup.byId('stage')!.cues, isTrue);
@@ -68,9 +68,9 @@ void main() {
         {for (final g in split.groups) g.name: g.cues},
         {
           'Church Auditorium': false,
-          'Web screens': false,
-          'Stage': true,
-          'Stage 2': true,
+          'Stage Screens': true,
+          'Web Screens': false,
+          'Stage Screens 2': true,
         },
       );
     },

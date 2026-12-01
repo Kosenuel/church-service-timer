@@ -11,7 +11,7 @@ OldScreenChoice old(String layout, {bool slides = false}) =>
 
 void main() {
   group('Migration from the settings of before groups', () {
-    test('a new install: Church Auditorium shows slides, Stage the timer', () {
+    test('a new install: Church Auditorium, Stage Screens, Web Screens', () {
       // The old defaults: Send to second screen and web on, stage off.
       final s = migrateScreens(
         self: old('timer', slides: true),
@@ -21,18 +21,26 @@ void main() {
       );
       expect(
         [for (final g in s.groups) g.name],
-        ['Church Auditorium', 'Stage'],
+        ['Church Auditorium', 'Stage Screens', 'Web Screens'],
       );
       expect(s.groupOf(thisScreenKey).name, 'Church Auditorium');
       expect(s.groupOf(thisScreenKey).show, 'slides');
       expect(s.groupOf(thisScreenKey).layout, 'timer');
       expect(s.byId('stage')!.show, 'timer');
-      // A new paired screen joins Stage; a browser with no link Church Auditorium.
-      expect(s.defaultOne.name, 'Stage');
-      expect(s.groupForWeb(null).name, 'Church Auditorium');
+      expect(s.byId('stage')!.cues, isTrue);
+      // Web Screens starts as Church Auditorium does, with cues off.
+      final web = s.byId('web')!;
+      expect(web.show, s.byId('room')!.show);
+      expect(web.fallback, s.byId('room')!.fallback);
+      expect(web.cues, isFalse);
+      expect(s.byId('room')!.cues, isFalse);
+      // A new paired screen joins Stage Screens; a browser with no link
+      // joins Web Screens.
+      expect(s.defaultOne.name, 'Stage Screens');
+      expect(s.groupForWeb(null).name, 'Web Screens');
     });
 
-    test('second screen and web screens that differ are split', () {
+    test('second screen and web screens that differ keep what each shows', () {
       final s = migrateScreens(
         self: old('current', slides: true),
         web: old('next'),
@@ -41,17 +49,16 @@ void main() {
       );
       expect(
         [for (final g in s.groups) g.name],
-        ['Church Auditorium', 'Web screens', 'Stage'],
+        ['Church Auditorium', 'Stage Screens', 'Web Screens'],
       );
       expect(s.groupOf(thisScreenKey).show, 'slides');
       expect(s.groupOf(thisScreenKey).fallback, 'current');
-      // A browser naming no group joins the web screens' group.
-      expect(s.groupForWeb(null).name, 'Web screens');
+      expect(s.groupForWeb(null).name, 'Web Screens');
       expect(s.groupForWeb(null).show, 'next');
-      expect(s.defaultOne.name, 'Stage');
+      expect(s.defaultOne.name, 'Stage Screens');
     });
 
-    test('only Send to differs: still split, as slides would change', () {
+    test('only Send to differs: web screens keep their own choice', () {
       final s = migrateScreens(
         self: old('timer', slides: true),
         web: old('timer'),
@@ -63,7 +70,7 @@ void main() {
       expect(s.byId('web')!.show, 'timer');
     });
 
-    test('paired screens with one choice share Stage', () {
+    test('paired screens with one choice share Stage Screens', () {
       final s = migrateScreens(
         self: old('timer'),
         web: old('timer'),
@@ -72,16 +79,16 @@ void main() {
       );
       expect(
         [for (final g in s.groups) g.name],
-        ['Church Auditorium', 'Stage'],
+        ['Church Auditorium', 'Stage Screens', 'Web Screens'],
       );
-      expect(s.groupOf(pairedScreenKey('a')).name, 'Stage');
-      expect(s.groupOf(pairedScreenKey('b')).name, 'Stage');
+      expect(s.groupOf(pairedScreenKey('a')).name, 'Stage Screens');
+      expect(s.groupOf(pairedScreenKey('b')).name, 'Stage Screens');
       // Send to Stage screens ticked: slides, the countdown as it was.
       expect(s.byId('stage')!.show, 'slides');
       expect(s.byId('stage')!.fallback, 'next');
     });
 
-    test('paired screens with different choices get Stage 2, Stage 3', () {
+    test('paired screens with different choices get more stage groups', () {
       final s = migrateScreens(
         self: old('timer'),
         web: old('timer'),
@@ -93,28 +100,35 @@ void main() {
         ],
         pairedSlides: false,
       );
-      // The most common choice keeps the name Stage; the rest in order.
+      // The most common choice keeps the name Stage Screens; the rest
+      // follow Web Screens in order.
       expect(
         [for (final g in s.groups) g.name],
-        ['Church Auditorium', 'Stage', 'Stage 2', 'Stage 3'],
+        [
+          'Church Auditorium',
+          'Stage Screens',
+          'Web Screens',
+          'Stage Screens 2',
+          'Stage Screens 3',
+        ],
       );
-      expect(s.groupOf(pairedScreenKey('choir')).name, 'Stage');
+      expect(s.groupOf(pairedScreenKey('choir')).name, 'Stage Screens');
       expect(s.groupOf(pairedScreenKey('band')).show, 'only');
-      expect(s.groupOf(pairedScreenKey('pulpit')).name, 'Stage 2');
+      expect(s.groupOf(pairedScreenKey('pulpit')).name, 'Stage Screens 2');
       expect(s.groupOf(pairedScreenKey('pulpit')).show, 'current');
-      expect(s.groupOf(pairedScreenKey('desk')).name, 'Stage 3');
+      expect(s.groupOf(pairedScreenKey('desk')).name, 'Stage Screens 3');
       expect(s.groupOf(pairedScreenKey('desk')).show, 'timer');
     });
 
-    test('ties keep the first saved screen\'s choice as Stage', () {
+    test('ties keep the first saved screen\'s choice as Stage Screens', () {
       final s = migrateScreens(
         self: old('timer'),
         web: old('timer'),
         paired: const [(id: 'a', layout: 'next'), (id: 'b', layout: 'current')],
         pairedSlides: false,
       );
-      expect(s.groupOf(pairedScreenKey('a')).name, 'Stage');
-      expect(s.groupOf(pairedScreenKey('b')).name, 'Stage 2');
+      expect(s.groupOf(pairedScreenKey('a')).name, 'Stage Screens');
+      expect(s.groupOf(pairedScreenKey('b')).name, 'Stage Screens 2');
     });
 
     test('nothing any screen shows changes', () {
@@ -148,7 +162,7 @@ void main() {
         paired: const [(id: 'a', layout: 'zz')],
         pairedSlides: false,
       );
-      expect(s.groups.length, 2);
+      expect(s.groups.length, 3);
       expect(s.groupOf(pairedScreenKey('a')).show, 'timer');
     });
 

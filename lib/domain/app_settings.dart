@@ -517,7 +517,12 @@ AppState importBackup(String raw, Stamp now) {
     final looks = readSavedLooks(data.remove('savedLooks'));
     final lyrics = LyricsLibrary.fromJson(data.remove('lyrics'));
     final rawScreens = data.remove('screens');
-    final screens = ScreenSetup.tryRead(rawScreens);
+    // A backup from before 0.41 starts with Church Auditorium and Stage:
+    // it gets the same change as saved data (see withStartingGroups).
+    final readScreens = ScreenSetup.tryRead(rawScreens);
+    final screens = readScreens == null
+        ? null
+        : withStartingGroups(readScreens);
     require(
       rawScreens == null || screens != null,
       'Backup has unreadable screen groups.',

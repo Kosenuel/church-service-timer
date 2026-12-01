@@ -58,11 +58,13 @@ class BackupController {
       // screen of this device is in which group stays as it is, and a
       // screen whose group is gone is in the default group.
       if (restored.screens case final screens?) {
-        draft.screens = ScreenSetup(
-          groups: screens.groups,
-          defaultGroup: screens.defaultGroup,
-          scenes: screens.scenes,
-          members: draft.screens?.members ?? const {},
+        draft.screens = withStartingGroups(
+          ScreenSetup(
+            groups: screens.groups,
+            defaultGroup: screens.defaultGroup,
+            scenes: screens.scenes,
+            members: draft.screens?.members ?? const {},
+          ),
         );
       }
       draft.keepScreenAwake = restored.keepScreenAwake;

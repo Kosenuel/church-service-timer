@@ -480,6 +480,100 @@ class ScreenSetup {
   }
 }
 
+/// The ids of the groups the app starts with. They are how the built-in
+/// groups are told apart from the ones the church added, since a church
+/// may rename any of them.
+const roomGroupId = 'room', stageGroupId = 'stage', webGroupId = 'web';
+
+/// The names the starting groups are given.
+const roomGroupName = 'Church Auditorium',
+    stageGroupName = 'Stage Screens',
+    webGroupName = 'Web Screens';
+
+/// What the starting groups were called before 0.41: [stageGroupName]
+/// replaces the first, and the second differed from [webGroupName] only
+/// in its capital S.
+const _oldStageGroupName = 'Stage', _oldWebGroupName = 'Web screens';
+
+/// The first of [name], [name] 2, [name] 3 ... that no group in [taken]
+/// has (ignoring case).
+String _freeName(String name, Iterable<String> taken) {
+  final used = {for (final t in taken) t.toLowerCase()};
+  var candidate = name;
+  for (var n = 2; used.contains(candidate.toLowerCase()); n++) {
+    candidate = '$name $n';
+  }
+  return candidate;
+}
+
+/// Brings groups saved by an earlier version to the starting set
+/// (Church Auditorium, Stage Screens, Web Screens, in that order), once,
+/// and again on an old backup. Safe to run twice:
+///
+/// - the built-in groups are found by id, never by name: a group the
+///   church renamed keeps its name, one it deleted is not made again;
+///   "Stage" and "Web screens" are renamed only while they still carry
+///   the old name;
+/// - **Web Screens** is added when no group has its id (copying what
+///   Church Auditorium shows, with Shows cues off) as long as there is
+///   room for another group;
+/// - web screens still in Church Auditorium ([newWebScreensKey]) move to
+///   Web Screens; ones the church put in another group stay there;
+/// - the built-in groups come first in that order, then the church's own
+///   in the order they had. Scenes and members name groups by id, so
+///   they still match.
+ScreenSetup withStartingGroups(ScreenSetup setup) {
+  var groups = [...setup.groups];
+  String? nameFor(String id, String oldName, String newName) {
+    final g = groups.where((x) => x.id == id).firstOrNull;
+    if (g == null || g.name != oldName) return null;
+    final others = groups.where((x) => x.id != id).map((x) => x.name);
+    return others.any((n) => n.toLowerCase() == newName.toLowerCase())
+        ? null
+        : newName;
+  }
+
+  final stageName = nameFor(stageGroupId, _oldStageGroupName, stageGroupName);
+  final webName = nameFor(webGroupId, _oldWebGroupName, webGroupName);
+  groups = [
+    for (final g in groups)
+      if (g.id == stageGroupId && stageName != null)
+        g.renamed(stageName)
+      else if (g.id == webGroupId && webName != null)
+        g.renamed(webName)
+      else
+        g,
+  ];
+  final hasWeb = groups.any((g) => g.id == webGroupId);
+  if (!hasWeb && groups.length < screenGroupLimit) {
+    final room = groups.where((g) => g.id == roomGroupId).firstOrNull;
+    groups.add(
+      ScreenGroup(
+        webGroupId,
+        _freeName(webGroupName, groups.map((g) => g.name)),
+        room?.show ?? 'timer',
+        fallback: room?.fallback ?? 'timer',
+      ),
+    );
+  }
+  const builtIn = [roomGroupId, stageGroupId, webGroupId];
+  groups = [
+    for (final id in builtIn) ...groups.where((g) => g.id == id),
+    ...groups.where((g) => !builtIn.contains(g.id)),
+  ];
+  final members =
+      setup.members[newWebScreensKey] == roomGroupId &&
+          groups.any((g) => g.id == webGroupId)
+      ? {...setup.members, newWebScreensKey: webGroupId}
+      : setup.members;
+  return ScreenSetup(
+    groups: groups,
+    defaultGroup: setup.defaultGroup,
+    scenes: setup.scenes,
+    members: members,
+  );
+}
+
 /// One screen's settings from before groups: its countdown layout and
 /// whether its Send to box was ticked.
 typedef OldScreenChoice = ({String layout, bool slides});
@@ -488,14 +582,15 @@ typedef OldScreenChoice = ({String layout, bool slides});
 /// screen changes what it shows until the operator changes it (see
 /// docs/SCREENS-PANEL-DESIGN.md, Migration):
 ///
-/// - **Church Auditorium**: this device's own picture (the second screen, Full
-///   screen, the stage simulator) and the web screens, or only this
-///   device, with **Web screens** for the browsers, when the two differed;
-/// - **Stage**: the paired phones and tablets, split into **Stage 2**,
-///   **Stage 3** ... where they had different choices.
+/// - **Church Auditorium**: this device's own picture (the second screen,
+///   Full screen, the stage simulator);
+/// - **Stage Screens**: the paired phones and tablets, split into
+///   **Stage Screens 2**, **Stage Screens 3** ... where they had
+///   different choices (these follow Web Screens);
+/// - **Web Screens**: the browsers, showing what web screens showed.
 ///
-/// Stage is the default for screens paired for the first time; browsers
-/// that open the plain address join the group holding the web screens.
+/// Stage Screens is the default for screens paired for the first time;
+/// browsers that open the plain address join Web Screens.
 ScreenSetup migrateScreens({
   required OldScreenChoice self,
   required OldScreenChoice web,
@@ -522,16 +617,12 @@ ScreenSetup migrateScreens({
     slides: self.slides,
   );
   final webChoice = (layout: stageLayoutValue(web.layout), slides: web.slides);
-  final together = selfChoice == webChoice;
-  final groups = <ScreenGroup>[
-    group('room', 'Church Auditorium', selfChoice),
-    if (!together) group('web', 'Web screens', webChoice),
-  ];
+  final groups = <ScreenGroup>[group(roomGroupId, roomGroupName, selfChoice)];
   final members = <String, String>{
-    thisScreenKey: 'room',
+    thisScreenKey: roomGroupId,
     // Every browser joins as a new screen after the update, so the plain
     // address keeps them with the web screens' settings.
-    newWebScreensKey: together ? 'room' : 'web',
+    newWebScreensKey: webGroupId,
   };
   // Paired screens by their choice, the most common first (ties: the one
   // seen first), each choice its own group.
@@ -549,11 +640,17 @@ ScreenSetup migrateScreens({
     });
   if (ranked.isEmpty) ranked.add('timer');
   final stageIds = <String, String>{};
-  for (var i = 0; i < ranked.length && groups.length < screenGroupLimit; i++) {
-    final id = i == 0 ? 'stage' : 'stage-${i + 1}';
+  final stages = <ScreenGroup>[];
+  // Room for the three starting groups and the extra stage groups.
+  for (
+    var i = 0;
+    i < ranked.length && stages.length < screenGroupLimit - 2;
+    i++
+  ) {
+    final id = i == 0 ? stageGroupId : 'stage-${i + 1}';
     stageIds[ranked[i]] = id;
-    groups.add(
-      group(id, i == 0 ? 'Stage' : 'Stage ${i + 1}', (
+    stages.add(
+      group(id, i == 0 ? stageGroupName : '$stageGroupName ${i + 1}', (
         layout: ranked[i],
         slides: pairedSlides,
       ), cues: true),
@@ -561,13 +658,18 @@ ScreenSetup migrateScreens({
   }
   for (final p in paired) {
     members[pairedScreenKey(p.id)] =
-        stageIds[stageLayoutValue(p.layout)] ?? 'stage';
+        stageIds[stageLayoutValue(p.layout)] ?? stageGroupId;
   }
   return ScreenSetup(
-    groups: groups,
+    groups: [
+      ...groups,
+      stages.first,
+      group(webGroupId, webGroupName, webChoice),
+      ...stages.skip(1),
+    ],
     // A phone or tablet paired for the first time is a stage screen, as
-    // it always was: it joins Stage.
-    defaultGroup: 'stage',
+    // it always was: it joins Stage Screens.
+    defaultGroup: stageGroupId,
     members: members,
   );
 }

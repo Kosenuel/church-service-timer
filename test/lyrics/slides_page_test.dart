@@ -257,7 +257,10 @@ void main() {
       await settle(t);
       expect(t.widget<Text>(status).data, 'Black on the screens');
       c.lyrics.toggleBlack();
-      await t.runAsync(() => c.screens.setShow('room', 'timer'));
+      await t.runAsync(() async {
+        await c.screens.setShow('room', 'timer');
+        await c.screens.setShow('web', 'timer');
+      });
       await settle(t);
       expect(
         t.widget<Text>(status).data,
@@ -472,7 +475,10 @@ void main() {
       final c = await openLyrics(t, size: tall, running: false);
       final header = find.byKey(k('lyrics-screens-row-header'));
       expect(
-        find.descendant(of: header, matching: find.text('Church Auditorium')),
+        find.descendant(
+          of: header,
+          matching: find.text('Church Auditorium · Web Screens'),
+        ),
         findsOneWidget,
       );
       // The old Send to chips are gone.
@@ -486,12 +492,15 @@ void main() {
       expect(
         find.descendant(
           of: header,
-          matching: find.text('Church Auditorium · Stage (with the timer)'),
+          matching: find.text(
+            'Church Auditorium · Stage Screens (with the timer) · Web Screens',
+          ),
         ),
         findsOneWidget,
       );
       await t.runAsync(() async {
         await c.screens.setShow('room', 'timer');
+        await c.screens.setShow('web', 'timer');
         await c.screens.setShow('stage', 'timer');
       });
       await settle(t);

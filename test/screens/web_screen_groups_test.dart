@@ -63,7 +63,7 @@ void main() {
   test('a browser naming no group joins the default one', () async {
     final token = await join();
     final (_, state) = await call('/api/state?token=$token');
-    expect(state['group'], {'id': 'room', 'name': 'Church Auditorium'});
+    expect(state['group'], {'id': 'web', 'name': 'Web Screens'});
     expect(state['show'], 'slides');
   });
 
@@ -71,7 +71,7 @@ void main() {
     await c.screens.setShow('stage', 'monitor');
     final token = await join(group: 'stage');
     var (_, state) = await call('/api/state?token=$token');
-    expect(state['group'], {'id': 'stage', 'name': 'Stage'});
+    expect(state['group'], {'id': 'stage', 'name': 'Stage Screens'});
     expect(state['show'], 'monitor');
     expect(state.containsKey('confidence'), isFalse, reason: 'no slide yet');
     await c.lyrics.save(
@@ -99,7 +99,7 @@ void main() {
   test('a group that no longer exists is the default group', () async {
     final token = await join(group: 'gone-away');
     final (_, state) = await call('/api/state?token=$token');
-    expect(state['group']['id'], 'room');
+    expect(state['group']['id'], 'web');
   });
 
   test('moved in the panel, it says so, and the page keeps it', () async {
@@ -116,6 +116,19 @@ void main() {
     );
     expect(webStagePage, contains("get('group')"));
   });
+
+  test(
+    'a browser that remembered Church Auditorium by default forgets it once',
+    () {
+      // Before 0.41 every browser was remembered in Church Auditorium; now the
+      // plain address means Web Screens. A link still names its own group.
+      expect(webStagePage, contains("'cst-group-seen'"));
+      expect(
+        webStagePage,
+        contains("localStorage.getItem('cst-group') === 'room'"),
+      );
+    },
+  );
 
   test('an order-of-service browser has no group', () async {
     final (_, body) = await call('/api/join', {
