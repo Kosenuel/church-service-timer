@@ -894,6 +894,7 @@ void main() {
         plan.addLibrary(c.state.lyrics.byId('way')!);
         plan.addLibrary(c.state.lyrics.byId('psalm')!);
         await settle(t);
+        await tap(t, 'plan-menu');
         await tap(t, 'plan-save-set');
         expect(find.text('Save as a set'), findsWidgets);
         await t.enterText(

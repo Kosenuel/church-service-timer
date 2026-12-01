@@ -65,6 +65,8 @@ void main() {
     await settle(t);
     await wait(t, const Duration(seconds: 8));
     expect(snack, findsNothing);
+    await t.tap(find.byKey(k('plan-menu')));
+    await settle(t);
     await t.tap(find.byKey(k('plan-clear')));
     await settle(t);
     expect(find.text('The plan is cleared.'), findsOneWidget);

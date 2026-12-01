@@ -550,31 +550,60 @@ is `search`, or `listening` for a suggestion from the verse listener, which
 also passes `heardAs`; the row shows "Suggested while listening · heard as
 “…”". Sending a passage also records it in `ScriptureMemory`.
 
-**A row**: its number, the kind's icon, the title, a short second line (a
-song's credit and slide count, an announcement's detail line, a passage's
-first words), **Send** (its first slide, through the same `LyricsController`
-path as a Library slide; a passage goes through `showTransient`), up and
-down, and remove. A row is dragged from anywhere on it: a mouse presses
-and drags at once (a plain click does nothing, and the buttons on the row
-stay buttons), a finger presses and holds first, so a swipe still scrolls
-the page. On a computer the six-dot handle is also there and drags at once
-with anything. While held, the row is a small lifted card of the finish's
-own material and nothing behind it changes (`dragProxy`, shared with the
-Programs editor's segment list). Up and down
-are real buttons that Tab reaches, so reordering also works by keyboard. A passage's row also has **+ next verse** (the next chapter's
-first verse at a chapter's end), **Whole chapter** and **Save to Library**
-(as Bible verses, once). **+ next verse** and **Whole chapter** change the
-passage that was asked for (its title, the footer's left side, where
-"beyond" starts and what Fill the screen may take) and keep the slide
-showing; Next past the end only looks at the following verses and never
-changes the passage. Extending a passage that is on the screens keeps its
-slide and gives the screens the new words.
+**A row** is one line (`PlanRow`, `lib/lyrics/plan_panel.dart`), left to right:
+the six-dot handle (a computer), its number (a tick once done), the kind's
+icon, the title over one grey line (what it is: a song's credit and slide
+count, an announcement's detail, a passage's first words; "Suggested while
+listening · heard as “…”" for a suggestion from the listener; "On the screens
+· …" or "Done · …" in front), the NEXT tag, then **Move up**, **Move down**, a
+**⋮** menu and **Send** (the word, a compact filled button: its first slide,
+through the same `LyricsController` path as a Library slide; a passage goes
+through `showTransient`). The controls are always there, not only under the
+pointer, and never wrap under the words: the title (and the grey line) give
+way with an ellipsis, and the whole title is the row's tooltip. The menu's
+button and Send keep their text size to at most 1.3 times, so large text grows
+the words, not the buttons; at text larger than 1.3 the rows may take two lines
+of words, the kind's icon is left out on a narrow phone and NEXT goes in front
+of the grey line.
+
+Where the row has less than about 350 logical pixels (more with large text:
+a phone upright), Move up and Move down leave the row and are the first two
+lines of its **⋮** menu (Tab still reaches them there; a press and hold still
+drags the row). A 1366 wide laptop has room for all of them at ordinary text.
+
+The row's **⋮** menu (`plan-more-N`): for a Bible passage **+ next verse**
+(the next chapter's first verse at a chapter's end), **Whole chapter**,
+**Save to Library** (as Bible verses, once; the line then reads "In
+Library" and is off) and **Remove from the plan**; for a Library item **Edit**
+(it opens the item's editor, as Edit above the slides does) and **Remove from
+the plan**. Remove says so with an Undo. The menu is a `PopupMenuButton`, so
+Tab reaches it, Enter or Space opens it, the arrows move and Enter chooses.
+**+ next verse** and **Whole chapter** change the passage that was asked for
+(its title, the footer's left side, where "beyond" starts and what Fill the
+screen may take) and keep the slide showing; Next past the end only looks at
+the following verses and never changes the passage. Extending a passage that
+is on the screens keeps its slide and gives the screens the new words.
+
+A row is dragged from anywhere on it: a mouse presses and drags at once (a
+plain click does nothing, and the buttons on the row stay buttons), a finger
+presses and holds first, so a swipe still scrolls the page. While held, the
+row is a small lifted card of the finish's own material and nothing behind it
+changes (`dragProxy`, shared with the Programs editor's segment list).
+
+**The plan's menu**: the **⋮** at the top right of the heading holds **Paste
+the preacher's references…**, **Save as a set** (only while the plan has a
+Bible passage to keep) and **Clear the plan** (with Undo). It is there while
+the plan has items. An empty plan has no menu and keeps a visible **Paste the
+preacher's references** button under its explanation instead, so someone new
+to it can find it. The offer to clear a plan from an earlier day (below) stays
+in view above the rows, not in the menu.
 
 **Marks**: the row on the screens is outlined in the accent colour and says
 "On the screens"; a row that has been on the screens is **done**: dimmed,
 with a tick in place of its number. `LyricsController` tells the plan
 whenever anything goes up (`TodaysPlan.markShown`), so a song shown from the
-Library counts too. The row Next in plan would send is tagged NEXT.
+Library counts too. The row Next in plan would send is tagged NEXT; a row is never both done and
+NEXT.
 
 **Stepping through the plan**: Next, Space and the arrows do what they did
 (a song stops at its last slide; a passage walks on one verse at a time past
@@ -583,9 +612,16 @@ item of the plan by themselves. The next item is offered instead:
 **Next in plan: <title>** (the first thing in the plan panel on a wide page; in the
 bar along the bottom on a phone, or the first thing in the plan where the
 bar has no room: a phone on its side, large text), and the **N** key and a
-Commands entry do the same. "Next in plan" is the item after the one on the
-screens, or, when nothing from the plan is, the first one not yet done. It
-is not shown at the end of the plan. The mockup carries on to the next row
+Commands entry do the same. "Next in plan" is the first item after the one on
+the screens that has not been shown yet; when there is none after it, the first
+one not shown yet anywhere in the plan (so a skipped item is still offered);
+and when nothing from the plan is on the screens, the first one not shown yet.
+Done items are skipped, so what it offers is never done. When everything has
+been shown the button says **End of the plan** and is off (the N key and the
+Commands entry do nothing); an empty plan shows no button. Sending a done item
+by hand still works, and while it is showing it is "on the screens", not done.
+
+The mockup carries on to the next row
 with Next; the owner's brief asked for a deliberate step instead, because a
 walk past a passage's end and a song's last slide are both easy to overshoot.
 
@@ -602,8 +638,8 @@ tick and the passage as it will be shown (with "You typed …" when that
 differs), or a cross, the line, and what is wrong in the words the search box
 uses; each is checked against the Bible (a chapter that is not there is a line
 not understood). Add puts the understood ones on the end of the plan, in
-order, and says how many were already there. **Save as a set** at the foot
-of the plan (shown while the plan has a Bible passage) keeps its passages
+order, and says how many were already there. **Save as a set** in the plan's
+menu (shown while the plan has a Bible passage) keeps its passages
 as a set in the Library; see Managing the Library.
 
 **One service**: the plan is for one service, kept in memory while the app is
@@ -617,7 +653,7 @@ offers to be cleared ("This plan is from Sunday 22 Nov. Start fresh for
 today's service?" with **Clear the plan** and **Keep it for today**). It is
 never cleared by itself, never offered while no service runs (a plan made the
 evening before is safe), and never for a Quick timer. **Clear the plan**
-(also always at the foot of the plan) and removing one item both say so with
+(also always in the plan's menu) and removing one item both say so with
 an Undo.
 
 On a phone the plan is a card under the picture (so what is on the screens is
@@ -658,7 +694,7 @@ does what Enter does (shows it, or adds it to the plan with the setting off) and
 closes the sheet, the button on it does the other. The Enter sends setting,
 a hint about typing just a verse and the recent chips are under the field on
 the page and in the sheet; Today's plan sits under them, with its empty
-state telling how to add things.
+state telling how to add things and a Paste the preacher's references button.
 
 ### Known weak spots
 
@@ -1047,8 +1083,8 @@ with the app's date picker and a × each.
 
 ### Sets
 
-`kind: set`, on the Bible verses tab. Made with **Save as a set** at the
-foot of Today's plan (its passages in order: those found by search, saved
+`kind: set`, on the Bible verses tab. Made with **Save as a set** in the
+plan's menu (its passages in order: those found by search, saved
 Bible verses with looked-up verses, and a set's own passages; pasted text
 of another translation has no verses and is left out) or from ticked rows
 in the Library, under a name asked for ("Monday 30 Nov sermon" to begin
