@@ -328,6 +328,15 @@ files: `lib/domain/notice.dart` (data, the geometry and the speeds),
   the notice is sized by the whole screen, so it keeps its size when a live
   note comes or goes. The web page does the same (`--ln` at the top, `--nb`
   at the bottom).
+- **With the verse band (0.41).** A slide whose words are in the bottom
+  band (see LYRICS-DESIGN.md, "The bottom band") is never covered: from the
+  bottom edge up the order is the cue band, the notice, then the band, which
+  is lifted by their height and keeps its own. `StageBannerFrame`'s builder
+  already says how much room the cue and the notice take; the band slide
+  uses it as `LyricStage.bandLift` instead of padding, so the background
+  still fills the screen. With plain green (for a video mixer) the notice
+  and the cue are still drawn over the green, so turn off Shows cues and
+  Shows notices for the group on that screen.
 - **Black.** The screens are black on purpose, but a notice is for
   something that cannot wait (a lost child), so **a notice still shows over
   Black** (`noticeShowsOnBlack`, one constant). Stop now and Panic take it
@@ -437,6 +446,12 @@ screen in it shows Slides or Slides and timer.
   live note is for the stage only, the notice for everyone), and the
   preview there is 256 wide at 1366 x 768 (it was 312) so the pane still
   fits without scrolling.
+- The verse band is the top of the stack: cue at the bottom edge, notice
+  above it, the band above both (it moves up, and keeps its height).
+- The band is cut for every screen, so Full screen slides and band slides
+  differ in number; the band is app-wide (one Look), not per group.
+- Plain green goes to this computer's second screen only, not to web
+  screens (a browser source in OBS would show the background there).
 - The Library's short label for + Announcement is **+ Announce** (it was
   + Notice), so "Notice" means only the scrolling notice.
 

@@ -909,6 +909,13 @@ Json webLyrics(Map l) {
         'shown': text('shown', 80),
       },
       if (l['beyond'] == true) 'beyond': true,
+      // The words in a band across the bottom, for verse words only. Left
+      // out by an older host, and the page then draws them across the
+      // screen. Never sent over green: that is for this computer's second
+      // screen.
+      if (l['band'] case final Map b
+          when l['kind'] == 'song' || l['kind'] == 'scripture')
+        'band': webBand(b),
       // A slide made in the slide editor: how its layout draws it, and a
       // sermon's speaker small at the top left. Left out by an older host,
       // and the page then draws the words as an announcement.
@@ -947,6 +954,27 @@ Json webLyrics(Map l) {
       'chip': chip,
       'chipOver': l['chipOver'] == true,
     },
+  };
+}
+
+/// The bottom band as the web page gets it: its shape and opacity and the
+/// two lines at its left, checked and cut to length.
+Json webBand(Map b) {
+  String text(String key) {
+    final v = b[key];
+    return v is String ? (v.length > 120 ? v.substring(0, 120) : v) : '';
+  }
+
+  final shape = BandShape.of(
+    b['h'] is String ? b['h'] as String : 'third',
+    b['lines'] is int ? b['lines'] as int : 3,
+  );
+  return {
+    'h': shape.height,
+    'lines': shape.lines,
+    'op': ((b['op'] as num?)?.round() ?? bandOpacityDefault).clamp(0, 100),
+    'ref': text('ref'),
+    'sub': text('sub'),
   };
 }
 

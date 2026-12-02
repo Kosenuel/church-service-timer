@@ -159,18 +159,21 @@ class LyricSlide {
   });
 
   LyricSlide copyWith({
+    String? label,
+    String? text,
+    String? shown,
     String? kind,
     String? bg,
     String? align,
     String? corner,
   }) => LyricSlide(
-    label: label,
-    text: text,
+    label: label ?? this.label,
+    text: text ?? this.text,
     reference: reference,
     title: title,
     detail: detail,
     passage: passage,
-    shown: shown,
+    shown: shown ?? this.shown,
     beyond: beyond,
     kind: kind ?? this.kind,
     bg: bg ?? this.bg,
@@ -589,7 +592,14 @@ class LyricItem {
   /// The slides it makes with the Verses per slide choice [mode] (a key
   /// of [versesPerSlideChoices]): it only changes a looked-up passage of
   /// the bundled Bible; everything else makes the same slides.
-  List<LyricSlide> slidesFor(String mode) => kind != 'scripture' && !isDeck
+  ///
+  /// With the bottom band the mode carries the band's shape after it (see
+  /// [cutModeOf]): songs and pasted Bible words are cut again to the band's
+  /// lines, and so is every Bible passage, also inside a sermon. Every
+  /// other slide of a sermon or announcement, and pictures, stay as they
+  /// are: they are drawn full screen.
+  List<LyricSlide> slidesFor(String mode) =>
+      kind != 'scripture' && !isDeck && !mode.contains('@')
       ? slides
       : _bySetting[mode] ??= _slidesFor(mode);
 
@@ -598,7 +608,18 @@ class LyricItem {
   ScripturePassage? passageFor(String mode) =>
       _passages.putIfAbsent(mode, () => ScripturePassage.of(this, mode));
 
-  List<LyricSlide> _slidesFor(String mode) => switch (kind) {
+  List<LyricSlide> _slidesFor(String mode) {
+    final band = BandShape.ofMode(mode);
+    final made = _slidesIn(mode);
+    // A passage of the bundled Bible and a sermon's Bible slides were cut
+    // to the band already; songs and pasted words are cut here.
+    final cutAlready =
+        isDeck || (kind == 'scripture' && passageFor(mode) != null);
+    final words = kind != 'announcement' && kind != 'picture' && !isDeck;
+    return band == null || cutAlready || !words ? made : bandSlides(made, band);
+  }
+
+  List<LyricSlide> _slidesIn(String mode) => switch (kind) {
     'scripture' => passageFor(mode)?.slides ?? scriptureSlides(this),
     // A sermon, or an announcement of slides: each slide as its layout
     // draws it, a Bible passage cut as it would be on its own.
@@ -1329,8 +1350,26 @@ class LyricsLook {
   /// The Standby picture's name, as the Standby section says it (the
   /// picked file's name).
   final String standbyPictureName;
+
+  /// Where the words of songs and Bible passages sit: `full` (across the
+  /// screen) or `band` (a band at the bottom, see [BandShape]). One
+  /// setting for the whole app. Sermon and announcement layouts and
+  /// pictures are always full screen.
+  final String place;
+
+  /// The band's height (a key of [bandHeightChoices]) and lines, how dark
+  /// its panel is (0 to 100) and whether it is sent over plain green, for a
+  /// video mixer. Kept while the band is not in use.
+  final String bandHeight;
+  final int bandLines, bandOpacity;
+  final bool bandOnGreen;
   const LyricsLook({
     this.background = 'mountain_dusk',
+    this.place = 'full',
+    this.bandHeight = 'third',
+    this.bandLines = 3,
+    this.bandOpacity = bandOpacityDefault,
+    this.bandOnGreen = false,
     this.dim = 70,
     this.size = 'm',
     this.align = 'center',
@@ -1352,10 +1391,27 @@ class LyricsLook {
   bool get usesPictures =>
       standbyPicture != null || standby == 'picture' || panic == 'picture';
 
+  /// Whether the words are in the bottom band, which a version of the app
+  /// from before it would draw across the screen and, saving it again,
+  /// lose.
+  bool get usesBand => place == 'band';
+
+  /// The band's shape (a quarter band holds two lines whatever was asked).
+  BandShape get band => BandShape.of(bandHeight, bandLines);
+
+  /// The key every slide cut is made under: Verses per slide, with the
+  /// band's shape when the band is in use.
+  String get cutMode => cutModeOf(versesPerSlide, usesBand ? band : null);
+
   bool get darkInk => lyricDarkInkBackgrounds.contains(background);
   bool get moving => motion == 'gentle';
 
   LyricsLook copyWith({
+    String? place,
+    String? bandHeight,
+    int? bandLines,
+    int? bandOpacity,
+    bool? bandOnGreen,
     String? background,
     int? dim,
     String? size,
@@ -1373,6 +1429,11 @@ class LyricsLook {
     String? standbyPictureName,
     bool clearStandbyPicture = false,
   }) => LyricsLook(
+    place: place ?? this.place,
+    bandHeight: bandHeight ?? this.bandHeight,
+    bandLines: bandLines ?? this.bandLines,
+    bandOpacity: bandOpacity ?? this.bandOpacity,
+    bandOnGreen: bandOnGreen ?? this.bandOnGreen,
     background: background ?? this.background,
     dim: dim ?? this.dim,
     size: size ?? this.size,
@@ -1404,6 +1465,12 @@ class LyricsLook {
     // Left out at the default, so a look that never changed it is saved
     // and backed up exactly as before.
     if (versesPerSlide != 'fill') 'versesPerSlide': versesPerSlide,
+    // The band's choices likewise; an earlier version ignores them.
+    if (usesBand) 'place': place,
+    if (bandHeight != 'third') 'bandHeight': bandHeight,
+    if (bandLines != 3) 'bandLines': bandLines,
+    if (bandOpacity != bandOpacityDefault) 'bandOpacity': bandOpacity,
+    if (bandOnGreen) 'bandOnGreen': true,
     if (standby != 'countdown') 'standby': standby,
     if (panic != 'auto') 'panic': panic,
     if (!shadow) 'shadow': false,
@@ -1456,6 +1523,19 @@ class LyricsLook {
         d.versesPerSlide,
         versesPerSlideChoices.containsKey,
       ),
+      place: pick<String>('place', d.place, bandPlaceChoices.containsKey),
+      bandHeight: pick<String>(
+        'bandHeight',
+        d.bandHeight,
+        bandHeightChoices.containsKey,
+      ),
+      bandLines: pick<int>('bandLines', d.bandLines, bandLineChoices.contains),
+      bandOpacity: pick<int>(
+        'bandOpacity',
+        d.bandOpacity,
+        (v) => v >= 0 && v <= 100 && v % bandOpacityStep == 0,
+      ),
+      bandOnGreen: pick<bool>('bandOnGreen', d.bandOnGreen, (_) => true),
       standby: pick<String>('standby', d.standby, standbyChoices.containsKey),
       panic: pick<String>('panic', d.panic, panicChoices.containsKey),
       shadow: pick<bool>('shadow', d.shadow, (_) => true),

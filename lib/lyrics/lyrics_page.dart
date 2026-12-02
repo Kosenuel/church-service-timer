@@ -265,6 +265,7 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   /// The Dim slider while it is being dragged, saved when let go.
   double? _dimming;
+  double? _bandOpacity;
 
   /// The sermon title box of the Standby row, which keeps what was typed
   /// while the row is closed.
@@ -1321,7 +1322,7 @@ class _LyricsPanelState extends State<LyricsPanel>
                 ),
               ),
               Text(
-                item.summaryFor(c.lyrics.look.versesPerSlide),
+                item.summaryFor(c.lyrics.look.cutMode),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: colors.muted),
@@ -2474,9 +2475,109 @@ class _LyricsPanelState extends State<LyricsPanel>
         children: [Text(name), control],
       ),
     );
+    final band = look.usesBand;
+    final quarter = look.band.height == 'quarter';
+    final opacity = _bandOpacity ?? look.bandOpacity.toDouble();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        option(
+          'Where the words sit',
+          _chips(
+            'place',
+            look.place,
+            bandPlaceChoices,
+            (v) => look.copyWith(place: v),
+          ),
+        ),
+        if (band) ...[
+          option(
+            'Band height',
+            _segments(
+              'band-height',
+              look.bandHeight,
+              bandHeightChoices,
+              (v) => look.copyWith(bandHeight: v),
+            ),
+          ),
+          option(
+            'Lines in the band',
+            SegmentedButton<int>(
+              key: const ValueKey('lyrics-band-lines'),
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [
+                for (final n in bandLineChoices)
+                  ButtonSegment(
+                    value: n,
+                    label: Text('$n'),
+                    // A quarter band with three lines would be smaller than
+                    // the smallest size.
+                    enabled: BandShape.readable(look.bandHeight, n),
+                  ),
+              ],
+              selected: {look.band.lines},
+              onSelectionChanged: enabled
+                  ? (v) => _setLook(look.copyWith(bandLines: v.single))
+                  : null,
+            ),
+          ),
+          if (quarter)
+            Text(
+              '3 lines in a quarter band would be smaller than the smallest text size, so a quarter band holds 2.',
+              key: const ValueKey('lyrics-band-lines-note'),
+              style: muted,
+            ),
+          Row(
+            children: [
+              const Text('Band opacity'),
+              Expanded(
+                child: Slider(
+                  key: const ValueKey('lyrics-band-opacity'),
+                  value: look.bandOnGreen ? 100 : opacity,
+                  min: 0,
+                  max: 100,
+                  divisions: 100 ~/ bandOpacityStep,
+                  label: '${opacity.round()}%',
+                  semanticFormatterCallback: (v) => '${v.round()}%',
+                  onChanged: enabled && !look.bandOnGreen
+                      ? (v) => setState(() => _bandOpacity = v)
+                      : null,
+                  onChangeEnd: enabled && !look.bandOnGreen
+                      ? (v) {
+                          _bandOpacity = null;
+                          _setLook(look.copyWith(bandOpacity: v.round()));
+                        }
+                      : null,
+                ),
+              ),
+              SizedBox(
+                width: 48,
+                child: Text(
+                  look.bandOnGreen ? '—' : '${opacity.round()}%',
+                  textAlign: TextAlign.right,
+                ),
+              ),
+            ],
+          ),
+          option(
+            'Behind the band',
+            _chips(
+              'band-behind',
+              look.bandOnGreen ? 'green' : 'background',
+              const {'background': 'The background', 'green': 'Plain green'},
+              (v) => look.copyWith(bandOnGreen: v == 'green'),
+            ),
+          ),
+          Text(
+            look.bandOnGreen
+                ? 'For a video mixer: this computer\'s second screen shows only the words on plain green, with no panel, and the mixer puts the camera behind them (key out the green). Phones and web screens keep the background. The app takes no camera in itself. Turn off Shows cues and Shows notices for the group on that screen, or they are drawn over the green too.'
+                : 'Verses are cut into more, shorter slides to fit the band, so the words never get smaller than the band\'s size. Songs and Bible passages go in the band; sermon and announcement layouts and pictures stay full screen.',
+            key: const ValueKey('lyrics-band-note'),
+            style: muted,
+          ),
+          const SizedBox(height: 4),
+        ],
         Row(
           children: [
             const Text('Dim'),
@@ -2534,7 +2635,11 @@ class _LyricsPanelState extends State<LyricsPanel>
                   for (final e in versesPerSlideChoices.entries)
                     ChoiceChip(
                       key: ValueKey('lyrics-verses-${e.key}'),
-                      label: Text(e.value),
+                      label: Text(
+                        e.key == 'fill' && look.usesBand
+                            ? 'Fill the band'
+                            : e.value,
+                      ),
                       selected: look.versesPerSlide == e.key,
                       showCheckmark: false,
                       visualDensity: VisualDensity.compact,
@@ -2549,7 +2654,9 @@ class _LyricsPanelState extends State<LyricsPanel>
               ),
               const SizedBox(height: 4),
               Text(
-                'For Bible passages from the King James Version. Fill the screen takes as many whole verses as read well; it never goes past the passage you asked for. Pasted text keeps its own slides.',
+                look.usesBand
+                    ? 'For Bible passages from the King James Version. Fill the band takes as many whole verses as fit the band; a verse that does not fit is split at its commas, also with One verse, Two and Three. It never goes past the passage you asked for.'
+                    : 'For Bible passages from the King James Version. Fill the screen takes as many whole verses as read well; it never goes past the passage you asked for. Pasted text keeps its own slides.',
                 key: const ValueKey('lyrics-verses-note'),
                 style: muted,
               ),
@@ -2613,6 +2720,32 @@ class _LyricsPanelState extends State<LyricsPanel>
       ],
     );
   }
+
+  /// Choices as chips that wrap, for names too long for a segmented button
+  /// at a large text size.
+  Widget _chips(
+    String key,
+    String value,
+    Map<String, String> options,
+    LyricsLook Function(String v) change,
+  ) => Wrap(
+    key: ValueKey('lyrics-$key'),
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      for (final e in options.entries)
+        ChoiceChip(
+          key: ValueKey('lyrics-$key-${e.key}'),
+          label: Text(e.value),
+          selected: value == e.key,
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const StadiumBorder(),
+          onSelected: enabled ? (_) => _setLook(change(e.key)) : null,
+        ),
+    ],
+  );
 
   Widget _segments(
     String key,

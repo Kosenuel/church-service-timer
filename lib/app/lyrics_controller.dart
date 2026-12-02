@@ -25,7 +25,12 @@ enum LyricTarget {
   web,
 
   /// Paired phones and tablets showing the stage.
-  stage,
+  stage;
+
+  /// Whether the bottom band can be sent over plain green, for a video
+  /// mixer: only to this computer's second screen, the one a cable takes
+  /// to the mixer. Phones and web screens keep the background.
+  bool get keysBand => this == second;
 }
 
 /// What was on the screens at one moment, for Go back.
@@ -210,12 +215,11 @@ class LyricsController {
       : i.kind;
 
   /// The slides of [i] as Verses per slide cuts them.
-  List<LyricSlide> slidesOf(LyricItem i) => i.slidesFor(look.versesPerSlide);
+  List<LyricSlide> slidesOf(LyricItem i) => i.slidesFor(look.cutMode);
 
   /// The looked-up passage of the bundled Bible [i] is, cut as Verses per
   /// slide says, or null for anything else.
-  ScripturePassage? passageOf(LyricItem? i) =>
-      i?.passageFor(look.versesPerSlide);
+  ScripturePassage? passageOf(LyricItem? i) => i?.passageFor(look.cutMode);
 
   /// The slide on the screens, if any (also while Black hides it). Null
   /// while a verse beyond the passage shows, which is no slide of it.
@@ -836,6 +840,8 @@ class LyricsController {
     final s = app.state.session, now = app.now;
     final bg = backgroundFor(target);
     final slide = this.slide;
+    final band = _black ? null : bandField(target, item!, slide);
+    final green = look.usesBand && look.bandOnGreen && target.keysBand;
     return {
       'v': 1,
       'key': '$_itemId:$_position:$_black',
@@ -844,7 +850,11 @@ class LyricsController {
       else ...{
         'kind': screenKind(item!, slide),
         ...slide!.toJson(),
+        'band': ?band,
       },
+      // Black is plain green too, where the band is: the mixer then shows
+      // the camera alone.
+      if (_black && green) 'blackGreen': true,
       // A slide made in the slide editor may choose its own background (a
       // drawn one, which every screen has) and where its words sit across.
       'bg': (_black ? null : slide?.bg) ?? bg,
@@ -862,12 +872,36 @@ class LyricsController {
       'motion': look.moving,
       'shadow': look.shadow,
       // A small countdown on the slide while a service runs.
-      if (look.chip && s.active) ...{
+      if (look.chip && s.active && !(green && (band != null || _black))) ...{
         'chip': s.overtime(now) > 0
             ? '+${formatTime(s.overtime(now))}'
             : s.formatted(now),
         'chipOver': s.overtime(now) > 0,
       },
+    };
+  }
+
+  /// The `band` of [slide]'s picture for [target], or null where the words
+  /// go across the screen: the band is not in use, or [slide] is not verse
+  /// words (a sermon or announcement layout, a picture). A screen that does
+  /// not know it draws the words across the screen, as before.
+  ///
+  /// `h` and `lines` are the band's shape, `op` its panel's opacity, `ref`
+  /// and `sub` the two lines at its left, and `green` that it is drawn on
+  /// plain green, for a video mixer (only this computer's second screen).
+  Json? bandField(LyricTarget target, LyricItem item, LyricSlide? slide) {
+    if (!look.usesBand || slide == null || slide.pic != null) return null;
+    final kind = screenKind(item, slide);
+    if (kind != 'song' && kind != 'scripture') return null;
+    final shape = look.band;
+    final ref = bandReference(slide, item.title, song: kind == 'song');
+    return {
+      'h': shape.height,
+      'lines': shape.lines,
+      'op': look.bandOpacity,
+      if (look.bandOnGreen && target.keysBand) 'green': true,
+      'ref': ref.ref,
+      'sub': ref.sub,
     };
   }
 
@@ -1014,11 +1048,69 @@ class LyricsController {
 
   Future<bool> setLook(LyricsLook next) async {
     if (jsonEncode(next.toJson()) == jsonEncode(look.toJson())) return true;
+    // The band, its height and its lines cut songs into other slides: the
+    // slide on the screens is kept as the part of the song it is in.
+    final cuts = next.cutMode != look.cutMode;
+    final place = cuts ? _sectionPlace() : null;
     final saved = await _commit(
       (draft, _) => draft.lyrics = draft.lyrics.withLook(next),
     );
-    if (saved) _changed();
+    if (saved) {
+      if (cuts) {
+        _keepSection(place);
+        // A verse beyond the passage was split for the old cut: back to
+        // the passage's own slide, which is kept by its verse.
+        _out = null;
+      }
+      _changed();
+    }
     return saved;
+  }
+
+  static final _continued = RegExp(r' \((\d+)\)$');
+
+  /// Whether a slide called [label] is the first piece of its part (a
+  /// part that the band cut in two is "Verse 1 (1)" and "Verse 1 (2)").
+  static bool _startsPart(String label) {
+    final m = _continued.firstMatch(label);
+    return m == null || m[1] == '1';
+  }
+
+  /// Where the screens are in a song or pasted words, as which part it is
+  /// and how many parts of that name came before, for keeping the place
+  /// when the cut changes (null for a passage, which keeps its verse).
+  ({String base, int time})? _sectionPlace() {
+    final i = item, at = index;
+    if (i == null || at == null || passageOf(i) != null) return null;
+    final slides = slidesOf(i);
+    final base = slides[at].label.replaceFirst(_continued, '');
+    var time = -1;
+    for (var n = 0; n <= at; n++) {
+      if (slides[n].label.replaceFirst(_continued, '') == base &&
+          _startsPart(slides[n].label)) {
+        time++;
+      }
+    }
+    return (base: base, time: math.max(0, time));
+  }
+
+  void _keepSection(({String base, int time})? place) {
+    final i = item;
+    if (place == null || i == null) return;
+    final slides = slidesOf(i);
+    if (slides.isEmpty) return;
+    var time = -1;
+    for (var n = 0; n < slides.length; n++) {
+      if (slides[n].label.replaceFirst(_continued, '') != place.base ||
+          !_startsPart(slides[n].label)) {
+        continue;
+      }
+      if (++time == place.time) {
+        _index = n;
+        return;
+      }
+    }
+    _index = (_index ?? 0).clamp(0, slides.length - 1);
   }
 
   /// Saves [item], new or edited; false with [AppController.error] set
