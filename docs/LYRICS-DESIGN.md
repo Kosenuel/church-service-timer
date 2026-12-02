@@ -149,7 +149,7 @@ pieces laid out on their own).
   and the search covers every kind. Each tab has its own empty line. The
   two Add buttons are one quiet row pinned to the bottom of the card
   (**+ Song**, **+ Announcement**); only when the full words do not fit
-  on one row do they become + Song and + Notice, and only if those do not
+  on one row do they become + Song and + Announce, and only if those do not
   fit either do they wrap. Their tooltips and screen-reader names always
   say the whole thing. King James passages are found and saved from the
   search box (Save to Library in Today's plan), so there is no button for them;
@@ -201,6 +201,17 @@ pieces laid out on their own).
     to go back to. On a phone these six are in the bar along the bottom,
     as before (Panic lit there too).
   - **Panic can be held** (see Panic below).
+  - **The Notice bar** (`lib/screens/notice_bar.dart`), one row under the
+    live note's box, above the strip of settings: a megaphone, NOTICE, its
+    state ("Not showing", "Showing on 3 groups · 2 of 3") and a Show or Stop
+    button; the row opens in place to the text box, saved notices, How many
+    times, Speed, Show on, Show / Stop now. It scrolls a notice along the
+    bottom of the screens over the slide; see docs/SCREENS-PANEL-DESIGN.md,
+    Notices. Closed it is one line, so the pane still fits 1366 x 768 with
+    nothing to scroll (the same test holds it); the strip of settings
+    stays the last thing in the pane, so a section opened below it
+    scrolls as it did. Esc does not stop a notice. The pane's picture does
+    not draw the notice.
   - **A strip of four settings**: **Screens**, **Background**, **Look**
     and **Standby**, each cell with its name and what is chosen now (cut
     with an ellipsis). A tap opens that section in place below the strip,
@@ -1369,7 +1380,7 @@ A **Sermons** tab between Announcements and All (the row scrolls sideways
 when narrow), and **+ Sermon** after + Song and + Announcement in the add
 row (all three fit at 1366 x 768; narrower the shorter words, then a wrap,
 as before). Since **+ Picture** (0.41) the four take the shorter words at
-1366 and 1920 too (+ Song, + Notice, + Sermon, + Picture), still one row;
+1366 and 1920 too (+ Song, + Announce, + Sermon, + Picture), still one row;
 the tooltips say the whole thing. A sermon's row: its icon, title, "Pastor Samuel · 9 slides ·
 used 7 Dec"; in the plan "Sermon · Pastor Samuel · 9 slides". The plus adds
 the whole sermon to the plan. **Save as a sermon…** (the plan's menu while
@@ -1487,8 +1498,8 @@ screen or web page ignores both fields; everything else in the picture is
 exactly as before (a test compares the field with and without notes).
 
 At 1366 x 768 with a service running the pane still fits without
-scrolling: the preview is 312 wide there (it was 336) to make room for the
-live note's box. With stage notes showing the pane may scroll a little.
+scrolling: the preview is 256 wide there (it was 336, then 312) to make room
+for the live note's box and the Notice bar under it. With stage notes showing the pane may scroll a little.
 
 ### Print or share the plan
 

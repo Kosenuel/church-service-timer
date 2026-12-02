@@ -812,6 +812,9 @@ Json viewFor(WebRole role, Json s, WebStageSettings settings) {
         // A slide from the Lyrics page, when web screens are ticked for
         // it; only known values reach the page.
         if (s['lyrics'] case final Map l) 'lyrics': webLyrics(l),
+        // The scrolling notice, for a group it was sent to: only known
+        // values reach the page. An older page ignores it.
+        if (StageNotice.of(s) case final notice?) 'notice': notice.toJson(),
         // The live note, only to screens facing the stage (see
         // [ScreensController.decorate]); checked like everything else.
         'liveNote': ?stageLiveNote(s),
