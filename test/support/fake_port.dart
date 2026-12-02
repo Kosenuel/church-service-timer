@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:church_service_timer/app/platform.dart';
 import 'package:church_service_timer/domain/domain.dart';
@@ -52,4 +53,42 @@ class FakePort extends DevicePort {
   Future<Json?> pickSlidePicture() async => slidePicture;
   @override
   Future<void> exportFile(String filename, String content) async {}
+
+  /// What the picture-or-video picker hands back: [slidePicture] when
+  /// this is null.
+  Json? slideMedia;
+  @override
+  Future<Json?> pickSlideMedia() async => slideMedia ?? slidePicture;
+
+  /// Videos by path, read from memory as a file would be.
+  final Map<String, Uint8List> videoBytes = {};
+
+  /// The first frame the decoder hands back: null as if it could not.
+  Uint8List? videoFrame;
+
+  /// The folder the video files are said to be in.
+  String? videos;
+
+  /// What the first-frame reader was asked to turn.
+  int? frameRotation;
+
+  @override
+  Future<Mp4Source?> openVideo(String path) async {
+    final bytes = videoBytes[path];
+    return bytes == null ? super.openVideo(path) : BytesMp4Source(bytes);
+  }
+
+  @override
+  Future<Uint8List?> videoFirstFrame(
+    String path, {
+    int rotation = 0,
+    int width = 0,
+    int height = 0,
+  }) async {
+    frameRotation = rotation;
+    return videoFrame;
+  }
+
+  @override
+  Future<String?> videoFolder() async => videos;
 }

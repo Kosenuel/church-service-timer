@@ -628,10 +628,14 @@ class AppState {
     // the templates' version would lose. 24 while notices are in use (saved
     // notices or choices that are not the starting ones, or a group whose
     // Shows notices switch is off), which the pictures' version would lose.
+    // 25 while it plays videos (a video of the Library, the Standby video),
+    // which the notices' version would show as still pictures and lose.
     // 26 while the words of verses are in the bottom band (0.41), which the
-    // notices' version would draw across the screen and lose on saving.
+    // videos' version would draw across the screen and lose on saving.
     'version': lyrics.look.usesBand
         ? 26
+        : lyrics.usesVideos
+        ? 25
         : usesNotices
         ? 24
         : lyrics.usesPictures

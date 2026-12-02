@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:church_service_timer/display/pixels.dart';
+import 'package:church_service_timer/lyrics/video_player_port.dart';
+import 'package:church_service_timer/lyrics/video_stage.dart';
 import 'package:church_service_timer/pairing/stage_surface.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/windows/stage_output.dart';
@@ -57,7 +59,12 @@ class StageOutputScreen extends StatelessWidget {
                             fontSize: 20,
                           ),
                         )
-                      : StageSurface(data: data, stale: feed.stale),
+                      // The screen the congregation sees: it plays a
+                      // video slide itself, from the file's path.
+                      : StageVideoPlayback(
+                          enabled: true,
+                          child: StageSurface(data: data, stale: feed.stale),
+                        ),
                 ),
               ),
             );
@@ -128,6 +135,7 @@ Future<void> runStageOutput(List<String> arguments) async {
 
   WidgetsBinding.instance.addPostFrameCallback((_) => refit());
   Timer(const Duration(milliseconds: 600), refit);
+  StageVideo.opener = openPlatformVideo;
   final feed = StageFeed();
   feed.addListener(() {
     // The main app closed, or closed this window: nothing left to show.

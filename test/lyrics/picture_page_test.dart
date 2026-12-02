@@ -357,7 +357,7 @@ void main() {
         await bring(t, find.byKey(k('lyrics-standby-picture')));
         await t.tap(find.byKey(k('lyrics-standby-picture')));
         await settle(t);
-        expect(find.text('Choose a picture…'), findsOneWidget);
+        expect(find.text('Choose a file…'), findsOneWidget);
         (p.c.port as FakePort).slidePicture = picked(
           posterPicture(),
           'Youth camp poster',

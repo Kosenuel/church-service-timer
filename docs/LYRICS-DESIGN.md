@@ -1680,8 +1680,179 @@ as for 22, 17 and 3. Without pictures everything is written as before.
 
 ### Not in this
 
-Video (the mockup's other half), dragging a picture onto the window,
-cropping or rotating in the app, and more than one Standby picture.
+Dragging a picture onto the window, cropping or rotating in the app, and
+more than one Standby picture. Video is the next section.
+
+## Videos as slides (0.41)
+
+From the same approved mockup, its video half: a video of the Library,
+the controls on the screens pane, the heavy-file warning and the video
+Standby. Owner's decisions: the light route (the platform's own player,
+no libmpv or media_kit), ordinary MP4 with H.264 up to 1080p30 checked
+when added, the PC decodes a video once, sound kept but off, Play once
+ends on the last frame, one video at a time, phones and web screens get
+the first frame. Code: `lib/domain/slide_video.dart` (plain Dart: the MP4
+check, the video, where it is in its playing), `lib/lyrics/slide_videos.dart`
+(the files on this device, the first frame kept once),
+`lib/lyrics/video_stage.dart` (the player port, which screens play, how
+one plays), `lib/lyrics/video_player_port.dart` (the only plugin calls),
+`lib/lyrics/video_controls.dart` (Repeat and Sound, Play/Pause/Restart and
+the time left, the heavy-video note, picking), `lib/windows/video_frame.dart`
+and `android/.../SlideVideos.kt` (the first frame).
+
+### A video is a picture first
+
+A video of the Library is a **picture item** (`kind: picture`) whose
+`picture` is the video's **first frame**, kept exactly as a picture is
+(`SlidePictureStore.keep`: the copy, the soft copy, the pairing copy), with
+`video` beside it. So Fit or Fill, the soft sides, the Pictures tab,
+Today's plan, templates, earlier versions, Export and Import, paired
+phones, web screens and backups all work as they do for a picture, and
+every screen that does not play the video draws its first frame. The
+Standby video is the same: `LyricsLook.standbyPicture` is its first frame
+and `standbyVideo` the video (read only with its picture).
+
+`SlideVideo`: `id` (`v` and 16 hex letters of the SHA-256 of the file's
+length, its first and its last megabyte: a gigabyte file is not read
+whole, and a new file is a new name), `ms`, `w` and `h` (the size the
+screens show, turned upright), `fps`, `loop` (off: Play once), `sound`
+(off), `heavy` (taken although the check warned) and `audio: false` when
+the file has no sound track. Each is left out at its default. Its slide
+is the picture's (label "Video", `kind: announcement`, `title` its name,
+`pic` the first frame) with `vid`, which is not part of `toJson`.
+
+### The check
+
+`readMp4` reads only the boxes at the top of the file and the `moov` box
+(the table of contents, wherever it is: phones write it at the end), never
+a frame: `mvhd`, and in each `trak` `tkhd` (size on the screen and the
+turn from its matrix), `mdhd` (time scale, length), `hdlr` (`vide`,
+`soun`), `stsd` (the format: `avc1`/`avc3` is H.264, with the profile
+from `avcC`) and `stts` (samples over time: frames a second). `mp4Check`:
+
+- **Refused**, in plain words with what to do: not an MP4, sound only,
+  protected (`encv`), not H.264 (H.265, AV1, VP9, MPEG-4 Part 2), an
+  H.264 profile other than Baseline, Main, Extended or High (High 10 and
+  the like, which graphics chips do not decode), no length (saved for
+  streaming), no size.
+- **Heavy**, taken with a warning: larger than 1920 × 1080 either way up,
+  or more than 30 frames a second (29.97 is 30). The editor shows the
+  mockup's box: "Sunrise 4K may stutter on this computer · It is 3840 ×
+  2160 at 60 frames a second…", **Use it anyway** (the note goes) and
+  **Remove it** (nothing is added). The row says "may stutter here".
+- Then the **first frame** is read: on Windows with Media Foundation's
+  Source Reader through FFI (`mfplat`, `mfreadwrite`: part of Windows, the
+  same decoder that plays it), in an isolate of its own, converted to
+  RGB32, cut to the checked size (a decoder may give 1088 rows for 1080)
+  and turned by the track's turn; on Android with `MediaMetadataRetriever`
+  (`OPTION_CLOSEST_SYNC` at 0, which turns it itself). A frame on its side
+  is turned once more in Dart if the sides are swapped. **A video whose
+  first frame cannot be read is refused**: this device could not play it.
+  The size and the frames a second are the check's; the player is never
+  opened to check.
+
+### The files
+
+`DevicePort.pickSlideMedia` (Windows: the file window offering JPEG, PNG,
+WebP and MP4; Android: the document picker for `image/*` and `video/mp4`)
+hands back a picture as `pickSlidePicture` does, or `{video, name,
+sourceBytes, temporary}`. On Android the picker gives no path, so the
+video is copied (on its own thread) into `slide-videos/` first, and moved
+into place once checked; on Windows the original is copied there
+(`.part`, then renamed). Files up to 4 GB. `SlideVideoStore` keeps them as
+`slide-videos/<id>.mp4`; the same file added twice is one. At each start
+the files of videos nothing plays (not the library, its earlier versions
+or the Standby video) are removed, but not after a saved state that could
+not be read. `SlideVideoFiles.has(id)` says whether a video's file is on
+this device.
+
+### Which screens play it
+
+**This computer decodes a video once.** Only a screen under
+`StageVideoPlayback(enabled: true)` plays: this computer's second screen
+(the other copy of the app, `StageOutputApp`) always, and host full
+screen only while no second screen is connected. The pane's preview, the
+slide cards, the Next box, the editor and the simulator show the first
+frame. `LyricStage` draws a full-screen picture with a `vid` field as
+`StageVideoView` there: the first frame (with its soft sides) until the
+player has a frame, then the player's texture in the same place with Fit
+or Fill. Its key is the video's id only, so Fit, Fill, Loop and Sound
+change it in place and never start it again.
+
+| Screen | Gets |
+|---|---|
+| This computer's second screen, host full screen | `vid`: `{id, path, ms, loop?, sound?, play, at, t, n}`, only while the file is here; `pic` as for a picture |
+| The previews, cards and simulator in this app | the same, but they do not play it: the first frame |
+| Paired phones and tablets | `pic` (the first frame, sent once as any picture); never `vid` |
+| Web screens | `pic` checked by `webLyrics`, fetched from `/lyrics/slide`; never `vid` |
+| A screen of an older version | the slide's words: the video's name |
+
+**One video at a time**: `StageVideo.holder` is the one view of this copy
+of the app playing a video; another (a video Standby waiting while a video
+slide fades out) shows its first frame, still, until the first lets go.
+
+The player is behind `StageVideoPlayer` (`StageVideo.opener`, set in
+`main` and `runStageOutput`; null in tests, where a fake stands in). The
+real one is `video_player` with `video_player_win` on Windows (Media
+Foundation's Media Engine, decoding in the graphics chip and handing each
+frame to the engine as a shared texture) and ExoPlayer on Android. No
+frame, and no position, passes through Dart: the view is rebuilt only
+when the player opens, has its first frame, or the host's `vid` changes.
+
+### Play, Pause, Restart and the time left
+
+The host keeps where the video is (`VideoRun`: playing, `at` where it
+last started or stopped, `since` the wall time it started, `restarts`),
+counted by the computer's own clock to the millisecond
+(`LyricsController.videoClock`; the second screen is on the same
+computer). A video put up starts from the beginning, playing; Clear, Black
+or another slide forget it, so putting it up again starts it again. The
+`vid` field carries `play`, `at`, `t` (since) and `n` (restarts), which
+change only when the operator presses something, so the screen is not
+sent something new each second. The screen works out where it should be;
+it seeks only when it opens more than 1.5 s into the video (the second
+screen opened late), on Restart (`n`), and on Pause or Play to where the
+host says. Played once, it ends on its last frame (the player stops
+there; a screen opened after the end seeks to just before it), and the
+pane says "Ended · on its last frame"; **Play** then restarts it. Loop
+turned on or off keeps the place (`VideoRun.rebase`).
+
+The pane, under the status line ("Sunrise · Video", and "no sound" or
+"sound on" where a slide says its place): **Shape and playing · Fit ·
+soft sides · plays once** opens Fit or Fill, **Repeat** (Loop, Play once)
+and **Sound** (On, Off), each saved with the item; **Pause**/**Play**,
+**Restart**, and "0:03 of 0:24" with "0:21 left", read once a second while
+it plays. The mockup's position slider and "When it ends: Go to Standby,
+Next in plan" are not here: the owner chose the last frame.
+
+### Backups, Library files and another device
+
+Videos are large: **a backup or a Library file never carries a video**,
+only the item (its name, Loop, Sound, Fit or Fill) and its first frame,
+which travels as any picture. Restored or imported on another device, the
+video's Library row says **File not here**, the editor and the pane say
+the screens show its first frame, still, and the second screen is sent no
+`vid` (it shows the first frame), until the file is chosen again with
+**Change file…** (a new id if it is another file; the choices are kept).
+
+### Older versions of the app
+
+Saved state is **version 25**, a backup **schema 20** and a library file
+**version 5** only while a video is in use (`LyricsLibrary.usesVideos`: a
+video of the Library or the Standby video; for a library file, an item
+that is one). An earlier version refuses them and changes nothing, as for
+24 and 19 (the scrolling notice's) and 4. A state that uses notices and a
+video is 25, and its backup 20 still carries the notices (20 reads all
+that 19 does). Without videos everything is written as before.
+
+### Not checked on this computer
+
+Playback itself needs Windows or Android: the screens, the second screen
+and the pane are tested here with a fake player, and the MP4 check with
+files made box by box in the tests. A video filmed upright is turned by
+the Android player itself; on Windows, a player that reports the sides
+swapped is turned a quarter in the view, but one turned upside down is
+not.
 
 ## The bottom band (0.41)
 

@@ -439,6 +439,9 @@ String exportBackup(
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
     // Version 21 only while the words of verses are in the bottom band.
+    // Version 20 only when the library plays videos (0.41); the videos
+    // themselves never travel, only their first frames. A backup with
+    // videos carries its notices too (20 reads everything 19 does).
     // Version 19 only while notices are in use (saved notices or choices
     // that are not the starting ones, or a group with Shows notices off).
     // Version 18 only when the library shows pictures (0.41).
@@ -455,6 +458,8 @@ String exportBackup(
     // remain readable by earlier versions.
     'schemaVersion': state.lyrics.look.usesBand
         ? 21
+        : state.lyrics.usesVideos
+        ? 20
         : carriesNotices
         ? 19
         : state.lyrics.usesPictures

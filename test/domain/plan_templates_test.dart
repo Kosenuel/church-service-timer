@@ -289,7 +289,7 @@ void main() {
     test('a newer library file, backup or saved state is still refused', () {
       final file = jsonEncode({
         'type': libraryFileType,
-        'schemaVersion': 5,
+        'schemaVersion': 6,
         'items': const [],
       });
       expect(() => readLibraryFile(file), throwsA(isA<RuleError>()));

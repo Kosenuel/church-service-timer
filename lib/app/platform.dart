@@ -183,6 +183,57 @@ abstract class DevicePort {
   /// null when they are not files.
   Future<String?> pictureFolder() async => null;
 
+  /// Picks a picture or a video for a picture of the Library or the
+  /// Standby screen (the Windows file window or Android's document picker,
+  /// offering both). A picture comes as [pickSlidePicture] hands it. A
+  /// video comes as `{video, name, sourceBytes, temporary}`: the path of
+  /// the file to check and keep, and whether it is a copy the app made to
+  /// read it (Android's picker gives no path), which is moved into place
+  /// rather than copied. Null when nothing was picked.
+  Future<Json?> pickSlideMedia() async => pickSlidePicture();
+
+  /// The video files of slides and the Standby screen, kept with the app's
+  /// data on this device by name ([slideVideoFile]). Here, names only, as
+  /// tests and devices without storage need.
+  final Set<String> _videoFiles = {};
+
+  /// Keeps the video at [from] as [name]: copied (the original stays where
+  /// it is), or moved when it is a copy the app made.
+  Future<void> keepVideoFile(
+    String from,
+    String name, {
+    bool move = false,
+  }) async => _videoFiles.add(name);
+  Future<void> deleteVideoFile(String name) async => _videoFiles.remove(name);
+  Future<List<String>> videoFiles() async => _videoFiles.toList();
+
+  /// The folder the video files are in, for the screens that play them to
+  /// open them by path; null when they are not files.
+  Future<String?> videoFolder() async => null;
+
+  /// Reads the video at [path] for the MP4 check and its id, or null when
+  /// it cannot be opened. Only the boxes the check needs are read.
+  Future<Mp4Source?> openVideo(String path) async {
+    try {
+      final file = await File(path).open();
+      return FileMp4Source(file, await file.length());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The first frame of the video at [path], turned upright by [rotation]
+  /// degrees where the decoder does not turn it itself, at most
+  /// [slidePictureLongest] px on its longer side, as JPEG or PNG; null
+  /// when this device cannot decode it (it then cannot play it either).
+  /// [width] × [height] is the size the screens show (the MP4 check's).
+  Future<Uint8List?> videoFirstFrame(
+    String path, {
+    int rotation = 0,
+    int width = 0,
+    int height = 0,
+  }) async => null;
+
   /// Opens an https web page in the phone's browser; false if none could.
   Future<bool> openWebPage(String url) async => false;
 
@@ -572,6 +623,61 @@ class AndroidPort extends DevicePort with LocalNetworkPairing {
 
   @override
   Future<String?> pictureFolder() async => (await _pictureDir()).path;
+
+  @override
+  Future<Json?> pickSlideMedia() async {
+    final result = await channel.invokeMethod<Map>('pickSlideMedia');
+    return result == null ? null : Map<String, dynamic>.from(result);
+  }
+
+  Future<Directory> _videoDir() async {
+    final dir = Directory(
+      '${(await getApplicationSupportDirectory()).path}/slide-videos',
+    );
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  @override
+  Future<void> keepVideoFile(
+    String from,
+    String name, {
+    bool move = false,
+  }) async {
+    final dir = await _videoDir();
+    final to = '${dir.path}/$name';
+    if (move) {
+      // The picker's copy is in this folder already: put in place.
+      await File(from).rename(to);
+      return;
+    }
+    final part = File('$to.part');
+    await File(from).copy(part.path);
+    await part.rename(to);
+  }
+
+  @override
+  Future<void> deleteVideoFile(String name) async {
+    final f = File('${(await _videoDir()).path}/$name');
+    if (await f.exists()) await f.delete();
+  }
+
+  @override
+  Future<List<String>> videoFiles() async => [
+    for (final e in (await _videoDir()).listSync())
+      if (e is File && !e.path.endsWith('.part')) e.uri.pathSegments.last,
+  ];
+
+  @override
+  Future<String?> videoFolder() async => (await _videoDir()).path;
+
+  @override
+  Future<Uint8List?> videoFirstFrame(
+    String path, {
+    int rotation = 0,
+    int width = 0,
+    int height = 0,
+  }) => channel.invokeMethod<Uint8List>('videoFirstFrame', {'path': path});
   @override
   Future<Map<String, dynamic>?> pickTextFile() async {
     final result = await channel.invokeMethod<Map>('pickText');
@@ -656,4 +762,23 @@ class AndroidPort extends DevicePort with LocalNetworkPairing {
   @override
   Future<void> exportFile(String filename, String content) => channel
       .invokeMethod<void>('export', {'name': filename, 'content': content});
+}
+
+/// An MP4 on disk, read a few boxes at a time for the check: a video of a
+/// gigabyte is never read whole. Closed with [close].
+class FileMp4Source extends Mp4Source {
+  final RandomAccessFile file;
+  @override
+  final int length;
+  FileMp4Source(this.file, this.length);
+
+  @override
+  Future<Uint8List> read(int offset, int count) async {
+    if (offset >= length || count <= 0) return Uint8List(0);
+    await file.setPosition(offset);
+    return file.read(count);
+  }
+
+  @override
+  Future<void> close() => file.close();
 }

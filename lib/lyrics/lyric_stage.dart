@@ -5,6 +5,7 @@ import 'package:church_service_timer/lyrics/deck_stage.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/picture_stage.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
+import 'package:church_service_timer/lyrics/video_stage.dart';
 import 'package:church_service_timer/pairing/stage_colors.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
@@ -484,6 +485,11 @@ class LyricStage extends StatelessWidget {
     final boxed = pic != null && deck?['layout'] == 'picture';
     // A picture full screen: as it is, not dimmed, no words over it.
     final whole = pic != null && !boxed;
+    // A video over it, where this screen plays videos; everywhere else its
+    // first frame, which is [pic].
+    final vid = whole && StageVideoPlayback.of(context)
+        ? stageVid(data['vid'])
+        : null;
     final band = deck == null && !whole ? StageBand.of(data) : null;
     return LayoutBuilder(
       builder: (context, space) {
@@ -503,11 +509,20 @@ class LyricStage extends StatelessWidget {
                 duration: reduceAppMotion(context)
                     ? Duration.zero
                     : const Duration(milliseconds: 260),
+                // A video plays only on the screen the congregation sees,
+                // and is one view while it plays: Fit or Fill, Loop or
+                // Sound change it in place, never start it again.
                 child: KeyedSubtree(
-                  key: ValueKey('pic|${pic['id']}|${pic['fit']}'),
+                  key: ValueKey(
+                    vid != null
+                        ? 'vid|${vid.id}'
+                        : 'pic|${pic['id']}|${pic['fit']}',
+                  ),
                   child: Opacity(
                     opacity: stale ? .4 : 1,
-                    child: SlidePictureView(pic: pic),
+                    child: vid != null
+                        ? StageVideoView(pic: pic, vid: vid)
+                        : SlidePictureView(pic: pic),
                   ),
                 ),
               ),
