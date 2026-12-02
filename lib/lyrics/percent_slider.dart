@@ -75,33 +75,50 @@ class _PercentSliderState extends State<PercentSlider> {
     final shown = off != null
         ? off.toDouble()
         : (_held ?? widget.value.toDouble());
-    return Row(
-      children: [
-        Text(widget.name),
-        Expanded(
-          child: Slider(
-            key: widget.sliderKey,
-            value: shown.clamp(widget.min.toDouble(), widget.max.toDouble()),
-            min: widget.min.toDouble(),
-            max: widget.max.toDouble(),
-            label: '${shown.round()}%',
-            semanticFormatterCallback: (v) => '${v.round()}%',
-            onChangeStart: on ? (_) => _dragging = true : null,
-            // Whole percents, so what is shown is what is saved.
-            onChanged: on
-                ? (v) => setState(() => _held = v.roundToDouble())
-                : null,
-            onChangeEnd: on ? _save : null,
-          ),
-        ),
-        SizedBox(
-          width: 48,
-          child: Text(
-            off == null ? '${shown.round()}%' : '—',
-            textAlign: TextAlign.right,
-          ),
-        ),
-      ],
+    final slider = Slider(
+      key: widget.sliderKey,
+      value: shown.clamp(widget.min.toDouble(), widget.max.toDouble()),
+      min: widget.min.toDouble(),
+      max: widget.max.toDouble(),
+      label: '${shown.round()}%',
+      semanticFormatterCallback: (v) => '${v.round()}%',
+      onChangeStart: on ? (_) => _dragging = true : null,
+      // Whole percents, so what is shown is what is saved.
+      onChanged: on ? (v) => setState(() => _held = v.roundToDouble()) : null,
+      onChangeEnd: on ? _save : null,
+    );
+    final readout = Text(
+      off == null ? '${shown.round()}%' : '—',
+      textAlign: TextAlign.right,
+    );
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, space) {
+        // Little room (a phone, or large text): the name and the value on
+        // one line, and the slider the whole width under them, rather than
+        // a track a thumb wide.
+        if (space.maxWidth < 330 || scale > 1.3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(widget.name)),
+                  readout,
+                ],
+              ),
+              slider,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Text(widget.name),
+            Expanded(child: slider),
+            SizedBox(width: 48, child: readout),
+          ],
+        );
+      },
     );
   }
 }

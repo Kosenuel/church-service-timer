@@ -658,18 +658,24 @@ class SlidesKeysLine extends StatelessWidget {
 class SlidesAdd {
   final String key, full, short, tooltip;
   final VoidCallback? onPressed;
+
+  /// Whether this button takes its short words before the others do, when
+  /// the full words do not fit (the longest, newest one).
+  final bool shortensFirst;
   const SlidesAdd(
     this.key,
     this.full,
     this.short,
     this.tooltip,
-    this.onPressed,
-  );
+    this.onPressed, {
+    this.shortensFirst = false,
+  });
 }
 
-/// The three Add buttons as one quiet row. They keep their full words
-/// when those fit on one row, take the short words when they do not, and
-/// wrap onto a second row rather than cut a word.
+/// The Add buttons as one quiet row. They keep their full words when those
+/// fit on one row; when they do not, the button that shortens first takes
+/// its short words, then all of them, and last they wrap onto a second row
+/// rather than cut a word.
 class SlidesAddRow extends StatelessWidget {
   final List<SlidesAdd> buttons;
   const SlidesAddRow({super.key, required this.buttons});
@@ -701,13 +707,18 @@ class SlidesAddRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, space) {
         final room = space.maxWidth - gap * (buttons.length - 1);
-        List<double> widths(bool short) => [
-          for (final b in buttons) measure(short ? b.short : b.full),
-        ];
-        final full = widths(false), short = widths(true);
         double sum(List<double> w) => w.fold(0, (a, b) => a + b);
-        final useShort = sum(full) > room;
-        final w = useShort ? short : full;
+        // 0: every full word, 1: only the first to shorten, 2: all short.
+        bool isShort(SlidesAdd b, int step) =>
+            step == 2 || (step == 1 && b.shortensFirst);
+        List<double> widths(int step) => [
+          for (final b in buttons) measure(isShort(b, step) ? b.short : b.full),
+        ];
+        var step = 0;
+        while (step < 2 && sum(widths(step)) > room) {
+          step++;
+        }
+        final w = widths(step);
         Widget button(int i, {bool expand = true}) {
           final b = buttons[i];
           final child = Tooltip(
@@ -727,7 +738,7 @@ class SlidesAddRow extends StatelessWidget {
               ),
               onPressed: b.onPressed,
               child: Text(
-                useShort ? b.short : b.full,
+                isShort(b, step) ? b.short : b.full,
                 maxLines: 1,
                 softWrap: false,
                 semanticsLabel: b.tooltip,

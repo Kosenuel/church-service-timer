@@ -1161,6 +1161,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         '+ Picture',
         'Add a picture or a video',
         enabled ? () => _edit(null, 'picture') : null,
+        shortensFirst: true,
       ),
     ],
   );

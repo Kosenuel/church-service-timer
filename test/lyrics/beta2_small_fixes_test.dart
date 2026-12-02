@@ -336,11 +336,25 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('a phone keeps the short words and the same tooltip', (
+    testWidgets('a phone shortens only the Picture button, same tooltip', (
       t,
     ) async {
       await openLyrics(t, size: const Size(390, 844), desktop: false);
       await openSheet(t);
+      // The Picture button gives up its words first: the others keep theirs.
+      final add = find.byKey(k('lyrics-add-row'));
+      for (final words in [
+        '+ Song',
+        '+ Announcement',
+        '+ Sermon',
+        '+ Picture',
+      ]) {
+        expect(
+          find.descendant(of: add, matching: find.text(words)),
+          findsOneWidget,
+          reason: words,
+        );
+      }
       final tip = find.ancestor(
         of: find.byKey(k('lyrics-add-picture')),
         matching: find.byType(Tooltip),
