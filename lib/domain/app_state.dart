@@ -178,6 +178,19 @@ class AppState {
   /// Groups and scenes are in backups when there are scenes; which screen
   /// is in which group stays on this device.
   ScreenSetup? screens;
+
+  /// The saved scrolling notices and the last choice of how many times and
+  /// how fast. In backups. Data from before notices has none and reads as
+  /// the starting notices.
+  NoticeSettings notices;
+
+  /// Whether this holds anything about notices an earlier version would
+  /// lose: saved notices or choices that are not the starting ones, or a
+  /// group whose Shows notices switch is off. Saved state and backups are
+  /// then marked as newer (24 and 19); otherwise nothing is.
+  bool get usesNotices =>
+      !notices.isDefault ||
+      (screens?.groups.any((g) => !g.notices) ?? false);
   AppState(
     this.templates,
     this.defaults,
@@ -217,6 +230,7 @@ class AppState {
     this.lyricHistory = const LyricHistory(),
     this.lyrics = const LyricsLibrary(),
     this.screens,
+    NoticeSettings? notices,
     this.outputDestination,
     List<QuickMessage>? quickMessages,
     this.appearance = const AppearancePreferences(),
@@ -232,6 +246,7 @@ class AppState {
     Map<String, Json>? importMappings,
     Json? webStage,
   }) : webStage = webStage ?? {},
+       notices = notices ?? NoticeSettings(),
        autoUpdate = autoUpdate ?? AutoUpdateSettings(),
        dismissedHints = dismissedHints ?? {},
        slidesOpen = slidesOpen ?? {},
@@ -353,6 +368,7 @@ class AppState {
         21,
         22,
         23,
+        24,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -459,6 +475,7 @@ class AppState {
       lyrics: LyricsLibrary.fromJson(j['lyrics']),
       // Missing in saved data from before groups: migrated at start.
       screens: ScreenSetup.tryRead(j['screens']),
+      notices: NoticeSettings.fromJson(j['notices']),
       reports: (j['reports'] as List? ?? [])
           .map((e) => ServiceReport.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
@@ -607,8 +624,12 @@ class AppState {
     // note, who leads or a segment (0.41), which the slide editor's version
     // would drop. 23 while it shows pictures (a picture item, a Picture
     // with caption slide with its picture, the Standby picture), which
-    // the templates' version would lose.
-    'version': lyrics.usesPictures
+    // the templates' version would lose. 24 while notices are in use (saved
+    // notices or choices that are not the starting ones, or a group whose
+    // Shows notices switch is off), which the pictures' version would lose.
+    'version': usesNotices
+        ? 24
+        : lyrics.usesPictures
         ? 23
         : lyrics.usesTemplates || (todaysPlan?.usesNew ?? false)
         ? 22
@@ -670,6 +691,7 @@ class AppState {
                 jsonEncode(const LyricsLook().toJson())))
       'lyrics': lyrics.toJson(),
     if (screens != null) 'screens': screens!.toJson(),
+    if (!notices.isDefault) 'notices': notices.toJson(),
     'settingsLock': settingsLock?.toJson(),
     'clickerControls': clickerControls,
     'fullScreenLayout': fullScreenLayout,

@@ -22,6 +22,7 @@ import 'package:church_service_timer/live/desktop_live.dart';
 import 'package:church_service_timer/live/keys_live.dart';
 import 'package:church_service_timer/live/mission_control_live.dart';
 import 'package:church_service_timer/live/quick_timer_sheet.dart';
+import 'package:church_service_timer/live/live_notice.dart';
 import 'package:church_service_timer/live/second_screen_control.dart';
 import 'package:church_service_timer/live/service_check.dart';
 import 'package:church_service_timer/live/update_available_notice.dart';
@@ -1386,6 +1387,7 @@ extension LivePage on HomeState {
                 const SizedBox(height: 14),
                 mobileStagePreview(),
                 ...secondScreenPreviewBeneath(),
+                ...liveNoticeBar(),
                 const SizedBox(height: 12),
                 stageSharingControls(),
                 ...secondScreenControl(),
@@ -1406,6 +1408,7 @@ extension LivePage on HomeState {
                 const SizedBox(height: 14),
                 previewOrSecondScreen(displayPreview()),
                 ...secondScreenPreviewBeneath(),
+                ...liveNoticeBar(),
                 if (s.outputBlank)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
@@ -1434,7 +1437,6 @@ extension LivePage on HomeState {
                     style: TextStyle(color: appColors(context).error),
                   ),
                 ],
-                const SizedBox(height: 8),
                 Builder(
                   builder: (context) {
                     final intended = s.outputBlank
@@ -1444,23 +1446,32 @@ extension LivePage on HomeState {
                         ? c.hardware.acceptedLabel
                         : c.simulator.delivered?.text ?? 'Blank';
                     final muted = TextStyle(color: appColors(context).muted);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          c.hardware.enabled
-                              ? 'Sign accepted: $current'
-                              : 'Showing: $current',
-                          style: muted,
-                        ),
-                        if (intended != current)
+                    // A desktop layout fills the window, and the Notice bar
+                    // above takes this line's room: with nothing waiting,
+                    // the picture already says what is showing.
+                    if (dense && !c.hardware.enabled && intended == current) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
                             c.hardware.enabled
-                                ? 'Waiting to send: $intended'
-                                : 'Waiting to show: $intended',
+                                ? 'Sign accepted: $current'
+                                : 'Showing: $current',
                             style: muted,
                           ),
-                      ],
+                          if (intended != current)
+                            Text(
+                              c.hardware.enabled
+                                  ? 'Waiting to send: $intended'
+                                  : 'Waiting to show: $intended',
+                              style: muted,
+                            ),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -2045,6 +2056,7 @@ extension LivePage on HomeState {
                       ),
                     ),
                     ...secondScreenPreviewBeneath(maxWidth: 320),
+                    ...liveNoticeBar(),
                     const SizedBox(height: 8),
                     if (c.destination == 'mobile')
                       stageSharingControls()

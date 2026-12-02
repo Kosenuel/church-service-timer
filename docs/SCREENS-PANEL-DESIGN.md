@@ -39,7 +39,7 @@ Countdown; see `docs/LYRICS-DESIGN.md`, Standby screens.
 
 `AppState.screens` (`ScreenSetup`, saved key `screens`):
 
-- `groups`: `[{id, name, show, fallback}]`, 1 to 12 groups, names 1 to
+- `groups`: `[{id, name, show, fallback, cues, notices}]`, 1 to 12 groups, names 1 to
   40 characters, unique without regard to case. Ids are short random
   strings kept for life (`g` + 8 letters), except the groups the app
   starts with (`room` Church Auditorium, `stage` Stage Screens, `web`
@@ -262,6 +262,107 @@ are not cues and apply as before.
   who looks at the screens, not what the moment needs.
 - The LED sign is unchanged.
 
+## Notices (the scrolling notice)
+
+A short line, typed by the operator, that scrolls along the bottom of the
+screens over whatever they show (a slide, Standby, a picture, the timer)
+without replacing it: "the owner of the car with plate UBA 123X, please come
+to the welcome desk". It is not a slide and not a page of its own. The
+files: `lib/domain/notice.dart` (data, the geometry and the speeds),
+`lib/app/notice_controller.dart` (the host), `lib/pairing/notice_band.dart`
+(the band on a screen), `lib/screens/notice_bar.dart` (the operator's bar).
+
+- **Shows notices (per group).** `ScreenGroup.notices`, a switch under
+  Shows cues on each group's card, **on for every group** (new installs,
+  installed apps, groups made later). It is separate from Shows cues: a
+  notice is for everyone in the building, a cue is for the person
+  speaking. Scenes leave it alone, as they do Shows cues. Saved with the
+  group (`notices`; a group saved before it reads as on) and carried by
+  backups: a backup carries the groups (schema 13) when there are scenes
+  **or** a group has the switch off, so a restore does not turn it back on.
+- **The bar.** In the "On the screens now" pane on Slides (under the live
+  note's box, above the strip of settings) and under the stage picture on
+  Live. One row until opened ("Notice", its state, a Show or Stop button).
+  Opened: the text box (120 characters, with a count), **saved notices**
+  as chips (a tap fills the box; a notice with `___` has the blank
+  selected, so the operator types straight into it; × removes one, with
+  Undo; **+ Save this notice**), **How many times** (Once, 3 times, Until
+  I stop), **Speed** (Slow, Normal, Fast), **Show on** (a chip for each
+  group), **Show** (**Show again** while running) and **Stop now**. The
+  status line says "Not showing", "Showing on 3 groups · 2 of 3" or
+  "… · until you stop it". **Show a notice** in Commands opens the bar and
+  puts the keyboard in the box, going to Slides first from any other page.
+- **Which groups.** The chips start as each group's Shows notices switch.
+  Ticking or unticking a group is for this notice only (the switch is not
+  changed); **Follow the Screens page** puts the ticks back. The groups are
+  fixed when Show is pressed. The LED sign never shows a notice (it is not
+  in a group and is not fed by a snapshot).
+- **What is kept.** The saved notices, and the last How many times and
+  Speed, are in the app's state (`AppState.notices`, written only when
+  they differ from the starting ones) and in backups (key `notices`, only
+  when they differ from the starting ones). The starting notices are the
+  three examples (lost child, car blocking the gate with a blank for the
+  plate, second service); data without the key reads as them.
+  **Versions** (`AppState.usesNotices`): while the saved notices or choices
+  differ from the starting ones, or a group has Shows notices off, the
+  saved state is **version 24** and a backup **schema 19**, the next steps
+  after the pictures' 23 and 18, so a version from before notices refuses
+  them rather than saving them back without the notices or with every
+  switch on again. Otherwise nothing is marked and everything stays at the
+  version it was. Library files carry no notices and are unchanged.
+- **On the screens.** A band a tenth of the screen's shorter side tall
+  across the bottom (a gold line along its top, a small NOTICE tab at its
+  left, the text in white, 5% of the shorter side), laid out as the mockup.
+  The text moves right to left at a speed that is the same share of the
+  screen's width a second on every screen (Slow .11, Normal .16, Fast .23
+  screens a second), so a phone and a projector look alike. Whatever is
+  showing makes room: the words of a slide, a Bible slide's footer, a
+  Standby screen's words, the countdown. **With a cue band** the cue keeps
+  the bottom edge, the notice runs just above it and the words make room for
+  both; when the cue goes the notice drops back to the bottom (a cue along
+  the top leaves the bottom to the notice). **On a screen where a cue fills
+  the whole screen** (timer-only groups) the cue is drawn above the notice,
+  which runs along the bottom under it; they never overlap. **With the live
+  note** (screens facing the stage) the live note's gold band keeps the top
+  and the notice the bottom, and the picture takes the height between them;
+  the notice is sized by the whole screen, so it keeps its size when a live
+  note comes or goes. The web page does the same (`--ln` at the top, `--nb`
+  at the bottom).
+- **Black.** The screens are black on purpose, but a notice is for
+  something that cannot wait (a lost child), so **a notice still shows over
+  Black** (`noticeShowsOnBlack`, one constant). Stop now and Panic take it
+  off.
+- **Counting and stopping.** The host counts the passes by time (Once, 3
+  times, until stopped) from the text's measured width on a reference 16:9
+  screen of 1920 x 1080, and tells every screen to start and stop, so all
+  screens stop together (a screen of another shape takes a different time
+  for a pass, because the text is a different share of its width, and is
+  stopped by the host mid-pass if need be). **Stop now, Panic and the end of
+  the service stop it. Clear, Black, Next, another slide and Esc do not.**
+  Editing the text while one runs changes nothing; Show again restarts with
+  the new text.
+- **Reduced motion.** With the screen's reduced-motion setting it does not
+  move: it shows a few whole words at a time (up to 34 characters), still,
+  each for 3.4, 2.5 or 1.8 seconds by speed, then the next few, round again.
+  The web page does the same with `prefers-reduced-motion`.
+- **Cheap to draw.** The text is laid out once and only moved (a
+  `CustomPainter` repainting from the animation), inside its own
+  `RepaintBoundary` inside the band's, so a frame of the scroll records one
+  picture and nothing under the band is drawn again (`test/notice/
+  notice_stage_test.dart` holds it with the frame meter). There is one
+  animation, and none while it is not running.
+- **What each screen is sent.** `ScreensController.decorate` adds
+  `notice: {id, text, speed}` to the snapshot of a screen in a group the
+  notice went to (not to a phone that follows the rundown rather than the
+  stage). It is the same for this computer's second screen and full screen,
+  the stage simulator, paired phones and tablets and web screens (the page
+  gets it in `/api/state`, `notice`, with only known values). The field is
+  optional: an older screen ignores it and is sent exactly what it was
+  before (a test takes the field off and compares); a host from before sends
+  none and the screens show what they always did. `id` changes with every
+  Show, so a screen restarts the animation for Show again. A screen that is
+  not being kept up to date (stale) hides it.
+
 ## The LED sign's preview
 
 - The display in use is one of the LED sign, stage screens or the
@@ -326,6 +427,18 @@ screen in it shows Slides or Slides and timer.
   carry the definitions.
 - A program with a scene on a segment cannot be opened by an earlier
   version (its segment has a new field).
+- A notice shows over Black (a lost child matters more than a black
+  screen), and each group has its own Shows notices switch, on to begin
+  with, instead of following Shows cues.
+- Saved notices or choices that are not the starting ones, or a group with
+  Shows notices off, mark the saved state (24) and backups (19) as newer,
+  which an earlier version refuses.
+- In the pane on Slides the Notice bar sits under the live note's box (the
+  live note is for the stage only, the notice for everyone), and the
+  preview there is 256 wide at 1366 x 768 (it was 312) so the pane still
+  fits without scrolling.
+- The Library's short label for + Announcement is **+ Announce** (it was
+  + Notice), so "Notice" means only the scrolling notice.
 
 ## Phases
 

@@ -308,8 +308,9 @@ void main() {
           ctx?.findAncestorWidgetOfExactType<IconButton>()?.key;
     }
 
-    // The Sermons tab and + Sermon are stops too.
-    for (var i = 0; i < 60; i++) {
+    // The Sermons tab and + Sermon are stops too, and so is the Notice bar
+    // in the pane.
+    for (var i = 0; i < 62; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pump();
       seen.add(buttonKey());
