@@ -45,6 +45,20 @@ Newest first. Each release links to its full guide in `docs/history/`. Dates are
 - **A backup with sermons needs this version or later.** Once you save a sermon, or an announcement of slides, this phone or PC's saved data, its backups and Library files are marked as newer: an older version of the app refuses them and changes nothing. Sets you already had, and announcements of one plain slide, do not mark anything newer.
 - **The Screens page now starts with three groups: Church Auditorium, Stage Screens and Web Screens.** After you update, your **Stage** group is called **Stage Screens** (phones and tablets still join it when you pair them), and a new **Web Screens** group is added after it. Web screens, meaning browsers that are open or that remember a group, move out of Church Auditorium into Web Screens, and a browser opened from the plain web address joins Web Screens from now on (**New web screens** in Screens points at it). A web link for a particular group still puts the browser in that group. Web Screens starts showing what Church Auditorium shows, with **Shows cues** off. Groups you added yourself keep their names and follow after the three, and a group you had already renamed keeps your name. If you deleted Stage, it is not brought back, and web screens you had already moved to a group of your own stay there. Your scenes, programs and quick message groups carry on working. A scene saved before this leaves Web Screens as it is; save it again to include it. Browsers that are already open need a reload to join Web Screens. This changes the saved settings, so an earlier version of the app will not open them, and the Slides page now reads **2 groups** where it said **Church Auditorium**, because web screens are a group of their own.
 
+## 0.41.0-beta.2, 2/December/2026
+
+A second test version of 0.41. It adds the bottom band and videos. Please try these on the PC and phone:
+
+- **Videos. Nothing about playing a video has been tried on a real PC or phone yet, so this is the part to test first.** Press **+ Picture** and choose an ordinary MP4 video. Check that it is accepted and shows its first frame, then send it to the screens. On the PC, look at the second screen (or Full screen): does it play, is it smooth, does it stop on its last frame? Try **Pause**, **Restart**, **Loop** and **Sound**. Try a 4K or 60 frames a second video and check you get the warning. Try a video for **Standby**. On the phone, add a video the same way.
+- **If a video is refused when you add it** with a message about its first frame, please tell me the exact words: that part has never been run on Windows.
+- **Bottom band.** In the Slides page's **Look**, set **Where the words sit** to **Bottom band**. Show a song and a Bible passage, try **A third** and **A quarter**, and say whether the words are cut into too many short slides. If you have a video mixer, try **Plain green**.
+- **Band, notice and cue together.** With the band on, show a notice and a cue: nothing should cover the verse words.
+- Everything in beta.1 is still worth trying if you have not: sermons and the slide editor, templates, stage notes and the live note, print or share, pictures, and the scrolling notice.
+
+Once you use these, this version's saved data and backups are not opened by 0.40.
+
+The full notes for these are under **Unreleased** above and move into 0.41.0.
+
 ## 0.41.0-beta.1, 2/December/2026
 
 A first test version of 0.41. Please try these on the PC and phone:

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:church_service_timer/domain/domain.dart';
 
 const appName = 'Church Service Timer';
-const appVersion = '0.41.0-beta.1 (52)';
+const appVersion = '0.41.0-beta.2 (53)';
 
 /// The privacy policy on the guide website, opened from Settings › About.
 const privacyPolicyUrl =
