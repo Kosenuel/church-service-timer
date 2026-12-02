@@ -38,16 +38,15 @@ LyricItem notice(String id, {String from = '', String until = ''}) => LyricItem(
 
 /// A set as 0.40 kept one: since 0.41 a sermon of Bible passage slides,
 /// saved as the set it was.
-LyricItem setOf(String id, String title, List<LyricItem> passages) =>
-    LyricItem(
-      id: id,
-      kind: 'sermon',
-      title: title,
-      deck: [
-        for (var i = 0; i < passages.length; i++)
-          DeckSlide.verse(passages[i].copyWith(id: 'p$i')),
-      ],
-    );
+LyricItem setOf(String id, String title, List<LyricItem> passages) => LyricItem(
+  id: id,
+  kind: 'sermon',
+  title: title,
+  deck: [
+    for (var i = 0; i < passages.length; i++)
+      DeckSlide.verse(passages[i].copyWith(id: 'p$i')),
+  ],
+);
 
 const john = [
   LyricVerse(3, 16, 'For God so loved the world'),

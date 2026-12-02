@@ -355,6 +355,40 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
       }
     });
     if (focus) _strip.requestFocus();
+    _showChosen();
+  }
+
+  /// Each slide in the strip, for bringing the chosen one into view.
+  final _thumbKeys = <int, GlobalKey>{};
+
+  /// Scrolls the strip to the chosen slide: near it first when it is not
+  /// built yet (the strip builds only what is in view), then exactly.
+  void _showChosen([bool again = true]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final at = _thumbKeys[_sel]?.currentContext;
+      if (at != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            at,
+            alignment: .5,
+            duration: reduceAppMotion(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 150),
+          ),
+        );
+        return;
+      }
+      if (!again || !_stripScroll.hasClients) return;
+      final p = _stripScroll.position;
+      final each =
+          (p.maxScrollExtent + p.viewportDimension) /
+          math.max(1, _slides.length);
+      _stripScroll.jumpTo(
+        (each * _sel).clamp(p.minScrollExtent, p.maxScrollExtent),
+      );
+      _showChosen(false);
+    });
   }
 
   void _move(int by) {
@@ -368,6 +402,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
       _stopPlay();
     });
     _strip.requestFocus();
+    _showChosen();
   }
 
   void _reorder(int from, int to) {
@@ -381,6 +416,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
       _stopPlay();
       _loadFields();
     });
+    _showChosen();
   }
 
   void _copy() {
@@ -397,6 +433,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
       _loadFields();
     });
     _say('Made a copy: it is slide ${_sel + 1}');
+    _showChosen();
   }
 
   void _delete() {
@@ -442,6 +479,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _firstField.requestFocus(),
     );
+    _showChosen();
   }
 
   void _layout(String to) {
@@ -1033,6 +1071,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
       hintText: hint,
       counterText: '',
       isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       alignLabelWithHint: lines != null,
     ),
   );
@@ -1319,6 +1358,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
         label:
             'Slide ${i + 1}, ${deckLayouts[s.layout]}${more > 0 ? ', continues on $more more' : ''}',
         child: ReorderableDragStartListener(
+          key: _thumbKeys.putIfAbsent(i, GlobalKey.new),
           index: i,
           enabled: _slides.length > 1,
           child: Material(
@@ -1369,13 +1409,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
                               if (!s.look.isEmpty)
                                 Tooltip(
                                   message: 'Changed for this slide only',
-                                  child: Text(
-                                    '●',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: colors.warning,
-                                    ),
-                                  ),
+                                  child: _dot(colors.warning),
                                 ),
                             ],
                           ),
@@ -1391,13 +1425,27 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
                             ),
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(2, 4, 2, 4),
-                              child: Text(
-                                '↳ ${i + 1} continued${parts.length > 2 ? ' (${p + 1})' : ''}',
-                                key: ValueKey('slide-thumb-continued-$i-$p'),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: colors.warning,
-                                ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.subdirectory_arrow_right,
+                                    size: 13,
+                                    color: colors.warning,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Expanded(
+                                    child: Text(
+                                      '${i + 1} continued${parts.length > 2 ? ' (${p + 1})' : ''}',
+                                      key: ValueKey(
+                                        'slide-thumb-continued-$i-$p',
+                                      ),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: colors.warning,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -1442,7 +1490,15 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
           onReorderItem: _reorder,
           proxyDecorator: (child, _, _) =>
               Material(color: Colors.transparent, child: child),
-          itemBuilder: (context, i) => _thumb(i, groups[i], wide: wide),
+          itemBuilder: (context, i) => wide
+              ? _thumb(i, groups[i], wide: wide)
+              : Align(
+                  key: ValueKey(
+                    'slide-thumb-row-$i-${identityHashCode(_slides[i])}',
+                  ),
+                  alignment: Alignment.topCenter,
+                  child: _thumb(i, groups[i], wide: wide),
+                ),
         ),
       ),
     );
@@ -1463,13 +1519,13 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
             children: [
               tool(
                 'slide-up',
-                'Move the slide up (Alt+↑)',
+                'Move the slide up (Alt+Up)',
                 Icons.arrow_upward,
                 _sel == 0 ? null : () => _move(-1),
               ),
               tool(
                 'slide-down',
-                'Move the slide down (Alt+↓)',
+                'Move the slide down (Alt+Down)',
                 Icons.arrow_downward,
                 _sel == _slides.length - 1 ? null : () => _move(1),
               ),
@@ -1500,7 +1556,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            '↑ ↓ choose · Alt+↑ ↓ move · drag to reorder · Ctrl+Z undo',
+            'Up and Down choose · Alt with them moves · drag to reorder · Ctrl+Z undoes',
             style: TextStyle(fontSize: 12, color: colors.muted),
           ),
         ],
@@ -1765,9 +1821,17 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: colors.warning),
                 ),
-                child: Text(
-                  '↓ Continues on the next slide from here',
-                  style: TextStyle(fontSize: 12, color: colors.warning),
+                child: Row(
+                  children: [
+                    Icon(Icons.arrow_downward, size: 14, color: colors.warning),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Continues on the next slide from here',
+                        style: TextStyle(fontSize: 12, color: colors.warning),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             Padding(
@@ -1951,7 +2015,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
             border: Border.all(color: colors.warning),
           ),
           child: Text(
-            '↓ This carries on over $parts slides, so the words stay readable from the back. The extra slide${parts > 2 ? 's are' : ' is'} called “$name”, as shown in the strip. To keep it on one slide, shorten it or choose Smaller text.',
+            'This carries on over $parts slides, so the words stay readable from the back. The extra slide${parts > 2 ? 's are' : ' is'} called “$name”, as shown in the strip. To keep it on one slide, shorten it or choose Smaller text.',
             style: TextStyle(fontSize: 12, color: colors.warning),
           ),
         ),
@@ -1984,6 +2048,10 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
       decoration: InputDecoration(
         counterText: '',
         isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
         hintText: 'Point ${i + 1}',
       ),
       inputFormatters: [FilteringTextInputFormatter.deny('\n')],
@@ -2047,6 +2115,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
               for (var j = 0; j < parts.length; j++)
                 ChoiceChip(
                   key: ValueKey('slide-part-$j'),
+                  showCheckmark: false,
                   label: Text(
                     j == 0
                         ? 'Slide ${_sel + 1}'
@@ -2087,6 +2156,15 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
         SegmentedButton<bool>(
           key: const ValueKey('slide-look-scope'),
           showSelectedIcon: false,
+          style: const ButtonStyle(
+            visualDensity: VisualDensity.compact,
+            padding: WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 6),
+            ),
+            textStyle: WidgetStatePropertyAll(
+              TextStyle(fontSize: 13, fontFamily: appFontFamily),
+            ),
+          ),
           segments: [
             const ButtonSegment(value: false, label: Text('This slide only')),
             ButtonSegment(
@@ -2117,7 +2195,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
               Text(
                 s.look.isEmpty
                     ? 'This slide follows the $_kindWord’s look'
-                    : '${s.look.count} ${s.look.count == 1 ? 'change' : 'changes'} for this slide only (●)',
+                    : '${s.look.count} ${s.look.count == 1 ? 'change' : 'changes'} for this slide only (marked with a dot)',
                 key: const ValueKey('slide-reset-note'),
                 style: TextStyle(
                   fontSize: 12,
@@ -2179,6 +2257,13 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
         ),
       );
     },
+  );
+
+  /// The small dot that marks a choice made for one slide.
+  Widget _dot(Color color) => Container(
+    width: 7,
+    height: 7,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
   );
 
   Widget _badge(String text) {
@@ -2269,12 +2354,19 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
           _ => '',
         };
     bool changed(String key) => !_everySlide && s.look[key] != null;
-    Widget label(String key, String text) => Text(
-      changed(key) ? '$text ●' : text,
-      style: TextStyle(
-        fontSize: 12,
-        color: changed(key) ? colors.warning : colors.muted,
-      ),
+    Widget label(String key, String text) => Row(
+      children: [
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              color: changed(key) ? colors.warning : colors.muted,
+            ),
+          ),
+        ),
+        if (changed(key)) ...[const SizedBox(width: 4), _dot(colors.warning)],
+      ],
     );
     Widget chips(String key, Map<String, String> options) => Wrap(
       spacing: 4,
@@ -2283,6 +2375,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
         for (final e in options.entries)
           ChoiceChip(
             key: ValueKey('slide-look-$key-${e.key}'),
+            showCheckmark: false,
             label: Text(e.value),
             selected: value(key) == e.key,
             visualDensity: VisualDensity.compact,

@@ -82,8 +82,8 @@ Future<void> rowMenu(WidgetTester t, int number, String action) async {
   await settle(t);
 }
 
-/// Opens the plan's own menu and chooses [action]: 'paste', 'save-set' or
-/// 'clear' (the lines' keys are 'plan-paste', 'plan-save-set', 'plan-clear').
+/// Opens the plan's own menu and chooses [action]: 'paste', 'save-sermon' or
+/// 'clear' (the lines' keys are 'plan-paste', 'plan-save-sermon', 'plan-clear').
 Future<void> planMenu(WidgetTester t, String action) async {
   await t.tap(find.byKey(k('plan-menu')));
   await settle(t);
@@ -1276,7 +1276,7 @@ void main() {
       expect(planTitles(c), ['Amazing Grace']);
     });
 
-    testWidgets('the plan’s menu, and Save as a set only with a passage', (
+    testWidgets('the plan’s menu, and Save as a sermon only with a passage', (
       t,
     ) async {
       final c = await open(t);
@@ -1286,19 +1286,20 @@ void main() {
       await settle(t);
       expect(find.text('Paste the preacher’s references…'), findsOneWidget);
       expect(find.text('Clear the plan'), findsOneWidget);
-      expect(find.byKey(k('plan-save-set')), findsNothing);
+      expect(find.byKey(k('plan-save-sermon')), findsNothing);
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t);
       TodaysPlan.of(c).addReady(index.bible.read('Psalm 23:1-3'));
       await settle(t);
       await t.tap(find.byKey(k('plan-menu')));
       await settle(t);
-      expect(find.text('Save as a set'), findsOneWidget);
+      expect(find.text('Save as a sermon…'), findsOneWidget);
+      expect(find.text('Save as a set'), findsNothing);
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('../goldens/plan-menu-plan-1366.png'),
       );
-      await t.tap(find.byKey(k('plan-save-set')));
+      await t.tap(find.byKey(k('plan-save-sermon')));
       await settle(t);
       expect(find.byKey(k('library-name-field')), findsOneWidget);
     });
@@ -1308,7 +1309,7 @@ void main() {
       await threeThings(t, c);
       expect(find.byKey(k('plan-paste')), findsNothing);
       expect(find.byKey(k('plan-clear')), findsNothing);
-      expect(find.byKey(k('plan-save-set')), findsNothing);
+      expect(find.byKey(k('plan-save-sermon')), findsNothing);
       expect(find.text('Save to Library'), findsNothing);
       expect(find.text('Whole chapter'), findsNothing);
     });

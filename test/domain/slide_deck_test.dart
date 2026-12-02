@@ -110,22 +110,30 @@ void main() {
         text: 'Bring a Bible. Bring a friend! Come early?',
       );
       final bullets = text.withLayout('bullets');
-      expect(bullets.points, ['Bring a Bible', 'Bring a friend!', 'Come early?']);
+      expect(bullets.points, [
+        'Bring a Bible',
+        'Bring a friend!',
+        'Come early?',
+      ]);
       // The words are kept as they were.
       expect(bullets.text, text.text);
       const points = DeckSlide(layout: 'bullets', points: ['One', 'Two.']);
       expect(points.withLayout('text').text, 'One. Two.');
       expect(points.withLayout('quote').points, ['One', 'Two.']);
       // Points already there are not replaced by the words.
-      expect(
-        points.copyWith(text: 'A. B.').withLayout('bullets').points,
-        ['One', 'Two.'],
-      );
+      expect(points.copyWith(text: 'A. B.').withLayout('bullets').points, [
+        'One',
+        'Two.',
+      ]);
     });
 
     test('each layout puts readable words on an older screen', () {
       final item = sermonOf(const [
-        DeckSlide(layout: 'title', heading: 'The Good Shepherd', sub: 'Pastor Samuel'),
+        DeckSlide(
+          layout: 'title',
+          heading: 'The Good Shepherd',
+          sub: 'Pastor Samuel',
+        ),
         DeckSlide(
           layout: 'details',
           heading: 'Camp',
@@ -133,9 +141,22 @@ void main() {
           time: '8 am',
           place: 'Entebbe',
         ),
-        DeckSlide(layout: 'bullets', heading: 'Bring', points: ['Bible', 'Pillow']),
-        DeckSlide(layout: 'text', heading: 'Sign up', text: 'At the desk.', sub: 'By Sunday'),
-        DeckSlide(layout: 'quote', text: 'I am the good shepherd.', who: 'Jesus'),
+        DeckSlide(
+          layout: 'bullets',
+          heading: 'Bring',
+          points: ['Bible', 'Pillow'],
+        ),
+        DeckSlide(
+          layout: 'text',
+          heading: 'Sign up',
+          text: 'At the desk.',
+          sub: 'By Sunday',
+        ),
+        DeckSlide(
+          layout: 'quote',
+          text: 'I am the good shepherd.',
+          who: 'Jesus',
+        ),
         DeckSlide(layout: 'picture', heading: 'Our new hall'),
       ]);
       final plain = [
@@ -227,7 +248,9 @@ void main() {
         ]);
         expect(
           s.title,
-          i == 0 ? '2. He lays down his life' : '2. He lays down his life, continued',
+          i == 0
+              ? '2. He lays down his life'
+              : '2. He lays down his life, continued',
         );
       }
       // What a screen is sent is the same split.
@@ -276,26 +299,35 @@ void main() {
   });
 
   group('the look for one slide', () {
-    test('a slide’s own choice wins over the item’s, and Reset puts it back', () {
-      final item = sermonOf([
-        const DeckSlide(
-          layout: 'text',
-          text: 'Hello.',
-          look: DeckLook(background: 'midnight', across: 'right'),
-        ),
-        const DeckSlide(layout: 'text', text: 'Again.'),
-      ]).copyWith(deckLook: const DeckLook(background: 'black', heading: 'rose'));
-      final slides = item.slides;
-      expect(slides[0].bg, 'midnight');
-      expect(slides[0].align, 'right');
-      expect(slides[0].deck!['ink'], 'rose');
-      expect(slides[1].bg, 'black');
-      expect(slides[1].align, isNull);
-      final reset = item.copyWith(
-        deck: [item.deck[0].copyWith(look: const DeckLook()), item.deck[1]],
-      );
-      expect(reset.slides[0].bg, 'black');
-    });
+    test(
+      'a slide’s own choice wins over the item’s, and Reset puts it back',
+      () {
+        final item =
+            sermonOf([
+              const DeckSlide(
+                layout: 'text',
+                text: 'Hello.',
+                look: DeckLook(background: 'midnight', across: 'right'),
+              ),
+              const DeckSlide(layout: 'text', text: 'Again.'),
+            ]).copyWith(
+              deckLook: const DeckLook(background: 'black', heading: 'rose'),
+            );
+        final slides = item.slides;
+        expect(slides[0].bg, 'midnight');
+        expect(slides[0].align, 'right');
+        expect(slides[0].deck!['ink'], 'rose');
+        expect(slides[1].bg, 'black');
+        expect(slides[1].align, isNull);
+        final reset = item.copyWith(
+          deck: [
+            item.deck[0].copyWith(look: const DeckLook()),
+            item.deck[1],
+          ],
+        );
+        expect(reset.slides[0].bg, 'black');
+      },
+    );
 
     test('an unknown choice reads as none', () {
       final l = DeckLook.fromJson({'background': 'neon', 'size': 'larger'});
@@ -331,11 +363,14 @@ void main() {
       final s = read.slides.single;
       expect(s.deck, isNull);
       expect(s.kind, '');
-      expect((s.title, s.text, s.detail), (
-        'Harvest lunch',
-        'Join us after the service for tea, coffee and cake.',
-        'Sunday 30 November · 12:30',
-      ));
+      expect(
+        (s.title, s.text, s.detail),
+        (
+          'Harvest lunch',
+          'Join us after the service for tea, coffee and cake.',
+          'Sunday 30 November · 12:30',
+        ),
+      );
     });
 
     test('open in the editor as one Text slide and save back unchanged', () {
@@ -355,7 +390,9 @@ void main() {
           deck: [deckOf(old).single.copyWith(heading: 'Another heading')],
         ),
         old.copyWith(
-          deck: [deckOf(old).single.copyWith(look: const DeckLook(size: 'larger'))],
+          deck: [
+            deckOf(old).single.copyWith(look: const DeckLook(size: 'larger')),
+          ],
         ),
       ]) {
         final saved = deckSettled(changed);
@@ -403,7 +440,10 @@ void main() {
       expect(item.usesSlides, isFalse);
       expect(item.usesNewShape, isTrue);
       final more = item.copyWith(
-        deck: [const DeckSlide(layout: 'title', heading: 'T'), ...item.deck],
+        deck: [
+          const DeckSlide(layout: 'title', heading: 'T'),
+          ...item.deck,
+        ],
       );
       expect(more.toJson()['kind'], 'sermon');
       expect(more.usesSlides, isTrue);
@@ -427,7 +467,8 @@ void main() {
       expect(a.toJson()['version'], 20);
       expect((jsonDecode(exportBackup(a, epoch)) as Json)['schemaVersion'], 15);
       expect(
-        (jsonDecode(exportLibraryFile(a.lyrics.items, 1)) as Json)['schemaVersion'],
+        (jsonDecode(exportLibraryFile(a.lyrics.items, 1))
+            as Json)['schemaVersion'],
         1,
       );
     });
@@ -446,26 +487,32 @@ void main() {
         ),
       ),
     ]) {
-      test('$what makes the saved state, a backup and a library file newer', () {
-        final a = stateWith(item);
-        final state = a.toJson();
-        // 0.40 reads saved state up to 18 and this branch's main 19 and 20:
-        // both refuse 21 and keep it rather than dropping what they cannot
-        // read.
-        expect(state['version'], 21);
-        final back = AppState.fromJson(
-          jsonDecode(jsonEncode(state)) as Json,
-          now: epoch,
-        );
-        expect(back.lyrics.items.single.sameAs(item), isTrue);
-        final raw = exportBackup(a, epoch);
-        // Earlier versions read backup schemas up to 15 only.
-        expect((jsonDecode(raw) as Json)['schemaVersion'], 16);
-        expect(importBackup(raw, epoch).lyrics.items.single.sameAs(item), isTrue);
-        final file = exportLibraryFile([item], 1);
-        expect((jsonDecode(file) as Json)['schemaVersion'], 2);
-        expect(readLibraryFile(file).items.single.sameAs(item), isTrue);
-      });
+      test(
+        '$what makes the saved state, a backup and a library file newer',
+        () {
+          final a = stateWith(item);
+          final state = a.toJson();
+          // 0.40 reads saved state up to 18 and this branch's main 19 and 20:
+          // both refuse 21 and keep it rather than dropping what they cannot
+          // read.
+          expect(state['version'], 21);
+          final back = AppState.fromJson(
+            jsonDecode(jsonEncode(state)) as Json,
+            now: epoch,
+          );
+          expect(back.lyrics.items.single.sameAs(item), isTrue);
+          final raw = exportBackup(a, epoch);
+          // Earlier versions read backup schemas up to 15 only.
+          expect((jsonDecode(raw) as Json)['schemaVersion'], 16);
+          expect(
+            importBackup(raw, epoch).lyrics.items.single.sameAs(item),
+            isTrue,
+          );
+          final file = exportLibraryFile([item], 1);
+          expect((jsonDecode(file) as Json)['schemaVersion'], 2);
+          expect(readLibraryFile(file).items.single.sameAs(item), isTrue);
+        },
+      );
     }
 
     test('a newer library file or backup is still refused', () {
@@ -492,13 +539,11 @@ void main() {
 
   group('limits', () {
     test('a sermon needs a title and a slide, and a passage found', () {
+      expect(() => sermonOf(const []).validate(), throwsA(isA<RuleError>()));
       expect(
-        () => sermonOf(const []).validate(),
-        throwsA(isA<RuleError>()),
-      );
-      expect(
-        () => sermonOf(const [DeckSlide(layout: 'verse', ref: 'Hezekiah 4')])
-            .validate(),
+        () => sermonOf(const [
+          DeckSlide(layout: 'verse', ref: 'Hezekiah 4'),
+        ]).validate(),
         throwsA(
           isA<RuleError>().having(
             (e) => e.message,
