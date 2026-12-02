@@ -16,6 +16,13 @@ class BackupController {
       app.notifyChanged();
       return false;
     }
+    // The pictures the backup carried are kept first, so the slides that
+    // show them do as soon as the library is back.
+    if (restored.restoredPictures.isNotEmpty &&
+        !app.state.session.active &&
+        app.state.session.phase != 'ready') {
+      await app.lyrics.pictures.adopt(restored.restoredPictures);
+    }
     final saved = await app.commit((draft, at) {
       require(
         !draft.session.active && draft.session.phase != 'ready',

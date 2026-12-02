@@ -332,6 +332,7 @@ String exportBackup(
   AppState state,
   Stamp now, {
   Map<String, dynamic>? savedPasswords,
+  Map<String, String> pictures = const {},
 }) {
   final data = state.toJson()
     ..remove('session')
@@ -382,6 +383,15 @@ String exportBackup(
   // Stored songs and the screen look, only when there are songs, so plain
   // backups stay readable by earlier versions. Your picture stays here.
   if (!state.lyrics.isEmpty) data['lyrics'] = state.lyrics.toBackupJson();
+  // The pictures the library and the Standby picture show, as base64, by
+  // id, only those it names; a backup without pictures has no key, so it
+  // stays readable by earlier versions.
+  final names = state.lyrics.pictureIds;
+  final carried = {
+    for (final e in pictures.entries)
+      if (names.contains(e.key)) e.key: e.value,
+  };
+  if (carried.isNotEmpty) data['pictures'] = carried;
   // Groups and scenes when there are scenes, which programs may name;
   // which screen of this device is in which group stays here.
   final screens = state.screens;
@@ -413,6 +423,7 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
+    // Version 18 only when the library shows pictures (0.41).
     // Version 17 only when the library holds service templates (0.41).
     // Version 16 only when the library holds slides made in the slide
     // editor (a sermon that is not a set, an announcement of slides).
@@ -424,7 +435,9 @@ String exportBackup(
     // by choice has to say it is not older. Version 13 only with scenes, 12 only with stored songs, 11 only with saved looks, 10 only with a church logo, 9 only with program history or a
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
-    'schemaVersion': state.lyrics.usesTemplates
+    'schemaVersion': state.lyrics.usesPictures
+        ? 18
+        : state.lyrics.usesTemplates
         ? 17
         : state.lyrics.usesSlides
         ? 16
@@ -457,6 +470,30 @@ String exportBackup(
     'Backup exceeds 16 MiB. Export older reports separately and clear them before creating this backup.',
   );
   return result;
+}
+
+/// [exportBackup] with as many of [pictures] (id to base64) as fit under
+/// the backup's size limit, the smallest first, and how many were left out
+/// (their slides show their words on a device the backup is restored to).
+({String backup, int leftOut}) exportBackupWithPictures(
+  AppState state,
+  Stamp now, {
+  Map<String, dynamic>? savedPasswords,
+  Map<String, String> pictures = const {},
+}) {
+  final plain = exportBackup(state, now, savedPasswords: savedPasswords);
+  if (pictures.isEmpty) return (backup: plain, leftOut: 0);
+  final room = backupLimitBytes - utf8.encode(plain).length - 4096;
+  final fit = slidePicturesWithin(pictures, room);
+  return (
+    backup: exportBackup(
+      state,
+      now,
+      savedPasswords: savedPasswords,
+      pictures: fit.kept,
+    ),
+    leftOut: fit.leftOut,
+  );
 }
 
 AppState importBackup(String raw, Stamp now) {
@@ -493,6 +530,7 @@ AppState importBackup(String raw, Stamp now) {
             15,
             16,
             17,
+            18,
           }.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );
@@ -519,8 +557,10 @@ AppState importBackup(String raw, Stamp now) {
       if (envelope['schemaVersion'] >= 11) 'savedLooks',
       if (envelope['schemaVersion'] >= 12) 'lyrics',
       if (envelope['schemaVersion'] >= 13) 'screens',
+      if (envelope['schemaVersion'] >= 18) 'pictures',
     }, 'Backup data');
     final history = data.remove('programHistory');
+    final pictures = readSlidePictures(data.remove('pictures'));
     final logo = churchLogoValue(data.remove('churchLogo') ?? '');
     final segments = readSegmentLibrary(data.remove('segmentLibrary'));
     final looks = readSavedLooks(data.remove('savedLooks'));
@@ -581,6 +621,7 @@ AppState importBackup(String raw, Stamp now) {
     restored.savedLooks = looks;
     restored.lyrics = lyrics;
     restored.screens = screens;
+    restored.restoredPictures = pictures;
     for (final e in versions.entries) {
       final program = restored.templates.where((t) => t.name == e.key);
       require(program.isNotEmpty, 'Backup history names a missing program.');

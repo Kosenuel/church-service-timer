@@ -301,7 +301,7 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
                         result.success(true)
                     } catch (_: android.content.ActivityNotFoundException) { result.success(false) }
                 }
-                "pickChurchBanner", "pickChurchPhoto" -> {
+                "pickChurchBanner", "pickChurchPhoto", "pickSlidePicture" -> {
                     if (pending != null) result.error("BUSY", "A document picker is already open", null)
                     else {
                         pending = result
@@ -310,7 +310,7 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
                                 addCategory(Intent.CATEGORY_OPENABLE)
                                 type = "image/*"
                                 putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp"))
-                            }, if (call.method == "pickChurchPhoto") 47 else 45)
+                            }, when (call.method) { "pickChurchPhoto" -> 47; "pickSlidePicture" -> 49; else -> 45 })
                         } catch (e: Exception) { pending = null; result.error("IMAGE", e.message, null) }
                     }
                 }
@@ -470,7 +470,7 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
 
     @Deprecated("Activity result bridge for Flutter's method channel")
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != 41 && requestCode != 42 && requestCode != 45 && requestCode != 47 && requestCode != 48) return
+        if (requestCode != 41 && requestCode != 42 && requestCode != 45 && requestCode != 47 && requestCode != 48 && requestCode != 49) return
         val result = pending ?: return
         val maxBytes = importLimit
         pending = null
@@ -493,6 +493,11 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
             background(result) { readText(uri) }
             return
         }
+        if (requestCode == 49) {
+            // A picture for a slide: decoded at screen size, with the size of the file it came from.
+            background(result) { ChurchBanner.readSlidePicture(context, uri, displayName(uri)) }
+            return
+        }
         if (requestCode == 42) {
             val text = exportContent ?: ""
             exportContent = null
@@ -502,6 +507,20 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
                 null
             }
         } else background(result) { readImport(uri, maxBytes) }
+    }
+
+    /** The picked file's name without its extension, or "Picture". */
+    private fun displayName(uri: android.net.Uri): String {
+        var name = "Picture"
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val ni = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (ni >= 0 && !cursor.isNull(ni)) name = cursor.getString(ni).replace(Regex("\\.[A-Za-z0-9]{1,5}$"), "")
+                }
+            }
+        } catch (_: Exception) {}
+        return name
     }
 
     /** Reads a picked text file of song words: UTF-8, or Windows-1252 as older Notepad saved it. */

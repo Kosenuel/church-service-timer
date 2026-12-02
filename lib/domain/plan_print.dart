@@ -124,6 +124,8 @@ String planSheetLine(LyricItem item, List<LyricSlide> slides) {
     case 'announcement':
       final first = slides.isEmpty ? '' : _firstLine(slides.first.text);
       return first.isNotEmpty ? first : item.detail.trim();
+    case 'picture':
+      return 'Picture';
     default:
       return slides.isEmpty ? '' : _firstLine(slides.first.text);
   }

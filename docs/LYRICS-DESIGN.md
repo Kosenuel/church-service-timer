@@ -37,7 +37,7 @@ components replace the mockup's own styling.
 | Field | Song | Bible verses | Announcement |
 |---|---|---|---|
 | `id` | random, kept for life | | |
-| `kind` | `song` | `scripture` | `announcement` (and `sermon`, below) |
+| `kind` | `song` | `scripture` | `announcement` (and `sermon` and `picture`, below) |
 | `title` | the song title | the reference, e.g. `John 3:16-18` | the title |
 | `words` | the words as typed or pasted | pasted text (custom set) | the body |
 | `linesPerSlide` | 0 (as typed), 2 or 4 | | |
@@ -1346,10 +1346,9 @@ with them moves, Home and End, Delete, Enter to the first field; Ctrl+Z
 anywhere but a text box undoes; in the preview Space and → step, ← back,
 Esc stops. A Bible passage is looked up as it is typed, with the search
 box's reader (`Bible.read`), in the King James Version, and cut by the
-app's Verses per slide. Picture with caption is in the data and the
-buttons; choosing the picture comes with a later update (the editor shows
-a stand-in and a disabled Choose a picture…, the screens the caption).
-Leaving with changes asks first.
+app's Verses per slide. Picture with caption has **Choose a picture…**
+(see Pictures as slides); with none chosen the editor shows a stand-in and
+the screens the caption alone. Leaving with changes asks first.
 
 ### Sets become sermons
 
@@ -1369,7 +1368,9 @@ speaker) makes it a sermon.
 A **Sermons** tab between Announcements and All (the row scrolls sideways
 when narrow), and **+ Sermon** after + Song and + Announcement in the add
 row (all three fit at 1366 x 768; narrower the shorter words, then a wrap,
-as before). A sermon's row: its icon, title, "Pastor Samuel · 9 slides ·
+as before). Since **+ Picture** (0.41) the four take the shorter words at
+1366 and 1920 too (+ Song, + Notice, + Sermon, + Picture), still one row;
+the tooltips say the whole thing. A sermon's row: its icon, title, "Pastor Samuel · 9 slides ·
 used 7 Dec"; in the plan "Sermon · Pastor Samuel · 9 slides". The plus adds
 the whole sermon to the plan. **Save as a sermon…** (the plan's menu while
 it has a Bible passage, and the bulk bar for ticked Bible verses and
@@ -1529,6 +1530,147 @@ plan uses a slot, a stage note, who leads, a segment or a template's name
 (the plan is never in a backup). An earlier version refuses them and
 changes nothing, as for 21, 16 and 2. Without any of it everything is
 written as before.
+
+## Pictures as slides (0.41)
+
+From the approved mockup ("Pictures, videos and notices on the screens",
+the Pictures and Standby tabs; video, the scrolling notice and the bottom
+band are not part of this). Code: `lib/domain/slide_picture.dart` (plain
+Dart: the picture, where it goes on a screen, the files' names),
+`lib/lyrics/slide_pictures.dart` (the files on this device, made once;
+where each screen finds them), `lib/lyrics/picture_stage.dart` (how every
+screen draws one), `lib/lyrics/picture_controls.dart` (Fit or Fill, the
+point that stays in view, the three screens, the heavy-file note) and
+`lib/lyrics/picture_editor.dart` (a picture of the Library).
+
+### Data
+
+`SlidePicture`: `id` (`p` and 16 hex letters of the SHA-256 of the kept
+copy, so the same picture added twice is one file and a new picture is a
+new name to every screen), `w` and `h` (the kept copy's size), `fit`
+(`fit`, the default, or `fill`), `sides` (`soft`, the default, or `black`)
+and, with Fill, `fx` and `fy` (0 to 1, the point that stays in view). Each
+choice is left out at its default; an odd value reads as the default, and
+something that is not a picture is not one (the slide then shows its
+words).
+
+- **A picture of the Library** (a **Pictures** tab between Sermons and
+  All, and **+ Picture**, which opens the file window first and the editor
+  with the picture; nothing opens if no file is chosen): `kind: picture`,
+  a name (`title`, the file's name to begin with) and
+  `picture`. Tags, archive, earlier versions, Today's plan, templates,
+  Duplicate, Export and Import work as for any item. It makes one slide
+  (label "Picture"): `kind: announcement`, `title` its name, and `pic`.
+  Its row: "Picture · wide (3:2)" (`slidePictureShape`: square, wide or
+  upright, with 16:9, 3:2, 4:3, 5:4, 2:1 or 21:9 when it is near one).
+- **Picture with caption** (`DeckSlide.picture`): the picture of that
+  layout, kept when the layout changes as words are. The slide carries
+  `pic` beside its `deck`; with no caption its `title` is the item's, so
+  an older screen draws a name rather than nothing.
+- **The Standby picture**: `LyricsLook.standbyPicture` and
+  `standbyPictureName` (the picked file's name), with a sixth Standby
+  choice and a seventh Panic choice, `picture`. With no picture chosen,
+  Picture falls back exactly as Automatic does (logo, sermon title,
+  Welcome), for Standby as for Panic, so the screens are never empty.
+
+### The files
+
+Picked with the app's picker (`DevicePort.pickSlidePicture`: the Windows
+file window or Android's document picker, as the logo and Your picture
+are), decoded at screen size (the codec's sampling, never the whole
+file), made upright and metadata-free, at most 1920 px on its longer side,
+JPEG (PNG when it has see-through parts). Files up to 30 MB and 100
+megapixels are taken (the logo's picker stays at 5 MB). On Windows it is
+Dart (`slidePictureFrom`), on Android `ChurchBanner.readSlidePicture`;
+both also say the picked file's size, for the heavy-file note.
+
+`SlidePictureStore` keeps it in the app's data folder, `slide-pictures/`:
+`<id>.img` (the copy), `<id>-soft.img` (the soft copy: the picture at most
+160 px, blurred and darkened to 55% once, when it is added) and, only when
+the copy is too large for one pairing message, `<id>-pair.img` (at most
+1280 px, then 960, JPEG at the best quality of 82, 70 or 55 that fits).
+**Nothing is blurred or shrunk while a service runs**: a screen draws the
+soft copy stretched over the empty sides and the picture at about the size
+it shows it (`ResizeImage`, the smallest of 256, 512, 1024 or 2048 px that
+covers it), both plain images: no layer, filter or shadow per frame (the
+finish rule, and the owner's 3rd-gen Core i5 with integrated graphics).
+At each start the files of pictures nothing shows any more (not the
+library, its earlier versions or the Standby picture) are removed, but not
+after a saved state that could not be read.
+
+**A heavy file**: a kept copy over 1.2 MB (usually a photo saved as PNG).
+It shows the same on the screens, so it is not refused: the editor says
+so, as the mockup says a heavy video, with **Make it lighter** (JPEG 85,
+see-through parts on black: a new file and id, the choices kept) and
+**Keep it as it is**.
+
+### On the screens
+
+`StageSurface` and `LyricStage` are unchanged in shape: a slide's `pic`
+field (`SlidePicture.toJson`) is drawn by `SlidePictureView` when the
+screen has the file (`stagePicture`), else the slide's words as before.
+
+- **Fit** shows the whole picture centred, its own shape, with the soft
+  copy (or black) where the shapes differ; **Fill** covers the screen,
+  `slidePicturePlace` putting the point in view exactly as CSS's
+  `object-fit: cover` with `object-position` does.
+- A picture of the Library and the Standby picture are full screen: not
+  dimmed, no words; the countdown chip stays when it is on.
+- Picture with caption: a 16:9 box 62% of the width (78% with no
+  caption; of a 16:9 screen's width at most, as the deck's sizes), rounded
+  a little, the picture in it with Fit or Fill, on the slide's background
+  and Dim, and the caption under it at 4.6%.
+
+**How the bytes travel, and the limits:**
+
+| Screen | Gets |
+|---|---|
+| This app (previews, cards, full screen, simulator) | the files in the data folder by id |
+| This computer's second screen (another copy of the app) | `pic.path` and `pic.softPath`, the files' paths |
+| Paired phones and tablets that list the `pictures` feature | a `picture` message `{id, data, soft}` once per connection, before the first snapshot that shows it: the copy when its base64 is at most 360,000 characters, else the `-pair` copy, and the soft copy when both fit in 460,000 (the message holds 512,000 bytes); kept in memory, the 12 most recent |
+| Web screens | `pic` checked by `webLyrics`; the page fetches `/lyrics/slide?id=<id>` (and `<id>-soft`) with its token, only for a picture the library shows |
+
+The Standby picture goes in the `standby` field as `kind: welcome` with
+`pic`: a screen of an older version shows Welcome. **An older paired
+screen or web page** does not know `pic` and draws the slide's words: a
+picture's name, a caption (or the item's title), Welcome. A newer phone
+draws the words too until the picture arrives, then the picture.
+
+### The pane and the Standby section
+
+While a picture is on the screens, **Shape on the screens · Fit · soft
+sides** under the status line opens Fit or Fill below the strip (a pane
+section like the others; Esc closes it). Each change is saved with the
+item (`LyricsController.setShownPicture`, for a picture or the Picture
+with caption slide showing), so every screen changes at once; a drag is
+saved when it ends. The Standby section, with Picture chosen for Standby
+or Panic, has the file (name and shape, **Choose a picture…** or
+**Change…**) and the same Fit or Fill; the note says it is shown as it is,
+not dimmed, with no words.
+
+### Backups and Library files
+
+A backup carries `data.pictures` (id to the kept copy in base64), only
+the pictures the library and the Standby picture show, as many as fit in
+16 MB (smallest first; the export says how many were left out, and a slide
+whose picture is missing shows its words). A restore keeps them as files
+before the library comes back (one whose bytes are not its id is left
+out). **Export the library** carries the pictures its items show, and
+**Import** keeps them first.
+
+### Older versions of the app
+
+Saved state is **version 23**, a backup **schema 18** and a library file
+**version 4** only when pictures are used (`LyricsLibrary.usesPictures`: a
+picture item, a Picture with caption slide with its picture, the Standby
+picture, or Picture chosen for Standby or Panic; for a library file, an
+item that shows one). An earlier version refuses them and changes nothing,
+as for 22, 17 and 3. Without pictures everything is written as before.
+
+### Not in this
+
+Video (the mockup's other half), dragging a picture onto the window,
+cropping or rotating in the app, and more than one Standby picture.
 
 ## Phase split
 

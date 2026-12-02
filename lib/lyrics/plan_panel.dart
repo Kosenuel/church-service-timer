@@ -42,6 +42,7 @@ IconData planKindIcon(String kind) => switch (kind) {
   'scripture' => Icons.menu_book_outlined,
   'announcement' => Icons.campaign_outlined,
   'sermon' => Icons.record_voice_over_outlined,
+  'picture' => Icons.image_outlined,
   _ => Icons.music_note_outlined,
 };
 
@@ -49,6 +50,7 @@ String _kindWords(String kind) => switch (kind) {
   'scripture' => 'Bible passage',
   'announcement' => 'Announcement',
   'sermon' => 'Sermon',
+  'picture' => 'Picture',
   _ => 'Song',
 };
 

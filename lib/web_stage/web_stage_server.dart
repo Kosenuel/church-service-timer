@@ -551,6 +551,7 @@ class WebStageServer {
       } else if (r.method == 'GET' &&
           (path == '/lyrics/photo' ||
               path == '/lyrics/picture' ||
+              path == '/lyrics/slide' ||
               path == '/lyrics/logo')) {
         // Pictures for lyric slides and the logo on the standby screen, for
         // browsers that joined only.
@@ -558,7 +559,7 @@ class WebStageServer {
         final device = devices[q['token']];
         final id =
             q[switch (path) {
-              '/lyrics/photo' => 'id',
+              '/lyrics/photo' || '/lyrics/slide' => 'id',
               '/lyrics/logo' => 'v',
               _ => 'name',
             }] ??
@@ -910,6 +911,10 @@ Json webLyrics(Map l) {
       // and the page then draws the words as an announcement.
       if (text('corner', 80).isNotEmpty) 'corner': text('corner', 80),
       if (l['deck'] case final Map d) 'deck': webDeck(d),
+      // A picture (a picture of the Library, a Picture with caption slide,
+      // the Standby picture): the page fetches it from `/lyrics/slide` and
+      // draws it with Fit or Fill.
+      if (SlidePicture.tryRead(l['pic']) case final p?) 'pic': p.toJson(),
       // The church logo on a standby screen, fetched by the page from
       // `/lyrics/logo`; the key makes a new logo a new address.
       if (l['logo'] == true) ...{

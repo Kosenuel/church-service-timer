@@ -748,11 +748,15 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('the Add row has the full words on a computer', (t) async {
+    testWidgets('the Add row is one row of whole words on a computer', (
+      t,
+    ) async {
       for (final size in const [Size(1366, 768), Size(1920, 1080)]) {
         await openLyrics(t, size: size, running: false);
         final add = find.byKey(k('lyrics-add-row'));
-        for (final words in ['+ Song', '+ Announcement']) {
+        // With + Picture (0.41) the four full words do not fit the Library's
+        // width, so the shorter ones are used, as on a phone.
+        for (final words in ['+ Song', '+ Notice', '+ Sermon', '+ Picture']) {
           expect(
             find.descendant(of: add, matching: find.text(words)),
             findsOneWidget,
@@ -766,8 +770,16 @@ void main() {
         );
         // One row.
         final song = t.getRect(find.byKey(k('lyrics-add-song')));
-        final notice = t.getRect(find.byKey(k('lyrics-add-announcement')));
-        expect(notice.top, moreOrLessEquals(song.top));
+        for (final other in const [
+          'lyrics-add-announcement',
+          'lyrics-add-sermon',
+          'lyrics-add-picture',
+        ]) {
+          expect(
+            t.getRect(find.byKey(k(other))).top,
+            moreOrLessEquals(song.top),
+          );
+        }
         await t.pumpWidget(const SizedBox());
       }
     });
