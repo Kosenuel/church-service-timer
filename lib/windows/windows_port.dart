@@ -18,6 +18,7 @@ import 'package:church_service_timer/windows/mini_window.dart';
 import 'package:church_service_timer/windows/secret_vault.dart';
 import 'package:church_service_timer/windows/stage_output.dart';
 import 'package:church_service_timer/windows/tray_countdown.dart';
+import 'package:church_service_timer/windows/video_frame.dart';
 import 'package:flutter/services.dart';
 
 /// The handful of things only the operating system can do. The real one
@@ -413,6 +414,32 @@ class WindowsPort extends DevicePort with LocalNetworkPairing {
       extensions: const ['jpg', 'jpeg', 'png', 'webp'],
     );
     if (path == null) return null;
+    return _slidePictureAt(path);
+  }
+
+  @override
+  Future<Json?> pickSlideMedia() async {
+    final path = await dialogs.open(
+      label: 'Pictures and videos (JPEG, PNG, WebP, MP4)',
+      extensions: const ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'm4v'],
+    );
+    if (path == null) return null;
+    if (!RegExp(r'\.(mp4|m4v)$', caseSensitive: false).hasMatch(path)) {
+      return _slidePictureAt(path);
+    }
+    // A video is checked and copied by the app from where it is.
+    return {
+      'video': path,
+      'name': _fileName(path),
+      'sourceBytes': await File(path).length(),
+    };
+  }
+
+  static String _fileName(String path) => File(
+    path,
+  ).uri.pathSegments.last.replaceFirst(RegExp(r'\.[A-Za-z0-9]{1,5}$'), '');
+
+  Future<Json> _slidePictureAt(String path) async {
     final file = File(path);
     require(
       await file.length() <= slidePictureSourceBytes,
@@ -459,6 +486,58 @@ class WindowsPort extends DevicePort with LocalNetworkPairing {
 
   @override
   Future<String?> pictureFolder() async => _pictureDir;
+
+  String get _videoDir => _path('slide-videos');
+
+  String _video(String name) => '$_videoDir${Platform.pathSeparator}$name';
+
+  @override
+  Future<void> keepVideoFile(
+    String from,
+    String name, {
+    bool move = false,
+  }) async {
+    await Directory(_videoDir).create(recursive: true);
+    final part = File('${_video(name)}.part');
+    if (await part.exists()) await part.delete();
+    // Copied whole first, then put in place, so a screen never opens half
+    // a file.
+    await File(from).copy(part.path);
+    await part.rename(_video(name));
+    if (move) await File(from).delete();
+  }
+
+  @override
+  Future<void> deleteVideoFile(String name) async {
+    final f = File(_video(name));
+    if (await f.exists()) await f.delete();
+  }
+
+  @override
+  Future<List<String>> videoFiles() async {
+    final dir = Directory(_videoDir);
+    if (!await dir.exists()) return [];
+    return [
+      for (final e in dir.listSync())
+        if (e is File && !e.path.endsWith('.part')) e.uri.pathSegments.last,
+    ];
+  }
+
+  @override
+  Future<String?> videoFolder() async => _videoDir;
+
+  @override
+  Future<Uint8List?> videoFirstFrame(
+    String path, {
+    int rotation = 0,
+    int width = 0,
+    int height = 0,
+  }) => windowsVideoFirstFrame(
+    path,
+    rotation: rotation,
+    width: width,
+    height: height,
+  );
 
   @override
   Future<Map<String, dynamic>?> pickTextFile() async {

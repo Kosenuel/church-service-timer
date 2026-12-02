@@ -121,6 +121,8 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
     fun closeDisplay() { displayIo.execute { w2.disconnect() } }
 
     private val io = Executors.newSingleThreadExecutor()
+    /** Copying a video and reading its first frame take seconds: never in the way of the rest. */
+    private val videoIo = Executors.newSingleThreadExecutor()
     private val displayIo = Executors.newSingleThreadExecutor()
     private val w2 by lazy { W2Display(context) }
     private var pending: MethodChannel.Result? = null
@@ -314,6 +316,27 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
                         } catch (e: Exception) { pending = null; result.error("IMAGE", e.message, null) }
                     }
                 }
+                "pickSlideMedia" -> {
+                    // A picture or a video (MP4) for a picture of the Library or the Standby screen.
+                    if (pending != null) result.error("BUSY", "A document picker is already open", null)
+                    else {
+                        pending = result
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp", "video/mp4"))
+                            }, 50)
+                        } catch (e: Exception) { pending = null; result.error("IMAGE", e.message, null) }
+                    }
+                }
+                "videoFirstFrame" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    videoIo.execute {
+                        try { val frame = SlideVideos.firstFrame(path); runOnUiThread { result.success(frame) } }
+                        catch (e: Exception) { runOnUiThread { result.error("IO", e.message ?: e.javaClass.simpleName, null) } }
+                    }
+                }
                 "notificationStatus" -> result.success(WarningNotifications.status(context))
                 "enableNotifications" -> {
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -470,7 +493,7 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
 
     @Deprecated("Activity result bridge for Flutter's method channel")
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != 41 && requestCode != 42 && requestCode != 45 && requestCode != 47 && requestCode != 48 && requestCode != 49) return
+        if (requestCode != 41 && requestCode != 42 && requestCode != 45 && requestCode != 47 && requestCode != 48 && requestCode != 49 && requestCode != 50) return
         val result = pending ?: return
         val maxBytes = importLimit
         pending = null
@@ -498,8 +521,19 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
             background(result) { ChurchBanner.readSlidePicture(context, uri, displayName(uri)) }
             return
         }
+        if (requestCode == 50) {
+            // A picture as for a slide, or a video copied into the app's folder for the app to check.
+            val type = contentResolver.getType(uri) ?: ""
+            if (type.startsWith("video/")) {
+                videoIo.execute {
+                    try { val picked = SlideVideos.copyPicked(context, uri, displayName(uri)); runOnUiThread { result.success(picked) } }
+                    catch (e: Exception) { runOnUiThread { result.error("IO", e.message ?: e.javaClass.simpleName, null) } }
+                }
+            } else background(result) { ChurchBanner.readSlidePicture(context, uri, displayName(uri)) }
+            return
+        }
         if (requestCode == 42) {
-            val text = exportContent ?: ""
+            val text = exportContent ?: """"
             exportContent = null
             background(result) {
                 val stream = contentResolver.openOutputStream(uri, "wt") ?: error("Cannot open destination")
