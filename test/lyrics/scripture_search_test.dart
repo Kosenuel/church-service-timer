@@ -308,7 +308,9 @@ void main() {
           ctx?.findAncestorWidgetOfExactType<IconButton>()?.key;
     }
 
-    for (var i = 0; i < 40; i++) {
+    // The Notice bar is one more stop in the pane, so the walk is two
+    // presses longer than it was.
+    for (var i = 0; i < 42; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pump();
       seen.add(buttonKey());

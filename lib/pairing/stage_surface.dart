@@ -442,12 +442,16 @@ class _StageBannerFrameState extends State<StageBannerFrame> {
             final notice = widget.notice;
             final room = notice?.height ?? 0.0;
             final cueBelow = !_top && height > 0 ? height : 0.0;
-            final Widget picture = _top
-                ? Padding(
-                    padding: EdgeInsets.only(bottom: room),
-                    child: widget.builder(context, height, true),
-                  )
-                : widget.builder(context, height + room, false);
+            // The same wrapper whichever edge the cue is on, so the picture
+            // keeps its place in the tree as a cue comes and goes.
+            final Widget picture = Padding(
+              padding: EdgeInsets.only(bottom: _top ? room : 0),
+              child: widget.builder(
+                context,
+                _top ? height : height + room,
+                _top,
+              ),
+            );
             return Stack(
               fit: StackFit.passthrough,
               children: [

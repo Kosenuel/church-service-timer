@@ -297,9 +297,14 @@ Future<void> openSheet(WidgetTester t) async {
         )
         .first,
   );
-  // Clear of the bar along the bottom.
-  await t.drag(find.byKey(k('lyrics-column-narrow')), const Offset(0, 120));
-  await t.pump();
+  // Clear of the bar along the bottom. Where the page has stopped scrolling
+  // depends on how long the pane is, so move the picker about until it can
+  // be tapped.
+  for (final alignment in const [.1, .3, .5, .7, 0.0]) {
+    if (picker.hitTestable().evaluate().isNotEmpty) break;
+    await Scrollable.ensureVisible(t.element(picker), alignment: alignment);
+    await t.pump();
+  }
   await t.tap(picker);
   await settle(t);
   expect(find.byKey(k('lyrics-tabs')), findsOneWidget);

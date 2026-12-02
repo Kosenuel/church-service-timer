@@ -1437,7 +1437,6 @@ extension LivePage on HomeState {
                     style: TextStyle(color: appColors(context).error),
                   ),
                 ],
-                const SizedBox(height: 8),
                 Builder(
                   builder: (context) {
                     final intended = s.outputBlank
@@ -1447,23 +1446,32 @@ extension LivePage on HomeState {
                         ? c.hardware.acceptedLabel
                         : c.simulator.delivered?.text ?? 'Blank';
                     final muted = TextStyle(color: appColors(context).muted);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          c.hardware.enabled
-                              ? 'Sign accepted: $current'
-                              : 'Showing: $current',
-                          style: muted,
-                        ),
-                        if (intended != current)
+                    // A desktop layout fills the window, and the Notice bar
+                    // above takes this line's room: with nothing waiting,
+                    // the picture already says what is showing.
+                    if (dense && !c.hardware.enabled && intended == current) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
                             c.hardware.enabled
-                                ? 'Waiting to send: $intended'
-                                : 'Waiting to show: $intended',
+                                ? 'Sign accepted: $current'
+                                : 'Showing: $current',
                             style: muted,
                           ),
-                      ],
+                          if (intended != current)
+                            Text(
+                              c.hardware.enabled
+                                  ? 'Waiting to send: $intended'
+                                  : 'Waiting to show: $intended',
+                              style: muted,
+                            ),
+                        ],
+                      ),
                     );
                   },
                 ),

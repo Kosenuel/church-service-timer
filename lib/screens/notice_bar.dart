@@ -178,7 +178,7 @@ class _NoticeBarState extends State<NoticeBar> {
               borderRadius: BorderRadius.circular(12),
               onTap: () => setState(() => _open = !_open),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+                padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
                 child: Row(
                   children: [
                     Icon(

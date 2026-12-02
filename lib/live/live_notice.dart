@@ -1,3 +1,4 @@
+import 'package:church_service_timer/live/desktop_live.dart';
 import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/screens/notice_bar.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +8,8 @@ import 'package:flutter/material.dart';
 extension LiveNotice on HomeState {
   List<Widget> liveNoticeBar() => c.ready
       ? [
-          const SizedBox(height: 10),
+          // A desktop layout that fills the window has no room to spare.
+          SizedBox(height: liveFillsWindow ? 6 : 10),
           NoticeBar(
             controller: c,
             enabled: !controlsLocked && c.pairing.localControl && !c.corrupt,
