@@ -756,7 +756,7 @@ void main() {
         final add = find.byKey(k('lyrics-add-row'));
         // With + Picture (0.41) the four full words do not fit the Library's
         // width, so the shorter ones are used, as on a phone.
-        for (final words in ['+ Song', '+ Notice', '+ Sermon', '+ Picture']) {
+        for (final words in ['+ Song', '+ Announce', '+ Sermon', '+ Picture']) {
           expect(
             find.descendant(of: add, matching: find.text(words)),
             findsOneWidget,

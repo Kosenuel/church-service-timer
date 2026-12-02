@@ -83,15 +83,26 @@ void main() {
         });
         c.lyrics.selectedId = 'amazing';
         await settle(t);
-        expect(find.text('No screens are showing slides.'), findsNWidgets(2));
         expect(
           find.byKey(const ValueKey('lyrics-no-groups-top')),
           findsOneWidget,
           reason: 'beside what is on the screens, where the operator looks',
         );
+        // The second, under the strip of settings, is at the foot of the
+        // pane, which builds it once it is scrolled to.
         final fix = find.byKey(const ValueKey('lyrics-fix-groups'));
-        await t.ensureVisible(fix);
+        await t.scrollUntilVisible(
+          fix,
+          100,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('lyrics-column-screens')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         await settle(t);
+        expect(find.text('No screens are showing slides.'), findsNWidgets(2));
         expect(find.text('Show slides in Church Auditorium'), findsNWidgets(2));
         expect(t.takeException(), isNull);
         await expectLater(

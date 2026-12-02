@@ -18,6 +18,7 @@ import 'package:church_service_timer/lyrics/video_controls.dart';
 import 'package:church_service_timer/shared/device_words.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/screens_now_parts.dart';
+import 'package:church_service_timer/screens/notice_bar.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/scripture_search_ui.dart';
 import 'package:church_service_timer/lyrics/slide_editor.dart';
@@ -1144,7 +1145,7 @@ class _LyricsPanelState extends State<LyricsPanel>
       SlidesAdd(
         'lyrics-add-announcement',
         '+ Announcement',
-        '+ Notice',
+        '+ Announce',
         'Add an announcement',
         enabled ? () => _edit(null, 'announcement') : null,
       ),
@@ -1452,6 +1453,7 @@ class _LyricsPanelState extends State<LyricsPanel>
                       data: {
                         ...c.stageWindowSnapshot()
                           ..remove('lyrics')
+                          ..remove('notice')
                           ..remove('standby'),
                         'standby': ?standby,
                       },
@@ -1646,13 +1648,13 @@ class _LyricsPanelState extends State<LyricsPanel>
     final gap = _short ? 6.0 : 8.0;
     final where = _where;
     // On a short window (a laptop at 1366 x 768) the preview is kept
-    // narrower (400 wide up to 900 high, 312 on a laptop at 768, which
-    // leaves room for the live note), so the whole pane is in view without
-    // scrolling.
+    // narrower (400 wide up to 900 high, 256 on a laptop at 768, which
+    // leaves room for the live note and the Notice bar), so the whole pane
+    // is in view without scrolling.
     final maxPicture = !wide
         ? math.max(240.0, MediaQuery.sizeOf(context).height * .9)
         : _short
-        ? 312.0
+        ? 256.0
         : space.maxHeight < 900
         ? 400.0
         : double.infinity;
@@ -1722,7 +1724,13 @@ class _LyricsPanelState extends State<LyricsPanel>
       ],
       SizedBox(height: _short ? 6 : 12),
       LiveNoteRow(app: c, enabled: enabled),
-      SizedBox(height: _short ? 6 : 12),
+      // The scrolling notice, for everyone in the building: one row until it
+      // is opened, under the live note, which is for the stage only. Above
+      // the strip of settings, so that a section opened below stays the last
+      // thing in the pane, as it was.
+      SizedBox(height: _short ? 4 : 8),
+      NoticeBar(controller: c, enabled: enabled),
+      SizedBox(height: _short ? 4 : 12),
       ..._settings(),
     ];
   }

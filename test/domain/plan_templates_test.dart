@@ -295,12 +295,12 @@ void main() {
       expect(() => readLibraryFile(file), throwsA(isA<RuleError>()));
       final a = AppState.fresh(epoch);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
-      raw['schemaVersion'] = 20;
+      raw['schemaVersion'] = 21;
       expect(
         () => importBackup(jsonEncode(raw), epoch),
         throwsA(isA<RuleError>()),
       );
-      final state = a.toJson()..['version'] = 25;
+      final state = a.toJson()..['version'] = 26;
       expect(
         () => AppState.fromJson(state, now: epoch),
         throwsA(isA<RuleError>()),

@@ -40,6 +40,7 @@ export 'package:church_service_timer/domain/plan_templates.dart';
 export 'package:church_service_timer/domain/plan_print.dart';
 export 'package:church_service_timer/domain/lyrics_library.dart';
 export 'package:church_service_timer/domain/screen_groups.dart';
+export 'package:church_service_timer/domain/notice.dart';
 export 'package:church_service_timer/domain/bible.dart';
 export 'package:church_service_timer/domain/bible_search.dart';
 export 'package:church_service_timer/domain/scripture_flow.dart';

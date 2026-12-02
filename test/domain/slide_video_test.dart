@@ -395,11 +395,11 @@ void main() {
     for (final e in uses.entries) {
       test('${e.key} makes the saved state and a backup newer', () {
         final a = AppState.fresh(epoch)..lyrics = e.value;
-        // The pictures' version reads saved state up to 23 and backups up
-        // to 18: each refuses these and keeps what it has.
-        expect(a.toJson()['version'], 24);
+        // The notices' version reads saved state up to 24 and backups up
+        // to 19: each refuses these and keeps what it has.
+        expect(a.toJson()['version'], 25);
         final raw = exportBackup(a, epoch);
-        expect((jsonDecode(raw) as Json)['schemaVersion'], 19);
+        expect((jsonDecode(raw) as Json)['schemaVersion'], 20);
         final back = AppState.fromJson(
           jsonDecode(jsonEncode(a.toJson())) as Json,
           now: epoch,
@@ -408,6 +408,30 @@ void main() {
         expect(importBackup(raw, epoch).lyrics.usesVideos, isTrue);
       });
     }
+
+    test('notices and a video together: the video\'s version, and the '
+        'notices travel too', () {
+      final a = AppState.fresh(epoch)
+        ..lyrics = LyricsLibrary(items: [item])
+        ..notices = NoticeSettings(speed: 'fast');
+      expect(a.usesNotices, isTrue);
+      expect(a.toJson()['version'], 25);
+      final raw = exportBackup(a, epoch);
+      expect((jsonDecode(raw) as Json)['schemaVersion'], 20);
+      final back = importBackup(raw, epoch);
+      expect(back.notices.speed, 'fast');
+      expect(back.lyrics.usesVideos, isTrue);
+      final saved = AppState.fromJson(
+        jsonDecode(jsonEncode(a.toJson())) as Json,
+        now: epoch,
+      );
+      expect(saved.notices.speed, 'fast');
+      expect(saved.lyrics.byId('sun')!.video, sunrise);
+      // Notices alone stay at theirs.
+      final notices = AppState.fresh(epoch)
+        ..notices = NoticeSettings(speed: 'fast');
+      expect(notices.toJson()['version'], 24);
+    });
 
     test('a backup carries the first frame, never the video', () {
       final a = AppState.fresh(epoch)..lyrics = LyricsLibrary(items: [item]);
@@ -447,11 +471,11 @@ void main() {
       final a = AppState.fresh(epoch)..lyrics = LyricsLibrary(items: [item]);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
       expect(
-        () => importBackup(jsonEncode({...raw, 'schemaVersion': 20}), epoch),
+        () => importBackup(jsonEncode({...raw, 'schemaVersion': 21}), epoch),
         throwsA(isA<RuleError>()),
       );
       expect(
-        () => AppState.fromJson({...a.toJson(), 'version': 25}, now: epoch),
+        () => AppState.fromJson({...a.toJson(), 'version': 26}, now: epoch),
         throwsA(isA<RuleError>()),
       );
     });
