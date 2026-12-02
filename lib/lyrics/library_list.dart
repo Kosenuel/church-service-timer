@@ -8,6 +8,7 @@ import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
+import 'package:church_service_timer/shared/row_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -330,36 +331,39 @@ class LibraryRow extends StatelessWidget {
           const SizedBox(width: 8),
       ],
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        // A tint over whatever the panel is made of, so it reads on a
-        // finish as on the plain card.
-        color: chosen || ticked
-            ? colors.accent.withValues(alpha: .14)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          key: ValueKey('lyrics-item-${item.id}'),
-          // The list is one stop for Tab; the arrow keys move in it.
-          canRequestFocus: false,
+    return RightClickMenu(
+      enabled: enabled && !ticking,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Material(
+          // A tint over whatever the panel is made of, so it reads on a
+          // finish as on the plain card.
+          color: chosen || ticked
+              ? colors.accent.withValues(alpha: .14)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: ring
-                  ? Border.all(color: colors.accent, width: 2)
-                  : Border(
-                      left: BorderSide(
-                        color: chosen ? colors.accent : Colors.transparent,
-                        width: 3,
+          child: InkWell(
+            key: ValueKey('lyrics-item-${item.id}'),
+            // The list is one stop for Tab; the arrow keys move in it.
+            canRequestFocus: false,
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: ring
+                    ? Border.all(color: colors.accent, width: 2)
+                    : Border(
+                        left: BorderSide(
+                          color: chosen ? colors.accent : Colors.transparent,
+                          width: 3,
+                        ),
                       ),
-                    ),
+              ),
+              padding: EdgeInsets.fromLTRB(ticking ? 2 : 10, 8, 0, 8),
+              child: body,
             ),
-            padding: EdgeInsets.fromLTRB(ticking ? 2 : 10, 8, 0, 8),
-            child: body,
           ),
         ),
       ),

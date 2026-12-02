@@ -13,6 +13,7 @@ import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:church_service_timer/shared/row_drag.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
+import 'package:church_service_timer/shared/row_menu.dart';
 import 'package:flutter/material.dart';
 
 /// Says something short at the foot of the page, in place of any message
@@ -864,131 +865,134 @@ class PlanRow extends StatelessWidget {
         container: true,
         label:
             '${index + 1} of $count, ${_kindWords(kind)}, $title${empty ? ', not chosen yet' : ''}${status == null ? '' : ', $status'}${isNext ? ', next in the plan' : ''}',
-        child: RowDrag(
-          index: index,
+        child: RightClickMenu(
           enabled: enabled,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 4),
-            padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
-            decoration: BoxDecoration(
-              color: onScreens ? colors.accent.withValues(alpha: .14) : null,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: onScreens
-                    ? colors.accent
-                    : empty
-                    ? colors.accent.withValues(alpha: .45)
-                    : colors.border,
+          child: RowDrag(
+            index: index,
+            enabled: enabled,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
+              decoration: BoxDecoration(
+                color: onScreens ? colors.accent.withValues(alpha: .14) : null,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: onScreens
+                      ? colors.accent
+                      : empty
+                      ? colors.accent.withValues(alpha: .45)
+                      : colors.border,
+                ),
               ),
-            ),
-            child: LayoutBuilder(
-              builder: (context, space) {
-                // Room for up and down beside the words; below this they
-                // go into the menu, and the title keeps a readable share.
-                final moves =
-                    space.maxWidth >=
-                    (drag ? 350 : 340) + 130 * (scale - 1).clamp(0, 1);
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (drag)
-                      NoRowDrag(
-                        child: ReorderableDragStartListener(
-                          index: index,
-                          child: Tooltip(
-                            message: 'Drag to move “$title”',
-                            excludeFromSemantics: true,
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.grab,
-                              child: Icon(
-                                Icons.drag_indicator,
-                                key: ValueKey('plan-drag-${entry.number}'),
-                                size: 20,
-                                color: colors.muted,
+              child: LayoutBuilder(
+                builder: (context, space) {
+                  // Room for up and down beside the words; below this they
+                  // go into the menu, and the title keeps a readable share.
+                  final moves =
+                      space.maxWidth >=
+                      (drag ? 350 : 340) + 130 * (scale - 1).clamp(0, 1);
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (drag)
+                        NoRowDrag(
+                          child: ReorderableDragStartListener(
+                            index: index,
+                            child: Tooltip(
+                              message: 'Drag to move “$title”',
+                              excludeFromSemantics: true,
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.grab,
+                                child: Icon(
+                                  Icons.drag_indicator,
+                                  key: ValueKey('plan-drag-${entry.number}'),
+                                  size: 20,
+                                  color: colors.muted,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    lead(),
-                    const SizedBox(width: 4),
-                    if (!big || moves) ...[
-                      Icon(
-                        planKindIcon(kind),
-                        size: 18,
-                        color: colors.muted,
-                        semanticLabel: _kindWords(kind),
-                      ),
-                      const SizedBox(width: 8),
-                    ] else
+                      lead(),
                       const SizedBox(width: 4),
-                    Expanded(
-                      child: Tooltip(
-                        message: title,
-                        excludeFromSemantics: true,
-                        triggerMode: TooltipTriggerMode.manual,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              empty ? chooseWords(entry.slotKind) : title,
-                              maxLines: lines,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: done
-                                    ? colors.muted
-                                    : entry.inLibrary
-                                    ? colors.text
-                                    : colors.accent,
-                                fontWeight: FontWeight.w600,
+                      if (!big || moves) ...[
+                        Icon(
+                          planKindIcon(kind),
+                          size: 18,
+                          color: colors.muted,
+                          semanticLabel: _kindWords(kind),
+                        ),
+                        const SizedBox(width: 8),
+                      ] else
+                        const SizedBox(width: 4),
+                      Expanded(
+                        child: Tooltip(
+                          message: title,
+                          excludeFromSemantics: true,
+                          triggerMode: TooltipTriggerMode.manual,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                empty ? chooseWords(entry.slotKind) : title,
+                                maxLines: lines,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: done
+                                      ? colors.muted
+                                      : entry.inLibrary
+                                      ? colors.text
+                                      : colors.accent,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
+                              if (tagInGrey)
+                                Row(
+                                  children: [
+                                    tag,
+                                    const SizedBox(width: 6),
+                                    Expanded(child: greyText),
+                                  ],
+                                )
+                              else
+                                greyText,
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (tag != null && !tagInGrey) ...[
+                        const SizedBox(width: 6),
+                        tag,
+                      ],
+                      const SizedBox(width: 4),
+                      NoRowDrag(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (moves) ...[
+                              moveButton(up: true),
+                              moveButton(up: false),
+                            ],
+                            _menu(
+                              context,
+                              title: title,
+                              item: item,
+                              moves: !moves,
                             ),
-                            if (tagInGrey)
-                              Row(
-                                children: [
-                                  tag,
-                                  const SizedBox(width: 6),
-                                  Expanded(child: greyText),
-                                ],
-                              )
-                            else
-                              greyText,
+                            const SizedBox(width: 2),
+                            MediaQuery(
+                              data: MediaQuery.of(
+                                context,
+                              ).copyWith(textScaler: _capped(context)),
+                              child: send,
+                            ),
                           ],
                         ),
                       ),
-                    ),
-                    if (tag != null && !tagInGrey) ...[
-                      const SizedBox(width: 6),
-                      tag,
                     ],
-                    const SizedBox(width: 4),
-                    NoRowDrag(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (moves) ...[
-                            moveButton(up: true),
-                            moveButton(up: false),
-                          ],
-                          _menu(
-                            context,
-                            title: title,
-                            item: item,
-                            moves: !moves,
-                          ),
-                          const SizedBox(width: 2),
-                          MediaQuery(
-                            data: MediaQuery.of(
-                              context,
-                            ).copyWith(textScaler: _capped(context)),
-                            child: send,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),

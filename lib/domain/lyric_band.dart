@@ -16,7 +16,8 @@ const bandHeightChoices = {'third': 'A third', 'quarter': 'A quarter'};
 /// How many lines of words the band holds.
 const bandLineChoices = [2, 3];
 
-/// The opacity of the band's dark panel, in steps of 5.
+/// The opacity of the band's dark panel, in whole percents. The step is
+/// what a press of an arrow key on the slider is about.
 const bandOpacityDefault = 75, bandOpacityStep = 5;
 
 /// The plain green a video mixer keys out: the broadcast chroma green.

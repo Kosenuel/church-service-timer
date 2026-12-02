@@ -11,6 +11,7 @@ import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:church_service_timer/lyrics/live_note_parts.dart';
+import 'package:church_service_timer/lyrics/percent_slider.dart';
 import 'package:church_service_timer/lyrics/picture_controls.dart';
 import 'package:church_service_timer/lyrics/picture_stage.dart';
 import 'package:church_service_timer/lyrics/slide_videos.dart';
@@ -265,10 +266,6 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   /// The box also searches the Bible; see scripture_search.dart.
   late final _bible = ScriptureSearchController(c);
-
-  /// The Dim slider while it is being dragged, saved when let go.
-  double? _dimming;
-  double? _bandOpacity;
 
   /// The sermon title box of the Standby row, which keeps what was typed
   /// while the row is closed.
@@ -1042,7 +1039,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         'sermon' =>
           'No sermons yet. Add one with + Sermon, or make one from today’s plan with Save as a sermon.',
         'picture' =>
-          'No pictures yet. Add one with + Picture: a poster, a photo of the church, a welcome slide.',
+          'No pictures or videos yet. Add one with the Picture button: a poster, a photo of the church, a welcome slide, a short video.',
         _ =>
           'Nothing stored yet. Add a song, an announcement or a sermon, or find Bible verses in the search box; they stay here for every service.',
       };
@@ -1053,7 +1050,8 @@ class _LyricsPanelState extends State<LyricsPanel>
         'No Bible verses saved yet. Search the Bible above and save a passage from today’s plan, or paste one from another translation.',
       'sermon' =>
         'No sermons yet. Add one with + Sermon, or make one from today’s plan with Save as a sermon.',
-      'picture' => 'No pictures yet. Add one with + Picture.',
+      'picture' =>
+        'No pictures or videos yet. Add one with the Picture button.',
       _ => 'No announcements yet. Add one with + Announcement.',
     };
   }
@@ -1159,9 +1157,9 @@ class _LyricsPanelState extends State<LyricsPanel>
       ),
       SlidesAdd(
         'lyrics-add-picture',
+        '+ Picture or video',
         '+ Picture',
-        '+ Picture',
-        'Add a picture',
+        'Add a picture or a video',
         enabled ? () => _edit(null, 'picture') : null,
       ),
     ],
@@ -2065,9 +2063,11 @@ class _LyricsPanelState extends State<LyricsPanel>
     if (shown == choice) {
       return 'Panic will show ${name(shown)}. Choosing here does not change the screens.';
     }
+    if (choice == 'picture') {
+      return 'No picture or video chosen yet. Until you choose one, Panic shows ${name(shown)}.';
+    }
     final why = switch (choice) {
       'logo' => 'no logo is set',
-      'picture' => 'no picture is chosen',
       _ => 'no sermon title is typed',
     };
     return '${panicChoices[choice]} cannot show yet, because $why. Panic shows ${name(shown)} instead, as Automatic does.';
@@ -2119,6 +2119,10 @@ class _LyricsPanelState extends State<LyricsPanel>
           key: const ValueKey('lyrics-panic-note'),
           style: muted,
         ),
+        if (c.lyrics.look.panic == 'picture') ...[
+          const SizedBox(height: 8),
+          _panicPicture(muted),
+        ],
         const SizedBox(height: 4),
         Align(
           alignment: Alignment.centerRight,
@@ -2127,6 +2131,70 @@ class _LyricsPanelState extends State<LyricsPanel>
             onPressed: done,
             child: const Text('Done'),
           ),
+        ),
+      ],
+    );
+  }
+
+  /// The file Panic shows, chosen where the choice is made: a button to
+  /// choose one, or, once there is one, its first frame, its name and
+  /// Change…. It is the Standby picture, so the same picker and the same
+  /// file; a line says so.
+  Widget _panicPicture(TextStyle muted) {
+    final look = c.lyrics.look, pic = look.standbyPicture;
+    final name = look.standbyPictureName.isEmpty
+        ? (look.standbyVideo == null ? 'Picture' : 'Video')
+        : look.standbyPictureName;
+    return Column(
+      key: const ValueKey('lyrics-panic-picture'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (pic == null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              key: const ValueKey('lyrics-panic-picture-choose'),
+              onPressed: enabled ? _chooseStandbyPicture : null,
+              child: const Text('Choose a file…'),
+            ),
+          )
+        else
+          Row(
+            children: [
+              SizedBox(
+                width: 80,
+                height: 45,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: SlidePictureView(
+                    key: const ValueKey('lyrics-panic-picture-thumb'),
+                    pic: pic.toJson(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  name,
+                  key: const ValueKey('lyrics-panic-picture-name'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                key: const ValueKey('lyrics-panic-picture-choose'),
+                onPressed: enabled ? _chooseStandbyPicture : null,
+                child: const Text('Change…'),
+              ),
+            ],
+          ),
+        const SizedBox(height: 6),
+        Text(
+          'The same file as Standby’s picture.',
+          key: const ValueKey('lyrics-panic-picture-shared'),
+          style: muted,
         ),
       ],
     );
@@ -2530,7 +2598,6 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// countdown in the corner, one to a line, the name on the left.
   Widget _lookControls(TextStyle muted) {
     final look = c.lyrics.look;
-    final dim = _dimming ?? look.dim.toDouble();
     Widget option(String name, Widget control) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Wrap(
@@ -2543,7 +2610,6 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
     final band = look.usesBand;
     final quarter = look.band.height == 'quarter';
-    final opacity = _bandOpacity ?? look.bandOpacity.toDouble();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2594,37 +2660,14 @@ class _LyricsPanelState extends State<LyricsPanel>
               key: const ValueKey('lyrics-band-lines-note'),
               style: muted,
             ),
-          Row(
-            children: [
-              const Text('Band opacity'),
-              Expanded(
-                child: Slider(
-                  key: const ValueKey('lyrics-band-opacity'),
-                  value: look.bandOnGreen ? 100 : opacity,
-                  min: 0,
-                  max: 100,
-                  divisions: 100 ~/ bandOpacityStep,
-                  label: '${opacity.round()}%',
-                  semanticFormatterCallback: (v) => '${v.round()}%',
-                  onChanged: enabled && !look.bandOnGreen
-                      ? (v) => setState(() => _bandOpacity = v)
-                      : null,
-                  onChangeEnd: enabled && !look.bandOnGreen
-                      ? (v) {
-                          _bandOpacity = null;
-                          _setLook(look.copyWith(bandOpacity: v.round()));
-                        }
-                      : null,
-                ),
-              ),
-              SizedBox(
-                width: 48,
-                child: Text(
-                  look.bandOnGreen ? '—' : '${opacity.round()}%',
-                  textAlign: TextAlign.right,
-                ),
-              ),
-            ],
+          PercentSlider(
+            sliderKey: const ValueKey('lyrics-band-opacity'),
+            name: 'Band opacity',
+            value: look.bandOpacity,
+            shownWhenOff: look.bandOnGreen ? 100 : null,
+            onSave: enabled
+                ? (v) => c.lyrics.setLook(look.copyWith(bandOpacity: v))
+                : null,
           ),
           option(
             'Behind the band',
@@ -2644,37 +2687,15 @@ class _LyricsPanelState extends State<LyricsPanel>
           ),
           const SizedBox(height: 4),
         ],
-        Row(
-          children: [
-            const Text('Dim'),
-            Expanded(
-              child: Slider(
-                key: const ValueKey('lyrics-dim'),
-                value: look.darkInk ? 0 : dim,
-                min: 0,
-                max: 90,
-                divisions: 18,
-                label: '${dim.round()}%',
-                semanticFormatterCallback: (v) => '${v.round()}%',
-                onChanged: enabled && !look.darkInk
-                    ? (v) => setState(() => _dimming = v)
-                    : null,
-                onChangeEnd: enabled && !look.darkInk
-                    ? (v) {
-                        _dimming = null;
-                        _setLook(look.copyWith(dim: v.round()));
-                      }
-                    : null,
-              ),
-            ),
-            SizedBox(
-              width: 48,
-              child: Text(
-                look.darkInk ? '—' : '${dim.round()}%',
-                textAlign: TextAlign.right,
-              ),
-            ),
-          ],
+        PercentSlider(
+          sliderKey: const ValueKey('lyrics-dim'),
+          name: 'Dim',
+          value: look.dim,
+          max: 90,
+          shownWhenOff: look.darkInk ? 0 : null,
+          onSave: enabled
+              ? (v) => c.lyrics.setLook(look.copyWith(dim: v))
+              : null,
         ),
         if (look.darkInk)
           Text('Linen has dark words and is never dimmed.', style: muted),
