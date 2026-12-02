@@ -496,7 +496,7 @@ class LibraryTools extends StatelessWidget {
               ),
             TextButton(
               key: const ValueKey('lyrics-select'),
-              onPressed: library.isEmpty && !browse.selecting
+              onPressed: library.items.isEmpty && !browse.selecting
                   ? null
                   : browse.selecting
                   ? browse.stopSelecting
@@ -513,7 +513,7 @@ class LibraryTools extends StatelessWidget {
                 PopupMenuItem(
                   key: const ValueKey('lyrics-library-export'),
                   value: 'export',
-                  enabled: !library.isEmpty,
+                  enabled: library.items.isNotEmpty,
                   child: const Text('Export the library…'),
                 ),
                 const PopupMenuItem(
@@ -962,7 +962,12 @@ class LibraryActions {
       final today = planDay(app.now.wall);
       await app.port.exportFile(
         libraryFileName(today, count: items == null ? null : all.length),
-        exportLibraryFile(all, app.now.wall),
+        // The whole library carries the service templates too.
+        exportLibraryFile(
+          all,
+          app.now.wall,
+          templates: items == null ? app.state.lyrics.templates : const [],
+        ),
       );
     } catch (e) {
       if (context.mounted)
@@ -981,7 +986,8 @@ class LibraryActions {
       return false;
     }
     if (file == null || !context.mounted) return false;
-    final ({List<LyricItem> items, int skipped}) read;
+    final ({List<LyricItem> items, int skipped, List<PlanTemplate> templates})
+    read;
     try {
       read = readLibraryFile('${file['content'] ?? ''}');
     } on RuleError catch (e) {
@@ -1004,6 +1010,7 @@ class LibraryActions {
       LyricsLibrary library,
       List<String> added,
       List<LyricItem> replaced,
+      Map<String, String> ids,
     })
     merged;
     try {
@@ -1020,29 +1027,46 @@ class LibraryActions {
     }
     final added = merged.added.toSet();
     final replaced = merged.replaced;
-    if (added.isEmpty && replaced.isEmpty) {
+    final templates = importedTemplates(
+      merged.library,
+      read.templates,
+      merged.ids,
+      newId: newTemplateId,
+    );
+    if (added.isEmpty && replaced.isEmpty && templates.isEmpty) {
       _say('Nothing new to import: every item is here already.');
       return false;
     }
     final parts = [
       if (added.isNotEmpty) 'added ${_count(added.length, 'item')}',
       if (replaced.isNotEmpty) 'replaced ${replaced.length}',
+      if (templates.isNotEmpty)
+        'added ${_count(templates.length, 'service template')}',
       if (read.skipped > 0) '${read.skipped} could not be read',
     ];
     final what = 'Imported: ${parts.join(', ')}.';
+    final newTemplates = {for (final t in templates) t.id};
     final undo = LibraryUndo(
       what,
-      (now) => now.withoutAll(added).savedAll([
-        for (final r in replaced)
-          if (now.byId(r.id) != null) r,
-      ]),
+      (now) => now
+          .withoutAll(added)
+          .savedAll([
+            for (final r in replaced)
+              if (now.byId(r.id) != null) r,
+          ])
+          .withTemplates([
+            for (final t in now.templates)
+              if (!newTemplates.contains(t.id)) t,
+          ]),
     );
     final byId = {for (final i in merged.library.items) i.id: i};
     final ok = await l.changeLibrary(
-      (now) => now.savedAll([
-        for (final id in [...merged.added, ...replaced.map((r) => r.id)])
-          ?byId[id],
-      ]),
+      (now) => now
+          .savedAll([
+            for (final id in [...merged.added, ...replaced.map((r) => r.id)])
+              ?byId[id],
+          ])
+          .withTemplates([...now.templates, ...templates]),
       undo: undo,
     );
     ok ? _say(what, undo) : _failed();

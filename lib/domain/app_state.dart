@@ -345,6 +345,7 @@ class AppState {
         19,
         20,
         21,
+        22,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -594,8 +595,13 @@ class AppState {
     // again. 20 is 19 while the library holds what an earlier version
     // would lose (tags, archived items, sections, dates, sets), and 21 while
     // it holds slides made in the slide editor (sermons, announcements of
-    // slides), which a version from before it would lose.
-    'version': lyrics.usesSlides
+    // slides), which a version from before it would lose. 22 while the
+    // library holds service templates or Today's plan uses a slot, a stage
+    // note, who leads or a segment (0.41), which the slide editor's version
+    // would drop.
+    'version': lyrics.usesTemplates || (todaysPlan?.usesNew ?? false)
+        ? 22
+        : lyrics.usesSlides
         ? 21
         : lyrics.usesNewShape
         ? 20

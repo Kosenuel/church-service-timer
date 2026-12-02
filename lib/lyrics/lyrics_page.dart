@@ -1016,7 +1016,7 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   /// What an empty tab says: what goes there and how to add one.
   String _emptyTab() {
-    if (c.lyrics.library.isEmpty) {
+    if (c.lyrics.library.items.isEmpty) {
       return switch (_kind) {
         'song' =>
           'No songs yet. Add one with + Song; it stays here for every service.',
@@ -1331,7 +1331,7 @@ class _LyricsPanelState extends State<LyricsPanel>
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(
-          c.lyrics.library.isEmpty
+          c.lyrics.library.items.isEmpty
               ? 'Add a song to see its slides here.'
               : 'Choose something from the library to see its slides.',
           style: TextStyle(color: colors.muted),

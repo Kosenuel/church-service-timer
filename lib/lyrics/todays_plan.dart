@@ -41,6 +41,7 @@ class TodaysPlan extends ChangeNotifier {
   final _items = <PlanEntry>[];
   var _counter = 0;
   String _day = '';
+  String _from = '';
 
   void _load() {
     final saved = app.state.todaysPlan;
@@ -48,13 +49,26 @@ class TodaysPlan extends ChangeNotifier {
     _items.addAll(saved.entries);
     _counter = saved.counter;
     _day = saved.day;
+    _from = saved.from;
   }
 
   /// What the plan holds, in order. A Library item that has been deleted
-  /// is no longer there.
+  /// is no longer there; a template's slot it filled is empty again.
   List<PlanEntry> get items => [
     for (final e in _items)
-      if (!e.inLibrary || app.state.lyrics.byId(e.itemId) != null) e,
+      if (!e.inLibrary || app.state.lyrics.byId(e.itemId) != null)
+        e
+      else if (e.slotKind.isNotEmpty)
+        e.emptied(),
+  ];
+
+  /// The name of the service template the plan was started from, or ''.
+  String get from => _from;
+
+  /// The template slots not filled yet.
+  List<PlanEntry> get emptySlots => [
+    for (final e in items)
+      if (e.isEmptySlot) e,
   ];
 
   bool get isEmpty => items.isEmpty;
@@ -77,15 +91,22 @@ class TodaysPlan extends ChangeNotifier {
 
   /// Whether a passage with this reference is in the plan.
   bool hasPassage(String reference, [String version = 'KJV']) => items.any(
-    (e) => !e.inLibrary && e.reference == reference && e.version == version,
+    (e) => e.isPassage && e.reference == reference && e.version == version,
   );
 
-  /// The title an entry is shown under.
-  String titleOf(PlanEntry e) =>
-      e.inLibrary ? (libraryItem(e)?.title ?? '') : e.reference;
+  /// The title an entry is shown under: an empty slot's label.
+  String titleOf(PlanEntry e) => e.inLibrary
+      ? (libraryItem(e)?.title ?? '')
+      : e.isEmptySlot
+      ? e.slotLabel
+      : e.reference;
 
-  /// What the screens are given for an entry.
-  LyricItem? itemOf(PlanEntry e) => e.inLibrary ? libraryItem(e) : e.passage;
+  /// What the screens are given for an entry; nothing for an empty slot.
+  LyricItem? itemOf(PlanEntry e) => e.inLibrary
+      ? libraryItem(e)
+      : e.isEmptySlot
+      ? null
+      : e.passage;
 
   /// Whether an offer to clear the plan stands: see [planIsFromEarlier].
   bool get offersClear => planIsFromEarlier(_data(), app.state.session);
@@ -94,7 +115,12 @@ class TodaysPlan extends ChangeNotifier {
 
   TodaysPlanData? _data() => _items.isEmpty
       ? null
-      : TodaysPlanData(day: _day, counter: _counter, entries: [..._items]);
+      : TodaysPlanData(
+          day: _day,
+          counter: _counter,
+          entries: [..._items],
+          from: _from,
+        );
 
   void _changed() {
     notifyListeners();
@@ -113,6 +139,7 @@ class TodaysPlan extends ChangeNotifier {
       _counter = _counter > before.counter ? _counter : before.counter;
       _day = before.day;
     }
+    _from = before?.from ?? '';
     _changed();
   }
 
@@ -144,7 +171,7 @@ class TodaysPlan extends ChangeNotifier {
     String? heardAs,
   }) {
     for (final e in items) {
-      if (!e.inLibrary &&
+      if (e.isPassage &&
           e.reference == reading.reference &&
           e.version == reading.version) {
         return e;
@@ -223,17 +250,19 @@ class TodaysPlan extends ChangeNotifier {
     if (from < 0 || from >= shown.length) return;
     final target = to.clamp(0, shown.length - 1);
     if (target == from) return;
-    // Entries of deleted Library items keep their place among the rest.
-    final moving = shown[from];
-    final ordered = [...shown]..removeAt(from);
-    ordered.insert(target, moving);
+    // Entries of deleted Library items keep their place among the rest. By
+    // number, as a slot emptied by a delete is shown as a copy.
+    final numbers = [for (final e in shown) e.number];
+    final moving = numbers.removeAt(from);
+    numbers.insert(target, moving);
+    final byNumber = {for (final e in _items) e.number: e};
     final hidden = [
       for (final e in _items)
-        if (!shown.contains(e)) e,
+        if (!numbers.contains(e.number)) e,
     ];
     _items
       ..clear()
-      ..addAll(ordered)
+      ..addAll([for (final n in numbers) byNumber[n]!])
       ..addAll(hidden);
     _changed();
   }
@@ -242,8 +271,85 @@ class TodaysPlan extends ChangeNotifier {
   TodaysPlanData? clear() {
     final before = _data();
     _items.clear();
+    _from = '';
     _changed();
     return before;
+  }
+
+  // ---- Templates, slots, notes ------------------------------------------------
+
+  /// Replaces the plan with one started from [template] (see
+  /// [planFromTemplate]); returns the plan as it was, for Undo. Never done
+  /// by itself: the default template is only offered.
+  TodaysPlanData? startFrom(PlanTemplate template) {
+    final before = _data();
+    _items
+      ..clear()
+      ..addAll(
+        planFromTemplate(template, app.state.lyrics, first: _counter + 1),
+      );
+    _counter += _items.length;
+    _day = planDay(app.now.wall);
+    _from = template.name;
+    _changed();
+    return before;
+  }
+
+  void _replace(int number, PlanEntry Function(PlanEntry e) change) {
+    final at = _items.indexWhere((e) => e.number == number);
+    if (at < 0) return;
+    // A slot whose item was deleted is changed as the empty slot it is now.
+    final now = items.where((e) => e.number == number).firstOrNull;
+    _items[at] = change(now ?? _items[at]);
+    _changed();
+  }
+
+  /// Puts the Library item [id] in the slot [number] (or in place of what
+  /// a slot holds). False when the item is in the plan already.
+  bool fill(int number, String id) {
+    if (items.any((e) => e.itemId == id && e.number != number)) return false;
+    _replace(number, (e) => e.filled(id));
+    return true;
+  }
+
+  /// Empties the slot [number] again, keeping its label.
+  void emptySlot(int number) =>
+      _replace(number, (e) => e.slotKind.isEmpty ? e : e.emptied());
+
+  /// Sets the stage notes of [number]: for the whole item and for single
+  /// slides by their place (from 0).
+  void setNotes(int number, String note, Map<int, String> slides) => _replace(
+    number,
+    (e) => e.copyWith(
+      note: _clip(note, planNoteLimit),
+      slideNotes: {
+        for (final s in slides.entries)
+          if (s.value.trim().isNotEmpty) s.key: _clip(s.value, planNoteLimit),
+      },
+    ),
+  );
+
+  /// Sets who leads [number], for paper and the shared text.
+  void setLead(int number, String lead) =>
+      _replace(number, (e) => e.copyWith(lead: _clip(lead, planLeadLimit)));
+
+  /// Puts [number] under the program segment [segment] ('' for none).
+  void setSegment(int number, String segment) => _replace(
+    number,
+    (e) => e.copyWith(segment: _clip(segment, planSegmentLimit)),
+  );
+
+  static String _clip(String text, int limit) {
+    final t = text.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
+    return t.length > limit ? t.substring(0, limit).trim() : t;
+  }
+
+  /// The entry on the screens now, if what is showing came from the plan.
+  PlanEntry? get onScreens {
+    for (final e in items) {
+      if (isOnScreens(e)) return e;
+    }
+    return null;
   }
 
   /// "Keep it": the plan stays and is now this service's.
@@ -269,9 +375,9 @@ class TodaysPlan extends ChangeNotifier {
       _showing(entry, app.lyrics.item) && app.lyrics.slide != null;
 
   static bool _showing(PlanEntry entry, LyricItem? on) {
-    if (on == null) return false;
+    if (on == null || entry.isEmptySlot) return false;
     if (on.id == entry.screenId) return true;
-    return !entry.inLibrary &&
+    return entry.isPassage &&
         isShownPassage(on) &&
         on.title == entry.reference &&
         on.version == entry.version;
@@ -280,9 +386,13 @@ class TodaysPlan extends ChangeNotifier {
   /// The entry Next in plan would send: the first one after what is on the
   /// screens that has not been shown yet, else the first not shown yet
   /// anywhere in the plan. Null when everything has been shown, so a row is
-  /// never both done and next.
+  /// never both done and next. Empty slots are skipped: there is nothing to
+  /// show.
   PlanEntry? nextUp() {
-    final shown = items;
+    final shown = [
+      for (final e in items)
+        if (!e.isEmptySlot) e,
+    ];
     final at = shown.indexWhere(isOnScreens);
     if (at >= 0) {
       for (var i = at + 1; i < shown.length; i++) {
@@ -299,7 +409,7 @@ class TodaysPlan extends ChangeNotifier {
   /// method a Library slide uses.
   void send(int number) {
     final e = byNumber(number);
-    if (e == null) return;
+    if (e == null || e.isEmptySlot) return;
     final l = app.lyrics;
     if (e.inLibrary) {
       l.selectedId = e.itemId;
@@ -327,7 +437,7 @@ class TodaysPlan extends ChangeNotifier {
   /// its slide and gains the words.
   Future<String?> extend(int number, {bool wholeChapter = false}) async {
     final p = byNumber(number);
-    if (p == null || p.inLibrary) return null;
+    if (p == null || !p.isPassage) return null;
     final Bible bible;
     try {
       bible = await bibleLoader(p.version);
@@ -423,7 +533,7 @@ class TodaysPlan extends ChangeNotifier {
   /// already there is not saved again. Returns what to tell the operator.
   Future<String> saveToLibrary(int number) async {
     final p = byNumber(number);
-    if (p == null || p.inLibrary)
+    if (p == null || !p.isPassage)
       return 'That passage is no longer in the plan.';
     final already = app.state.lyrics.items.any(
       (i) =>
