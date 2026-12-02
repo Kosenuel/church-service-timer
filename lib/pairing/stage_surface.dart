@@ -20,10 +20,18 @@ class StageSurface extends StatelessWidget {
   final bool stale;
   const StageSurface({super.key, required this.data, required this.stale});
   @override
-  Widget build(BuildContext context) => DefaultTextStyle.merge(
-    style: const TextStyle(fontFamily: stageFontFamily),
-    child: Builder(builder: picture),
-  );
+  Widget build(BuildContext context) {
+    // The live note goes across the top of whatever the screen shows, which
+    // gives up that much height.
+    final note = data['stageSharing'] == false ? null : stageLiveNote(data);
+    final picture = Builder(builder: this.picture);
+    return DefaultTextStyle.merge(
+      style: const TextStyle(fontFamily: stageFontFamily),
+      child: note == null
+          ? picture
+          : LiveNoteFrame(note: note, stale: stale, child: picture),
+    );
+  }
 
   /// [stage], a slide or a standby screen, with a cue over it where the
   /// group shows cues: a banner across one edge, whose words make room for
@@ -540,4 +548,86 @@ class RichStageMessage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The live note across the top of a stage screen: a gold band with "FROM
+/// THE OPERATOR" over the note, at most two lines, sized to the screen (as
+/// a 16:9 screen of its size would have it). [child] has the rest of the
+/// height. Drawn once per picture, nothing animates.
+class LiveNoteFrame extends StatelessWidget {
+  final String note;
+  final bool stale;
+  final Widget child;
+  const LiveNoteFrame({
+    super.key,
+    required this.note,
+    required this.child,
+    this.stale = false,
+  });
+
+  static const gold = Color(0xfff3c56b), ink = Color(0xff2a1e00);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final w = box.maxWidth.isFinite ? box.maxWidth : 1280.0;
+      final h = box.maxHeight.isFinite ? box.maxHeight : w * 9 / 16;
+      // Upright (a phone on a stand) the words are as wide as the screen
+      // allows, larger for its width than on a wide screen.
+      final size = (h > w * 1.1 ? w * .07 : math.min(w, h * 16 / 9) * .042)
+          .clamp(14.0, 72.0)
+          .toDouble();
+      final band = Container(
+        key: const ValueKey('live-note'),
+        width: double.infinity,
+        color: stale ? gold.withValues(alpha: .7) : gold,
+        padding: EdgeInsets.fromLTRB(
+          size * .7,
+          size * .35,
+          size * .7,
+          size * .4,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'FROM THE OPERATOR',
+              textScaler: TextScaler.noScaling,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: stageFontFamily,
+                color: ink.withValues(alpha: .75),
+                fontSize: size * .45,
+                fontWeight: FontWeight.w700,
+                letterSpacing: size * .05,
+                height: 1.2,
+              ),
+            ),
+            Text(
+              note,
+              key: const ValueKey('live-note-text'),
+              textScaler: TextScaler.noScaling,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: stageFontFamily,
+                color: ink,
+                fontSize: size,
+                fontWeight: FontWeight.w700,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          band,
+          Expanded(child: child),
+        ],
+      );
+    },
+  );
 }
