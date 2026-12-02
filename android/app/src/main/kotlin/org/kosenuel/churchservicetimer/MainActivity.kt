@@ -533,7 +533,7 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
             return
         }
         if (requestCode == 42) {
-            val text = exportContent ?: """"
+            val text = exportContent ?: ""
             exportContent = null
             background(result) {
                 val stream = contentResolver.openOutputStream(uri, "wt") ?: error("Cannot open destination")
