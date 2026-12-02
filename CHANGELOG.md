@@ -44,6 +44,7 @@ A first test version of 0.41. Please try these on the PC and phone:
 - **Stage notes and the live note.** Give a plan row a **Stage note…**, and type a line in the live note box under the buttons. Look at a screen set to **Slides and timer**.
 - **Print or share the plan.** Try **Print**, **Save as PDF** and **Share as text**. Printing has not been tried on a real PC or phone yet.
 - **Pictures.** Press **+ Picture**, choose a photo, try **Fit** and **Fill**, and send it to the screens. Choose a picture for **Standby**. Choosing a file on a real PC has not been tried yet; say if it feels slow or the second screen does not show it.
+- **The scrolling notice.** Open the **Notice** bar on the Slides page or on Live, type a line and press **Show**. Check it scrolls smoothly along the bottom of the screens, and that **Stop now** stops it.
 - **Screens page.** The groups now start as Church Auditorium, Stage Screens and Web Screens.
 
 Once you use these, this version's saved data and backups are not opened by 0.40. Keep a backup made in 0.40 if you may want to go back.
