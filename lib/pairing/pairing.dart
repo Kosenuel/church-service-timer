@@ -778,6 +778,10 @@ class PairHub extends ChangeNotifier {
   /// this connection, before the snapshot itself: once each, and only to a
   /// screen that keeps pictures ([picturesFeature]). A screen of an older
   /// version is never sent the files and draws the words.
+  bool _unsentPictures(PairPeer peer, Json data) =>
+      peer.features.contains(picturesFeature) &&
+      !peer.picturesSent.containsAll(snapshotPictureIds(data));
+
   Future<void> sendPictures(PairPeer peer, Json data) async {
     if (!peer.features.contains(picturesFeature)) return;
     for (final id in snapshotPictureIds(data)) {
@@ -824,12 +828,14 @@ class PairHub extends ChangeNotifier {
             data['displayText'] = '';
             data.remove('quickMessage');
           }
-          await sendPictures(peer, data);
           peer.pendingSnapshots[snapshotId] = data;
           while (peer.pendingSnapshots.length > 12) {
             peer.pendingSnapshots.remove(peer.pendingSnapshots.keys.first);
           }
-          await peer.wire.send({
+          // Who is in control is read with the picture of the screen, as
+          // one: sending a picture first must not pair a newer owner with
+          // an older picture.
+          final state = {
             'type': 'state',
             'snapshotId': snapshotId,
             'id': peer.id,
@@ -838,7 +844,9 @@ class PairHub extends ChangeNotifier {
             'resume': _approvals[peer.id]?.secret,
             'hostId': hostId,
             'snapshot': data,
-          });
+          };
+          if (_unsentPictures(peer, data)) await sendPictures(peer, data);
+          await peer.wire.send(state);
         } catch (_) {
           _drop(peer);
         }
