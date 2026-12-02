@@ -24,6 +24,46 @@ Json? stageLyrics(Json data) {
   return Map<String, dynamic>.from(l);
 }
 
+/// The bottom band a slide's picture field asks for (`band`), checked: the
+/// words of a song or a Bible passage in a band across the bottom instead
+/// of across the screen. Null when the field has none (a screen of an
+/// older version draws the words across the screen, as before), or when
+/// the slide is not verse words.
+class StageBand {
+  final BandShape shape;
+
+  /// How dark the band's panel is, 0 to 100.
+  final int opacity;
+
+  /// Whether it is drawn on plain green, for a video mixer.
+  final bool green;
+
+  /// The two lines at the band's left.
+  final String ref, sub;
+  const StageBand(this.shape, this.opacity, this.green, this.ref, this.sub);
+
+  static StageBand? of(Json data) {
+    final b = data['band'];
+    if (b is! Map || data['black'] == true) return null;
+    final kind = data['kind'];
+    if ((kind != 'song' && kind != 'scripture') || data['pic'] is Map) {
+      return null;
+    }
+    final h = b['h'], lines = b['lines'], op = b['op'];
+    String line(Object? v) => v is String ? lyricShownLine(v) : '';
+    return StageBand(
+      BandShape.of(
+        bandHeightChoices.containsKey(h) ? '$h' : 'third',
+        lines is int ? lines : 3,
+      ),
+      op is num ? op.round().clamp(0, 100) : bandOpacityDefault,
+      b['green'] == true,
+      line(b['ref']),
+      line(b['sub']),
+    );
+  }
+}
+
 /// The colours of a slide's words: light on the dark backgrounds, dark on
 /// Linen, and the drop shadow that keeps them readable.
 class LyricInk {
@@ -393,15 +433,31 @@ double lyricMostSize(Size size, Object? key) =>
 class LyricStage extends StatelessWidget {
   final Json data;
   final bool stale;
-  const LyricStage({super.key, required this.data, this.stale = false});
+
+  /// How far a bottom band is lifted off the bottom edge, to make room for
+  /// a cue band and the scrolling notice there: they are never drawn over
+  /// the words. Only the band uses it.
+  final double bandLift;
+  const LyricStage({
+    super.key,
+    required this.data,
+    this.stale = false,
+    this.bandLift = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (data['black'] == true) {
-      return const ColoredBox(
-        key: ValueKey('lyric-black'),
-        color: Colors.black,
-        child: SizedBox.expand(),
+      // Black is plain green where the band is sent over green, so the
+      // mixer shows the camera alone.
+      return ColoredBox(
+        key: ValueKey(
+          data['blackGreen'] == true ? 'lyric-green' : 'lyric-black',
+        ),
+        color: data['blackGreen'] == true
+            ? const Color(bandGreen)
+            : Colors.black,
+        child: const SizedBox.expand(),
       );
     }
     if (data['pic'] is! Map) return _build(context);
@@ -434,6 +490,7 @@ class LyricStage extends StatelessWidget {
     final vid = whole && StageVideoPlayback.of(context)
         ? stageVid(data['vid'])
         : null;
+    final band = deck == null && !whole ? StageBand.of(data) : null;
     return LayoutBuilder(
       builder: (context, space) {
         final size = space.biggest;
@@ -442,6 +499,7 @@ class LyricStage extends StatelessWidget {
           size.width,
           shadow: data['shadow'] != false,
         );
+        if (band != null) return _band(context, band, size, bg, dim, chip);
         if (whole) {
           return Stack(
             key: const ValueKey('lyric-stage'),
@@ -538,6 +596,187 @@ class LyricStage extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  /// The words in a band across the bottom, over the background (dimmed as
+  /// ever) or plain green. The words are a fixed size, the same share of the
+  /// screen's 16:9 width on every screen, because the cut was made for it
+  /// (see [BandShape]); nothing is measured and nothing moves but the
+  /// cross-fade between slides.
+  Widget _band(
+    BuildContext context,
+    StageBand band,
+    Size size,
+    String bg,
+    num dim,
+    String? chip,
+  ) {
+    final u = math.min(size.width, size.height * 16 / 9);
+    final height = band.shape.fraction * size.height;
+    // The panel is dark, so the words on it are light, unless the panel is
+    // faint over Linen, whose words are dark. On green there is no panel.
+    final faint = !band.green && band.opacity < 50;
+    final ink = LyricInk.of(
+      lyricDarkInkBackgrounds.contains(bg) && faint ? bg : 'black',
+      size.width,
+      shadow: data['shadow'] != false,
+    );
+    final fs = band.shape.fontSize * u;
+    final words = '${data['text'] ?? ''}';
+    final refStyle = lyricTextStyle(
+      bandRefSize * u,
+      FontWeight.w500,
+      ink.accent,
+      ink.shadows,
+      1.3,
+    );
+    final subStyle = lyricTextStyle(
+      bandSubSize * u,
+      FontWeight.w400,
+      ink.text.withValues(alpha: .75),
+      ink.shadows,
+      1.3,
+    );
+    return Stack(
+      key: const ValueKey('lyric-stage'),
+      fit: StackFit.expand,
+      children: [
+        if (band.green)
+          const ColoredBox(
+            key: ValueKey('lyric-green'),
+            color: Color(bandGreen),
+          )
+        else ...[
+          LyricBackground(
+            id: bg,
+            moving: data['motion'] != false && !reduceAppMotion(context),
+            picture: data['picture'] is String
+                ? data['picture'] as String
+                : null,
+          ),
+          if (dim > 0)
+            ColoredBox(color: Colors.black.withValues(alpha: dim.toDouble())),
+        ],
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: bandLift,
+          height: height,
+          child: Stack(
+            key: const ValueKey('lyric-band'),
+            fit: StackFit.expand,
+            children: [
+              if (!band.green && band.opacity > 0)
+                ColoredBox(
+                  key: const ValueKey('lyric-band-panel'),
+                  color: Colors.black.withValues(alpha: band.opacity / 100),
+                ),
+              Center(
+                child: SizedBox(
+                  width: u,
+                  height: height,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: bandPad * u,
+                      vertical: bandPad * u * .8,
+                    ),
+                    child: FreshSwitcher(
+                      duration: reduceAppMotion(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      child: KeyedSubtree(
+                        key: ValueKey(
+                          '${data['key']}|$words|${band.ref}|${band.sub}',
+                        ),
+                        child: Opacity(
+                          opacity: stale ? .4 : 1,
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: bandRefWidth * u,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: SizedBox(
+                                    width: bandRefWidth * u,
+                                    child: Column(
+                                      key: const ValueKey('lyric-band-ref'),
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (band.ref.isNotEmpty)
+                                          Text(
+                                            band.ref,
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                            textScaler: TextScaler.noScaling,
+                                            style: refStyle,
+                                          ),
+                                        if (band.sub.isNotEmpty)
+                                          Text(
+                                            band.sub,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            textScaler: TextScaler.noScaling,
+                                            style: subStyle,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(width: bandGap * u),
+                              SizedBox(
+                                width: bandWordsWidth * u,
+                                child: FittedBox(
+                                  // Never needed when the cut is right; a
+                                  // last guard against overflow.
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: SizedBox(
+                                    width: bandWordsWidth * u,
+                                    child: Text.rich(
+                                      key: const ValueKey('lyric-band-words'),
+                                      style: const TextStyle(
+                                        letterSpacing: 0,
+                                        wordSpacing: 0,
+                                      ),
+                                      lyricLine(
+                                        words,
+                                        lyricTextStyle(
+                                          fs,
+                                          FontWeight.w500,
+                                          ink.text,
+                                          ink.shadows,
+                                          bandLineHeight,
+                                        ),
+                                        number: ink.accent,
+                                      ),
+                                      textScaler: TextScaler.noScaling,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (chip != null)
+          Positioned(
+            right: size.width * .024,
+            top: size.width * .024,
+            child: _chip(chip, data['chipOver'] == true, size.width),
+          ),
+      ],
     );
   }
 

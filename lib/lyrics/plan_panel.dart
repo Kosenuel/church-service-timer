@@ -520,7 +520,7 @@ class PlanRow extends StatelessWidget {
   /// The grey line: what it is, or the first words of a passage; for a
   /// suggestion from the listener, why it is there instead.
   String _detail(LyricItem? item) {
-    final mode = controller.lyrics.look.versesPerSlide;
+    final mode = controller.lyrics.look.cutMode;
     if (entry.isEmptySlot) return '${entry.slotLabel} · not chosen yet';
     // A filled slot says which: "Worship song 2 · Joseph Scriven · 3 slides".
     final slot = entry.slot.isEmpty ? '' : '${entry.slot} · ';

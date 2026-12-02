@@ -97,7 +97,16 @@ class _StageSurfaceState extends State<StageSurface> {
   /// group shows cues: a banner across one edge, whose words make room for
   /// it, so both can be read. The notice, when one runs, is just above a
   /// cue at the bottom, and the words make room for both.
-  Widget _overSlide(Json sent, Widget stage, NoticeSlot? notice) {
+  ///
+  /// A slide in the bottom band is not padded: [lifted] draws it with the
+  /// band raised by the room the cue and the notice take at the bottom, so
+  /// the background still fills the screen and the band is never covered.
+  Widget _overSlide(
+    Json sent,
+    Widget stage,
+    NoticeSlot? notice, {
+    Widget Function(double lift)? lifted,
+  }) {
     final cue = stageCueOverSlide(sent);
     if (!cue && notice == null) return stage;
     final top = cue && stageSlideCueEdge(sent) == 'top';
@@ -107,10 +116,15 @@ class _StageSurfaceState extends State<StageSurface> {
       top: top,
       stale: stale,
       notice: notice,
-      builder: (context, band, top) => Padding(
-        padding: EdgeInsets.only(top: top ? band : 0, bottom: top ? 0 : band),
-        child: stage,
-      ),
+      builder: (context, band, top) => lifted != null
+          ? lifted(top ? 0 : band)
+          : Padding(
+              padding: EdgeInsets.only(
+                top: top ? band : 0,
+                bottom: top ? 0 : band,
+              ),
+              child: stage,
+            ),
     );
   }
 
@@ -132,7 +146,14 @@ class _StageSurfaceState extends State<StageSurface> {
       );
     // Lyrics from the Lyrics page, where this screen is ticked for them.
     if (stageLyrics(sent) case final lyrics?) {
-      return _overSlide(sent, LyricStage(data: lyrics, stale: stale), notice);
+      return _overSlide(
+        sent,
+        LyricStage(data: lyrics, stale: stale),
+        notice,
+        lifted: StageBand.of(lyrics) == null
+            ? null
+            : (lift) => LyricStage(data: lyrics, stale: stale, bandLift: lift),
+      );
     }
     // After Clear or Panic on the Slides page: the standby screen. Clock
     // and Countdown are worked out here into the snapshot the screen

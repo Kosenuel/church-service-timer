@@ -383,7 +383,11 @@ String exportBackup(
     data['segmentLibrary'] = [for (final s in state.segmentLibrary) s.toJson()];
   // Stored songs and the screen look, only when there are songs, so plain
   // backups stay readable by earlier versions. Your picture stays here.
-  if (!state.lyrics.isEmpty) data['lyrics'] = state.lyrics.toBackupJson();
+  // The band is carried with the look even in an empty library, so a restore
+  // does not put the words back across the screen.
+  if (!state.lyrics.isEmpty || state.lyrics.look.usesBand) {
+    data['lyrics'] = state.lyrics.toBackupJson();
+  }
   // The pictures the library and the Standby picture show, as base64, by
   // id, only those it names; a backup without pictures has no key, so it
   // stays readable by earlier versions.
@@ -434,8 +438,7 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
-    // Version 20 only when the library plays videos (0.41); the videos
-    // themselves never travel, only their first frames.
+    // Version 21 only while the words of verses are in the bottom band.
     // Version 20 only when the library plays videos (0.41); the videos
     // themselves never travel, only their first frames. A backup with
     // videos carries its notices too (20 reads everything 19 does).
@@ -453,7 +456,9 @@ String exportBackup(
     // by choice has to say it is not older. Version 13 only with scenes, 12 only with stored songs, 11 only with saved looks, 10 only with a church logo, 9 only with program history or a
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
-    'schemaVersion': state.lyrics.usesVideos
+    'schemaVersion': state.lyrics.look.usesBand
+        ? 21
+        : state.lyrics.usesVideos
         ? 20
         : carriesNotices
         ? 19
@@ -555,6 +560,7 @@ AppState importBackup(String raw, Stamp now) {
             18,
             19,
             20,
+            21,
           }.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );

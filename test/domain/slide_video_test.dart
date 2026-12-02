@@ -471,11 +471,11 @@ void main() {
       final a = AppState.fresh(epoch)..lyrics = LyricsLibrary(items: [item]);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
       expect(
-        () => importBackup(jsonEncode({...raw, 'schemaVersion': 21}), epoch),
+        () => importBackup(jsonEncode({...raw, 'schemaVersion': 22}), epoch),
         throwsA(isA<RuleError>()),
       );
       expect(
-        () => AppState.fromJson({...a.toJson(), 'version': 26}, now: epoch),
+        () => AppState.fromJson({...a.toJson(), 'version': 27}, now: epoch),
         throwsA(isA<RuleError>()),
       );
     });

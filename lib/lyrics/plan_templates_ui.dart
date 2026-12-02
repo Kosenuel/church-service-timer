@@ -576,7 +576,7 @@ class _ChooseDialogState extends State<_ChooseDialog> {
       for (final e in plan.items)
         if (e.number != widget.entry.number && e.itemId != null) e.itemId!,
     };
-    final mode = widget.app.lyrics.look.versesPerSlide;
+    final mode = widget.app.lyrics.look.cutMode;
     final kinds = planKindName(_kind).toLowerCase();
     return ListenableBuilder(
       listenable: _search,

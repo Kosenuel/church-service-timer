@@ -1854,6 +1854,127 @@ the Android player itself; on Windows, a player that reports the sides
 swapped is turned a quarter in the view, but one turned upside down is
 not.
 
+## The bottom band (0.41)
+
+The words of songs and Bible passages in a band across the bottom, for a
+church that shows the preacher or a camera picture above them. Code:
+`lib/domain/lyric_band.dart` (shape, cut, reference lines),
+`lib/domain/scripture_flow.dart` (the budget), `LyricsLook` in
+`lib/domain/lyrics.dart`, `LyricStage._band` in `lib/lyrics/lyric_stage.dart`,
+`lyBand` in `lib/web_stage/web_page.dart`. Mockup: the Bottom band tab of
+the approved Pictures, videos and notices mockup.
+
+### Data
+
+`LyricsLook` has `place` (`full`, the default, or `band`), `bandHeight`
+(`third` or `quarter`), `bandLines` (2 or 3, default 3), `bandOpacity` (0 to
+100 in steps of 5, default 75) and `bandOnGreen` (default off). `place` is
+written only as `band`; each of the others only when it is not the default,
+and a missing or odd value reads as the default, so a look that never used
+the band is saved and backed up exactly as before. `look.band` is the shape
+with a quarter band forced to 2 lines (`BandShape.of`): 3 lines in a quarter
+band would be 2.7% of the screen's width, under the smallest size
+(`bandSmallest`, 3.2%).
+
+### The cut
+
+Slides are cut once by the host, so every screen shows the same words on the
+same slide. Every cut is made under a **mode**: Verses per slide with the
+band's shape after it when the band is on (`fill@third3`, `2@quarter2`;
+`LyricsLook.cutMode`, `cutModeOf`). Every place that counts or lists slides
+(`LyricsController.slidesOf`, `passageOf`, the Library rows, the plan, the
+slide editor) uses `cutMode`; Verses per slide chips and their label still
+use `versesPerSlide`.
+
+- **The size is fixed**: a share of the screen's "16:9 width"
+  (`u = min(width, height × 16 / 9)`, so a phone and a 4:3 projector use the
+  same shares), `fraction × 9/16 × .72 / (lines × 1.25)` of `u` (a third and
+  3 lines 3.6%, a third and 2 lines 5.4%, a quarter and 2 lines 4.05%): the
+  lines take 72% of the band's height at 16:9. Nothing is measured while the
+  service runs, and the words never get smaller. The words column is 73% of
+  `u`; the reference column 19%.
+- **The budget** is lines of letters: `lines` and `charsPerLine =
+  floor(.73 / (fontSize × .52))` (40, 27 and 36), counted by wrapping word by
+  word (`budgetLines(text, chars)`) with the same `FitBudget` type Fill the
+  screen uses (7 lines of 38). `.52` em a letter is a little more than the
+  King James text averages in Roboto. `test/lyrics/bottom_band_fit_test.dart`
+  measures a quarter of the Bible's chapters with the real font in the
+  band's room, for each shape, with Fill and Two: every slide fits.
+- **Bible passages** (`cutVerses`): Fill takes whole verses while they fit
+  the band; **One, Two and Three** also mean "at most that many" in the band
+  (they never exceed what fits), and a verse that does not fit alone is
+  split at its punctuation (`splitLongVerse(text, budget)`, up to 16 parts),
+  with Two and Three as well. The slide says "verse 16 · 1 of 2" and its
+  label "John 3:16 (1)". A verse past the passage (Next at its end) is cut
+  to the same budget.
+- **Songs and pasted words** (`bandSlides`, `bandSplit`): a slide whose
+  lines, counting a long line as the lines it wraps to, are more than the
+  band holds is cut into the fewest parts that fit, between typed lines,
+  with the most even split; a typed line longer than the band is cut at its
+  punctuation first. Parts are labelled "Chorus (1)", "Chorus (2)". A slide
+  that fits is untouched.
+- **Not cut**: announcements, sermon and announcement layouts, pictures. In
+  a sermon only a **Bible passage** slide goes in the band (it is cut by
+  the same passage rules); every other layout stays full screen, which
+  means the screen moves between the band and the full layout as the
+  sermon's slides go by.
+- **Changing the band while something shows** (`LyricsController.setLook`):
+  a passage keeps its verse as always (the anchor); a song keeps the part it
+  is in (by name and how many parts of that name came before); a verse past
+  a passage goes back to the passage's slide.
+
+### On the screens
+
+The slide's `lyrics` field gets an optional **`band`** for verse words only
+(kind `song` or `scripture`, no picture): `{h, lines, op, ref, sub, green?}`
+(`LyricsController.bandField`). `ref` and `sub` are the two lines at the
+band's left (`bandReference`). The text is the cut slide's own `text`, as
+it always was. A screen that does not know `band` (an older paired phone or
+web page) ignores it and draws the same words full screen, as before. Web
+screens are sent it checked (`webBand`) and the page draws the same band
+(`#lyrBand`). `LyricStage` draws it: the background and Dim as ever, then a
+panel (black at the opacity; none at 0) and the words at the fixed size;
+a `FittedBox` guards against overflow and is never needed when the cut is
+right. Slides cross-fade; nothing else moves, there is no per-frame work.
+
+- **Plain green** (`bandOnGreen`, for a video mixer): only to **this
+  computer's second screen** (`LyricTarget.second`, which also feeds its
+  copy on Live, host full screen and the simulator; `keysBand`), as
+  `band.green`. It draws the broadcast key green `#00B140`, no background,
+  no Dim, no panel (a translucent dark panel over green cannot be keyed), the
+  words with the shadow, no countdown chip. **Black is plain green too**
+  (`blackGreen`), so the mixer shows the camera alone. Phones, tablets and
+  web screens keep the background. Cues and notices are drawn over the green
+  as for any slide, so the Look says to turn them off for the group on that
+  screen. Standby screens (Clear, Panic) are full screen as always.
+- **Stacking.** From the bottom edge up: a cue band at the bottom, the
+  scrolling notice, then the verse band. `StageBannerFrame` already tells its
+  builder how much the cue and notice take at the bottom; a band slide is
+  not padded but drawn with `LyricStage.bandLift` of that height, so the
+  background still fills the screen and the band keeps its height and is
+  never covered. A cue along the top leaves the bottom to the band. The web
+  page puts the band `20vh` up over a bottom cue, above the notice, which
+  the layer already ends above.
+- **Old paired phones** show the words full screen (same slides, fewer
+  words each). The confidence monitor (Slides and timer) shows the cut
+  words beside the countdown as before.
+
+### Older versions of the app
+
+Saved state is **version 26** and a backup **schema 21** only while
+`place` is `band` (`LyricsLook.usesBand`), the next steps after the video slides' 25 and 20 (which come before it on main;
+the notices' were 24 and 19). A backup then carries `lyrics` (the look) even with an empty
+library, so a restore does not put the words back across the screen. An
+earlier version refuses them and changes nothing, as for 24 and 19. Library
+files carry no look and are unchanged. Without the band everything is
+written as before; the band's other choices are kept in the look, without
+marking anything, while the band is off.
+
+### Not in this
+
+A slider for the band's height (two choices), taking a camera in, and
+per-screen choices of Full screen or Band.
+
 ## Phase split
 
 Phase 1 (this branch):

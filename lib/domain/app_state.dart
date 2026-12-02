@@ -189,8 +189,7 @@ class AppState {
   /// group whose Shows notices switch is off. Saved state and backups are
   /// then marked as newer (24 and 19); otherwise nothing is.
   bool get usesNotices =>
-      !notices.isDefault ||
-      (screens?.groups.any((g) => !g.notices) ?? false);
+      !notices.isDefault || (screens?.groups.any((g) => !g.notices) ?? false);
   AppState(
     this.templates,
     this.defaults,
@@ -370,6 +369,7 @@ class AppState {
         23,
         24,
         25,
+        26,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -630,7 +630,11 @@ class AppState {
     // Shows notices switch is off), which the pictures' version would lose.
     // 25 while it plays videos (a video of the Library, the Standby video),
     // which the notices' version would show as still pictures and lose.
-    'version': lyrics.usesVideos
+    // 26 while the words of verses are in the bottom band (0.41), which the
+    // videos' version would draw across the screen and lose on saving.
+    'version': lyrics.look.usesBand
+        ? 26
+        : lyrics.usesVideos
         ? 25
         : usesNotices
         ? 24

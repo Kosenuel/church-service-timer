@@ -581,7 +581,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
                         [
                           if (versions[i].title != item.title)
                             '“${versions[i].title}”',
-                          versions[i].summaryFor(c.lyrics.look.versesPerSlide),
+                          versions[i].summaryFor(c.lyrics.look.cutMode),
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1166,7 +1166,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
     final colors = appColors(context);
     final item = _draft;
     final look = c.lyrics.look;
-    final slides = item.slidesFor(look.versesPerSlide);
+    final slides = item.slidesFor(look.cutMode);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
