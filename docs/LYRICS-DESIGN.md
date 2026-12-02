@@ -198,6 +198,17 @@ pieces laid out on their own).
     to go back to. On a phone these six are in the bar along the bottom,
     as before (Panic lit there too).
   - **Panic can be held** (see Panic below).
+  - **The Notice bar** (`lib/screens/notice_bar.dart`), one row between
+    the Clear strip and the strip of settings: a megaphone, NOTICE, its
+    state ("Not showing", "Showing on 3 groups · 2 of 3") and a Show or Stop
+    button; the row opens in place to the text box, saved notices, How many
+    times, Speed, Show on, Show / Stop now. It scrolls a notice along the
+    bottom of the screens over the slide; see docs/SCREENS-PANEL-DESIGN.md,
+    Notices. Closed it is one line, so the pane still fits 1366 x 768 with
+    nothing to scroll (the same test holds it); the strip of settings
+    stays the last thing in the pane, so a section opened below it
+    scrolls as it did. Esc does not stop a notice. The pane's picture does
+    not draw the notice.
   - **A strip of four settings**: **Screens**, **Background**, **Look**
     and **Standby**, each cell with its name and what is chosen now (cut
     with an ellipsis). A tap opens that section in place below the strip,

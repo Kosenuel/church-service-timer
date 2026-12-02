@@ -265,7 +265,7 @@ class _NoticeBarState extends State<NoticeBar> {
     final can = widget.enabled;
     return Padding(
       key: const ValueKey('notice-body'),
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -405,7 +405,7 @@ class _NoticeBarState extends State<NoticeBar> {
           Row(
             children: [
               Expanded(
-                flex: 3,
+                flex: 1,
                 child: FilledButton(
                   key: const ValueKey('notice-show'),
                   onPressed: can && n.canShow ? _show : null,
@@ -414,7 +414,7 @@ class _NoticeBarState extends State<NoticeBar> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                flex: 2,
+                flex: 1,
                 child: OutlinedButton(
                   key: const ValueKey('notice-stop'),
                   onPressed: can && running ? n.stop : null,

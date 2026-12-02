@@ -353,5 +353,41 @@ void main() {
         expect(c.stageWindowSnapshot().keys.toSet(), before.keys.toSet());
       }),
     );
+
+    testWidgets(
+      'the field is purely additive: take it off and an older screen is '
+      'sent exactly what it was sent before',
+      (t) => within(t, (c) async {
+        final before = c.stageWindowSnapshot();
+        await show(c, times: 'until');
+        final during = c.stageWindowSnapshot();
+        expect(during['notice'], isNotNull);
+        expect(Map.of(during)..remove('notice'), before);
+        // The same for a paired screen and a web screen.
+        for (final (key, kind) in [
+          ('pair:x', LyricTarget.stage),
+          ('web:t', LyricTarget.web),
+        ]) {
+          c.notice.stop();
+          final plain = c.screens.decorate({'a': 1}, key, kind);
+          await show(c, times: 'until');
+          final noticed = c.screens.decorate({'a': 1}, key, kind);
+          expect(Map.of(noticed)..remove('notice'), plain, reason: key);
+        }
+      }),
+    );
+
+    testWidgets(
+      'Esc does not stop a notice',
+      (t) => within(t, (c) async {
+        await show(c, times: 'until');
+        // Esc on the Slides page: clear the slide (or close a section).
+        c.lyrics.clear();
+        expect(c.notice.running, isTrue);
+        c.lyrics.setPaneSection('look');
+        c.lyrics.setPaneSection(null);
+        expect(c.notice.running, isTrue);
+      }),
+    );
   });
 }

@@ -152,7 +152,7 @@ The Library has keys of its own on the same page, also only while no text field 
 
 ## Commands
 
-**Ctrl+K**, or **Commands** in the Live ⋮ menu, opens a searchable list of what can be done now (`lib/live/command_palette.dart`). It works on any tab of the home screen, but not under a dialog, while typing in a field or with the controls locked. Each command calls the same function as its button, so timer changes still ask to confirm, and a command is listed only while its button would be enabled.
+**Ctrl+K**, or **Commands** in the Live ⋮ menu, opens a searchable list of what can be done now (`lib/live/command_palette.dart`). It works on any tab of the home screen, but not under a dialog, while typing in a field or with the controls locked. Each command calls the same function as its button, so timer changes still ask to confirm, and a command is listed only while its button would be enabled. **Show a notice** opens the Notice bar (on Slides, or on Live if that is where you are) and puts the keyboard in its text box; type, then press **Show** (no key of its own, and Esc does not stop a notice: **Stop now** or **Panic** does).
 
 ## Updating from the app
 

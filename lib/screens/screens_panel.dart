@@ -577,7 +577,7 @@ class ScreensPageState extends State<ScreensPage> {
             subtitle: Text(
               group.notices
                   ? 'A notice typed on Slides or Live scrolls along the bottom'
-                  : 'Notices never appear here unless you tick this group',
+                  : 'Notices appear here only when you tick this group',
               style: TextStyle(color: colors.muted, fontSize: 12),
             ),
           ),
