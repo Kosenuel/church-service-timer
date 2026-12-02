@@ -501,7 +501,7 @@ extension CommandPalette on HomeState {
             }
           },
         ),
-      if (!c.state.lyrics.isEmpty && !controlsLocked)
+      if (c.state.lyrics.items.isNotEmpty && !controlsLocked)
         PaletteCommand(
           id: 'slides-library-export',
           label: 'Export the Slides library',

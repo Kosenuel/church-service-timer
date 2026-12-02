@@ -811,6 +811,9 @@ Json viewFor(WebRole role, Json s, WebStageSettings settings) {
         // A slide from the Lyrics page, when web screens are ticked for
         // it; only known values reach the page.
         if (s['lyrics'] case final Map l) 'lyrics': webLyrics(l),
+        // The live note, only to screens facing the stage (see
+        // [ScreensController.decorate]); checked like everything else.
+        'liveNote': ?stageLiveNote(s),
         if (s['quickMessage'] case final Map q)
           'message': {
             'headline': q['headline'] ?? '',
@@ -994,6 +997,12 @@ Json webConfidence(Map m) {
     'reference': text(m, 'reference', 120),
     if (m['next'] case final Map n)
       'next': {'label': text(n, 'label', 80), 'line': text(n, 'line', 200)},
+    // The stage notes for this item and this slide.
+    if (m['notes'] case final Map n)
+      'notes': {
+        if (text(n, 'item', 100) case final t when t.isNotEmpty) 'item': t,
+        if (text(n, 'slide', 100) case final t when t.isNotEmpty) 'slide': t,
+      },
   };
 }
 

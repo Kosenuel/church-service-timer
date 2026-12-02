@@ -149,9 +149,22 @@ class _Words extends StatelessWidget {
       final reference = '${slide['reference'] ?? ''}'.trim();
       final detail = '${slide['detail'] ?? ''}'.trim();
       final eyebrow = (box.maxHeight * .055).clamp(10.0, 40.0).toDouble();
+      // The stage notes for this item and this slide, under the words in
+      // their own box (a host from before them sends none).
+      final notes = confidenceNotes(slide);
+      final noteSize = eyebrow * 1.1;
+      final notesBox = notes.isEmpty
+          ? null
+          : _StageNotes(
+              notes: notes,
+              size: noteSize,
+              colors: colors,
+              width: box.maxWidth,
+            );
+      final notesHeight = notesBox?.height ?? 0;
       final room = Size(
         box.maxWidth,
-        math.max(0, box.maxHeight - eyebrow * 2.2),
+        math.max(0, box.maxHeight - eyebrow * 2.2 - notesHeight),
       );
       // Blocks in the order they are drawn, each with its share of the
       // main size, as the slides themselves set them.
@@ -208,6 +221,7 @@ class _Words extends StatelessWidget {
               ),
             ),
           ),
+          ?notesBox,
         ],
       );
     },
@@ -530,5 +544,121 @@ class _CueCard extends StatelessWidget {
         ),
       );
     },
+  );
+}
+
+/// The stage notes a `confidence` field carries, in the order drawn: the
+/// note for the whole item, then the one for this slide, each with its
+/// label. Empty when there are none or the field is not right.
+List<(String, String)> confidenceNotes(Json slide) {
+  final n = slide['notes'];
+  if (n is! Map) return const [];
+  String text(String key) {
+    final v = n[key];
+    return v is String ? v.trim() : '';
+  }
+
+  return [
+    if (text('item') case final t when t.isNotEmpty) ('THIS ITEM', t),
+    if (text('slide') case final t when t.isNotEmpty) ('THIS SLIDE', t),
+  ];
+}
+
+/// The stage notes under the words on Slides and timer: a box with a gold
+/// rule down its left edge, each note at most two lines under its small
+/// label. Its height is worked out before it is drawn, so the words are
+/// fitted to the room that is left.
+class _StageNotes extends StatelessWidget {
+  final List<(String, String)> notes;
+  final double size, width;
+  final StageColors colors;
+  const _StageNotes({
+    required this.notes,
+    required this.size,
+    required this.colors,
+    required this.width,
+  });
+
+  /// Gold on a dark stage theme, a deep amber on a light one, so the note
+  /// reads on either.
+  Color get gold => colors.background.computeLuminance() > .4
+      ? const Color(0xff7a4f00)
+      : const Color(0xfff3c56b);
+
+  TextSpan _span((String, String) n) => TextSpan(
+    children: [
+      TextSpan(
+        text: '${n.$1}   ',
+        style: TextStyle(
+          fontFamily: lyricFontFamily,
+          fontSize: size * .62,
+          fontWeight: FontWeight.w700,
+          letterSpacing: size * .08,
+          color: colors.muted,
+        ),
+      ),
+      TextSpan(
+        text: n.$2,
+        style: TextStyle(
+          fontFamily: lyricFontFamily,
+          fontSize: size,
+          fontWeight: FontWeight.w500,
+          color: gold,
+          height: 1.25,
+        ),
+      ),
+    ],
+  );
+
+  double get _pad => size * .45;
+  double get _rule => math.max(3, size * .18);
+  double get _inner => math.max(0, width - _rule - _pad * 2);
+
+  /// The box's height: the gap above it, its padding and its lines.
+  double get height {
+    var h = size * .6 + _pad * 2;
+    for (final (i, n) in notes.indexed) {
+      final p = TextPainter(
+        text: _span(n),
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+        maxLines: 2,
+        ellipsis: '…',
+      )..layout(maxWidth: _inner);
+      h += p.height + (i > 0 ? size * .25 : 0);
+      p.dispose();
+    }
+    return h;
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey('confidence-notes'),
+    padding: EdgeInsets.only(top: size * .6),
+    child: Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(
+          left: BorderSide(color: gold, width: _rule),
+        ),
+      ),
+      padding: EdgeInsets.all(_pad),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, n) in notes.indexed) ...[
+            if (i > 0) SizedBox(height: size * .25),
+            Text.rich(
+              _span(n),
+              key: ValueKey('confidence-note-$i'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textScaler: TextScaler.noScaling,
+            ),
+          ],
+        ],
+      ),
+    ),
   );
 }

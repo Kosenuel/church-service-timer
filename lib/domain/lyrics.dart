@@ -1389,13 +1389,34 @@ class LyricsLibrary {
 
   /// Item id to when it was last put on the screens (wall ms).
   final Map<String, int> lastUsed;
+
+  /// Service templates (since 0.41), in the order they were made. Kept
+  /// with the library because their fixed items are Library items.
+  final List<PlanTemplate> templates;
   const LyricsLibrary({
     this.items = const [],
     this.look = const LyricsLook(),
     this.lastUsed = const {},
+    this.templates = const [],
   });
 
-  bool get isEmpty => items.isEmpty;
+  /// Nothing to back up: no items and no templates.
+  bool get isEmpty => items.isEmpty && templates.isEmpty;
+
+  /// The template offered first for a new plan, if one is chosen.
+  PlanTemplate? get defaultTemplate {
+    for (final t in templates) {
+      if (t.isDefault) return t;
+    }
+    return null;
+  }
+
+  PlanTemplate? templateById(String id) {
+    for (final t in templates) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
 
   /// Stored songs as the list shows them: most recently used first, then
   /// most recently saved.
@@ -1417,11 +1438,38 @@ class LyricsLibrary {
     List<LyricItem>? items,
     LyricsLook? look,
     Map<String, int>? lastUsed,
+    List<PlanTemplate>? templates,
   }) => LyricsLibrary(
     items: items ?? this.items,
     look: look ?? this.look,
     lastUsed: lastUsed ?? this.lastUsed,
+    templates: templates ?? this.templates,
   );
+
+  /// With [next] as the templates: each checked, at most
+  /// [planTemplateLimit], and at most one the default (the first marked).
+  LyricsLibrary withTemplates(List<PlanTemplate> next) {
+    require(
+      next.length <= planTemplateLimit,
+      'Keep at most $planTemplateLimit templates. Delete some first.',
+    );
+    var hasDefault = false;
+    final checked = <PlanTemplate>[];
+    for (final t in next) {
+      t.validate();
+      if (t.isDefault && hasDefault) {
+        checked.add(t.copyWith(isDefault: false));
+      } else {
+        hasDefault = hasDefault || t.isDefault;
+        checked.add(t);
+      }
+    }
+    return _with(templates: List.unmodifiable(checked));
+  }
+
+  /// Whether it holds service templates, which a version of the app from
+  /// before them would lose.
+  bool get usesTemplates => templates.isNotEmpty;
 
   /// With [item] saved: replacing the one with its id, or added.
   LyricsLibrary saved(LyricItem item) => savedAll([item]);
@@ -1485,6 +1533,8 @@ class LyricsLibrary {
     'items': [for (final i in items) i.toJson()],
     'look': look.toJson(),
     if (lastUsed.isNotEmpty) 'lastUsed': lastUsed,
+    if (templates.isNotEmpty)
+      'templates': [for (final t in templates) t.toJson()],
   };
 
   /// The look for a backup: Your picture stays on this device, so a
@@ -1526,6 +1576,7 @@ class LyricsLibrary {
             if (e.key is String && e.value is int && ids.contains(e.key))
               e.key as String: e.value as int,
       },
+      templates: readPlanTemplates(j['templates']),
     );
   }
 }

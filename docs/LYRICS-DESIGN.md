@@ -1390,6 +1390,146 @@ announcement of slides). An earlier version refuses them and changes
 nothing, as for 20 and 15. Libraries without them are written as before
 (19 or 20, 15 or lower, 1).
 
+## Service templates, stage notes and printing (0.41)
+
+From the approved mockup (the owner accepted every recommendation in it:
+templates hold fixed items and slots; the default template is offered,
+never applied by itself; notes on the item and on single slides; the live
+note stays until cleared; notes are off on paper unless ticked; who leads
+is optional and used only on paper and in the text; segment labels now,
+"songs belong to a segment" later). Code: `lib/domain/plan_templates.dart`
+and `lib/domain/plan_print.dart` (plain Dart), `PlanEntry` in
+`lib/domain/lyrics_plan.dart`, `lib/lyrics/plan_templates_ui.dart` (the
+boxes and the Service templates page), `lib/lyrics/plan_print_page.dart`,
+`lib/lyrics/plan_pdf.dart` (the PDF, with the `pdf` package the reports
+already use) and `lib/lyrics/live_note_parts.dart` (the pane's parts).
+
+### Templates
+
+A `PlanTemplate` is an id, a name, `isDefault` and its rows
+(`TemplateSlot`: `kind`, `itemId` for a row that is the same every week,
+else `label`, and `segment`), at most `planLimit` (40) rows and 50
+templates, a name of at most 40 letters. They live in
+`LyricsLibrary.templates` (saved key `lyrics.templates`, left out while
+empty), because their fixed rows are Library items: they are in backups
+and in a whole-library file (a library file with ticked rows carries no
+templates). At most one is the default; a template read from a file never
+is, and one whose name is already here is left out. Fixed items follow the
+import's merge to their ids here (`mergeLibrary` returns `ids`,
+`importedTemplates`); one that did not come in becomes a slot.
+
+- **Starting** (`TodaysPlan.startFrom`, `planFromTemplate`) replaces the
+  plan, with Undo; a fixed item no longer in the Library becomes a slot of
+  its kind. `TodaysPlanData.from` keeps the template's name for the line
+  "From Sunday morning · 2 slots are still empty" under the heading.
+- **The empty plan** offers **Start from <default>** (filled button) and
+  **Other templates…** (or **Start from a template…** with no default)
+  beside **Paste the preacher's references**. With no templates the empty
+  plan reads as before.
+- **Saving** (**Save this plan as a template…**): the name ("My service",
+  or the template the plan came from), and per row two chips, **Same every
+  week** (only for a Library item) or **Choose each week** with its slot
+  label. Suggested: an announcement is the same every week, the rest
+  slots under their slot's label or the kind's name
+  (`templateSuggestion`); a passage found by search is a slot ("Bible
+  reading"). **Make it the default for new plans** is ticked for the first
+  template. A name already used is refused.
+- **Service templates…** (the plan's menu, and the Start box) is a page:
+  the list (rows, "4 to choose each week", DEFAULT, a menu: Start a plan
+  from it, Rename…, Duplicate, Set as the default / Not the default,
+  Delete, each with Undo) and the shape of the chosen one.
+
+### Slots in the plan
+
+`PlanEntry` gained `slotKind` and `slot` (a template's slot: kept once
+filled, so it can be emptied again and keeps its label), `note`,
+`slideNotes` (by the slide's place as the operator's cards count it, a
+point shown one at a time being a step of its slide), `lead` and
+`segment`. Each is left out of the saved entry while empty, and read on
+its own (a bad one is dropped, the row kept). An empty slot
+(`isEmptySlot`) shows "Choose a song" in the accent colour with
+"Opening song · not chosen yet" under it, a border in the accent colour and a
+**Choose** button in place of Send; Next in plan skips it. **Choose**
+lists the Library's items of that kind (not archived), last used first,
+with a search box; one already in the plan is shown but cannot be chosen.
+A filled slot's menu has **Change song…** and **Empty this slot** (with
+Undo). A Library item deleted from a filled slot leaves it empty, not
+gone.
+
+### Stage notes and the live note
+
+**Stage note…** in a row's menu: a line for the whole item and one per
+slide (100 letters each). `LyricsController.stageNotes` gives the notes of
+the plan row on the screens (the item's, and the slide's by card), and
+`confidenceField` sends them as `notes: {item, slide}` (each only when
+set) in the `confidence` field, which only groups showing **Slides and
+timer** get. The monitor draws them in a box with a gold rule under the
+words, two lines each at most, and fits the words to the room left; the
+pane shows them under the status line (nothing at all when there are
+none, so the pane does not grow).
+
+The **live note** (`LyricsController.liveNote`, at most 80 letters, in
+memory only) is typed in the pane (a box and Send, under the buttons;
+Enter sends) and stays until **Clear the live note**. `ScreensController.decorate`
+adds `liveNote: {v: 1, text}` for a group showing Slides and timer, or a
+countdown or clock group that shows cues (and the operator's own stage
+preview and simulator); never for a group showing Slides, whatever its
+cues. `StageSurface` draws it as a gold band across the top ("FROM THE
+OPERATOR" over the note, two lines at most, sized to the screen as a 16:9
+screen of its size has it; upright, to the width), and whatever the screen
+shows takes the rest of the height. The web page draws the same band
+(`renderLiveNote`, the `--ln` height moves the slide, the monitor and the
+countdown down) and the notes under the monitor's words. The live note is
+not a quick message: it does not cover the screen, needs no service and
+no paired screen, and does not end with the segment. An older paired
+screen or web page ignores both fields; everything else in the picture is
+exactly as before (a test compares the field with and without notes).
+
+At 1366 x 768 with a service running the pane still fits without
+scrolling: the preview is 312 wide there (it was 336) to make room for the
+live note's box. With stage notes showing the pane may scroll a little.
+
+### Print or share the plan
+
+**Print or share the plan…** in the plan's menu opens a page: the choices
+(`PlanPrintOptions`: **A4** / **Letter**, **Order of service** / **With
+full words**, **Stage notes** off, **Who leads** on, **Planned times**
+(only when the program loaded has a start time and a row is under one of
+its segments; on the first row of each segment), **Church banner** (the
+banner picture, else the church's name in capitals) and **Large print**
+(half as large again), a name box per row for who leads, **Print**, **Save
+as PDF** and **Share as text**) beside a picture of the page. The choices
+are remembered while the app runs. `planSheet` turns the plan into rows
+(kind, title or "Not chosen yet", the line under it: a song's first line,
+an announcement's first words, a sermon's speaker, a passage's reference),
+`createPlanPdf` lays them out (`pw.MultiPage`, so a long words copy goes
+over pages; it says how many) and the page draws the same sheet in Flutter
+on white paper, with a dashed line where the PDF's pages end. Print uses
+the printer's own page size (`DevicePort.printServicePdf`, as the service
+sheet does); Save as PDF goes through `shareFiles` (the share sheet on
+Android, a Save window on Windows). **Share as text** shows plain text with
+WhatsApp's stars for bold and a **Copy** button (`planShareText`); notes
+are in it only when ticked.
+
+### Program segments
+
+**Program segment…** in a row's menu (while the program loaded has
+segments) puts a row under one by name; the row's grey line starts with
+"Worship · 10:10" (`segmentStartTimes`: the planned start of the first
+segment of that name, counted from when the service started or is set to
+start; no time when neither is known), and a template keeps it. It is a
+label only; nothing moves on with the segment yet.
+
+### Older versions of the app
+
+Saved state is **version 22** when the library holds a template or Today's
+plan uses a slot, a stage note, who leads, a segment or a template's name
+(`LyricsLibrary.usesTemplates`, `TodaysPlanData.usesNew`); a backup is
+**schema 17** and a library file **version 3** when they hold templates
+(the plan is never in a backup). An earlier version refuses them and
+changes nothing, as for 21, 16 and 2. Without any of it everything is
+written as before.
+
 ## Phase split
 
 Phase 1 (this branch):

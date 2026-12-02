@@ -268,6 +268,8 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       final open = find.byKey(const ValueKey('lyrics-open-screens'));
       await t.ensureVisible(open);
+      // The pane scrolls to it first.
+      await t.pump();
       await t.tap(open);
       await t.pumpAndSettle();
       expect(home(t).page, screensPage);

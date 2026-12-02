@@ -1226,7 +1226,13 @@ void main() {
         expect(find.byKey(k('plan-remove-$n')), findsNothing, reason: 'no X');
       }
       // The word Send, not a symbol.
-      expect(find.widgetWithText(FilledButton, 'Send'), findsNWidgets(3));
+      expect(
+        find.descendant(
+          of: find.byKey(k('plan-list')),
+          matching: find.widgetWithText(FilledButton, 'Send'),
+        ),
+        findsNWidgets(3),
+      );
     });
   });
 

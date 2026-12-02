@@ -127,6 +127,52 @@ class LyricsController {
         : line;
   }
 
+  // ---- Stage notes and the live note ------------------------------------------
+
+  /// The longest live note.
+  static const liveNoteLimit = 80;
+
+  String _liveNote = '';
+
+  /// The live note: one line typed during the service for the people on
+  /// stage, shown across the top of the screens that face them (Slides and
+  /// timer, and groups that show cues) until it is cleared; never on the
+  /// screens the congregation sees. Kept in memory only.
+  String get liveNote => _liveNote;
+
+  /// Shows [text] as the live note at once ('' clears it).
+  void setLiveNote(String text) {
+    var t = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (t.length > liveNoteLimit) t = t.substring(0, liveNoteLimit).trim();
+    if (t == _liveNote) return;
+    _liveNote = t;
+    _changed();
+  }
+
+  void clearLiveNote() => setLiveNote('');
+
+  /// The `liveNote` field of a stage picture, or null with none.
+  Json? liveNoteField() =>
+      _liveNote.isEmpty ? null : {'v': 1, 'text': _liveNote};
+
+  /// The stage notes for what is on the screens, from its row of Today's
+  /// plan: the note for the whole item and the one for the slide showing
+  /// (by the slide as the operator's cards count it). Empty when nothing
+  /// from the plan is up, or past the end of a passage.
+  ({String item, String slide}) get stageNotes {
+    const none = (item: '', slide: '');
+    final i = item, n = index;
+    if (i == null || slide == null) return none;
+    final e = TodaysPlan.of(app).onScreens;
+    if (e == null) return none;
+    var card = -1;
+    if (n != null) {
+      final starts = slideStarts(slidesOf(i));
+      card = starts.lastIndexWhere((start) => start <= n);
+    }
+    return (item: e.note, slide: card < 0 ? '' : e.slideNote(card));
+  }
+
   /// What was on the screens before each of the last changes, newest last,
   /// for Go back. A change that leaves everything as it was is not kept.
   final List<_Shot> _history = [];
@@ -859,10 +905,18 @@ class LyricsController {
       return '';
     }
 
+    final notes = stageNotes;
     return {
       'v': 1,
       'key': '$_itemId:$_position',
       'kind': screenKind(item, slide),
+      // The stage notes, for the people on stage only: this group faces
+      // them. An older screen ignores the field.
+      if (notes.item.isNotEmpty || notes.slide.isNotEmpty)
+        'notes': {
+          if (notes.item.isNotEmpty) 'item': notes.item,
+          if (notes.slide.isNotEmpty) 'slide': notes.slide,
+        },
       ...slide.toJson()..remove('deck'),
       // The time of day, for the monitor's time while no service runs.
       'clock': stageClockText(app.now.wall, app.state.clockFormat),

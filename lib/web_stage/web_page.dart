@@ -37,7 +37,7 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
 .tag { font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
 .big { font-size: clamp(48px, 16vw, 120px); font-weight: 600; font-variant-numeric: tabular-nums; line-height:1.05; }
 .over { color: var(--bad); }
-#stage { position:fixed; inset:0; overflow:hidden; background:#000; display:none; align-items:center; justify-content:center; text-align:center; padding:4vw; }
+#stage { position:fixed; inset:0; top:var(--ln, 0px); overflow:hidden; background:#000; display:none; align-items:center; justify-content:center; text-align:center; padding:4vw; }
 #stage .text { color:#fff; font-weight:500; white-space:pre-wrap; word-break:break-word; line-height:1; margin:0 auto; font-variant-numeric: tabular-nums; }
 #stage .lane { position:absolute; inset:0; overflow:hidden; }
 #stage .run { position:absolute; left:0; top:50%; white-space:pre; line-height:1.1; will-change:transform; }
@@ -98,12 +98,22 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
 #stage .msg { width:100%; max-width:1280px; margin:0 auto; padding:0 4vw; box-sizing:border-box; }
 #stage .msg h2 { font-size:8vh; font-weight:700; line-height:1.15; margin:0 0 3vh; }
 #stage .msg p { font-size:6vh; line-height:1.2; margin:0; white-space:pre-wrap; word-break:break-word; }
-#lyr { position:fixed; inset:0; overflow:hidden; background:#000; display:none; z-index:3; container-type:inline-size; }
+#lyr { position:fixed; inset:0; top:var(--ln, 0px); overflow:hidden; background:#000; display:none; z-index:3; container-type:inline-size; }
+/* The live note: a gold band across the top of a screen facing the stage,
+   which everything else moves down for (--ln is its height). */
+#lnote { position:fixed; left:0; right:0; top:0; display:none; z-index:6; background:#f3c56b; color:#2a1e00; font-family:Roboto, system-ui, "Segoe UI", sans-serif; box-sizing:border-box; }
+#lnote .lnl { font-weight:700; letter-spacing:.1em; opacity:.75; white-space:nowrap; }
+#lnote .lnt { font-weight:700; line-height:1.15; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+body.stale #lnote { opacity:.7; }
+/* The stage notes under the words on Slides and timer. */
+#cm .cmno { flex:none; border-left:solid #f3c56b; }
+#cm .cmno div { line-height:1.25; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+#cm .cmno b { font-weight:700; letter-spacing:.08em; margin-right:.8em; }
 /* A cue over a slide: a band across one edge, the words above it. */
 #scue { position:fixed; left:0; right:0; height:20vh; display:none; z-index:4; align-items:center; justify-content:center; padding:2vh 6vw; box-sizing:border-box; font-family:Roboto, system-ui, "Segoe UI", sans-serif; }
 #scueText { text-align:center; line-height:1.1; font-weight:500; overflow-wrap:normal; }
 /* Slides and timer: the slide's words beside the time, on the theme. */
-#cm { position:fixed; inset:0; display:none; z-index:3; font-family:Roboto, system-ui, "Segoe UI", sans-serif; }
+#cm { position:fixed; inset:0; top:var(--ln, 0px); display:none; z-index:3; font-family:Roboto, system-ui, "Segoe UI", sans-serif; }
 #cm.up { flex-direction:column; }
 #cm .cmw { flex:62; min-width:0; min-height:0; position:relative; }
 #cm.up .cmw { flex:58; }
@@ -220,7 +230,8 @@ body.stale #app { opacity:.6; }
 <div id="app" class="wrap"></div>
 <div id="stage"><div id="flip"></div><div class="text" id="stageText"></div><div class="band" id="stageBand"></div><div class="cuebar" id="stageBar"><i></i></div><div class="rule" id="stageRule"></div><div id="cd"><div class="cdband" id="cdNow"></div><div class="cdband" id="cdNext"></div><div id="cdOnly"></div><div id="cdTag"></div><div id="cdProg"><i></i></div></div><div class="note" id="stageNote"></div></div>
 <div id="scue"><div id="scueText"></div></div>
-<div id="cm"><div class="cmw"><div class="cmwin" id="cmWords"><div class="cml" id="cmLabel"></div><div class="cmt" id="cmText"></div></div></div><div class="cms" id="cmSide"><div class="cme" id="cmHead"></div><div class="cmd" id="cmTime"></div><div class="cmr" id="cmRule"></div><div class="cmn" id="cmNext"></div></div></div>
+<div id="lnote" role="status"><div class="lnl">FROM THE OPERATOR</div><div class="lnt" id="lnoteText"></div></div>
+<div id="cm"><div class="cmw"><div class="cmwin" id="cmWords"><div class="cml" id="cmLabel"></div><div class="cmt" id="cmText"></div><div class="cmno" id="cmNotes"></div></div></div><div class="cms" id="cmSide"><div class="cme" id="cmHead"></div><div class="cmd" id="cmTime"></div><div class="cmr" id="cmRule"></div><div class="cmn" id="cmNext"></div></div></div>
 <div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="corner" id="lyrCorner"></div><div class="chip" id="lyrChip"></div></div>
 <div id="lost" role="alert"><span class="dot"></span><span id="lostText">Connection to the host device lost · reconnecting…</span></div>
 <div id="tools"></div>
@@ -479,6 +490,7 @@ function render(s) {
   syncAwake();
   showRequests(s);
   if (s.role === 'stage') return renderStage(s);
+  renderLiveNote(null);
   renderLyrics(null); renderMonitor(null); renderSlideCue(null); stopMotion(); renderBand(null);
   $('stage').style.display = 'none';
   const app = $('app'); app.style.display = 'block'; clear(app);
@@ -955,8 +967,23 @@ function renderCountdown(s, cd, w, h, high, low) {
   return { only: false, room: Math.max(.2, (h - padTop - padBottom) / h), ink, dim: moment === 'paused' };
 }
 
+// The live note across the top, for screens facing the stage: sized to the
+// width a 16:9 screen of this size has, at most two lines. Sets --ln, the
+// room the rest of the page leaves for it.
+let liveNoteH = 0;
+function renderLiveNote(s) {
+  const band = $('lnote'), text = s && s.sharing ? s.liveNote : '';
+  if (!text) { band.style.display = 'none'; liveNoteH = 0; document.documentElement.style.setProperty('--ln', '0px'); return; }
+  const w = window.innerWidth, h = window.innerHeight, size = Math.max(14, Math.min(72, h > w * 1.1 ? w * .07 : Math.min(w, h * 16 / 9) * .042));
+  band.style.display = 'block'; band.style.padding = size * .35 + 'px ' + size * .7 + 'px ' + size * .4 + 'px';
+  band.firstChild.style.fontSize = size * .45 + 'px';
+  const t = $('lnoteText'); t.textContent = text; t.style.fontSize = size + 'px';
+  liveNoteH = band.offsetHeight;
+  document.documentElement.style.setProperty('--ln', liveNoteH + 'px');
+}
 function renderStage(s) {
   $('app').style.display = 'none';
+  renderLiveNote(s);
   // A slide covers the countdown, which keeps running underneath, and so
   // does the confidence monitor.
   renderLyrics(s);
@@ -1292,7 +1319,7 @@ function renderSlideCue(s) {
   const band = $('scue'), c = s && s.sharing && !s.message && s.lyrics && !s.confidence ? s.slideCue : null;
   if (!c) { band.style.display = 'none'; return; }
   const colour = c.color || '#ffffff', top = c.position === 'top';
-  band.style.display = 'flex'; band.style.top = top ? '0' : ''; band.style.bottom = top ? '' : '0';
+  band.style.display = 'flex'; band.style.top = top ? liveNoteH + 'px' : ''; band.style.bottom = top ? '' : '0';
   band.style.background = 'color-mix(in srgb, ' + colour + ' 16%, #000)';
   band.style.borderTop = top ? '0' : '.6vh solid ' + colour; band.style.borderBottom = top ? '.6vh solid ' + colour : '0';
   const t = $('scueText'); t.textContent = c.text; t.style.color = colour;
@@ -1305,7 +1332,7 @@ function renderSlideCue(s) {
 function renderMonitor(s) {
   const cm = $('cm'), m = s && s.sharing && !s.message ? s.confidence : null;
   if (!m) { if (cm.style.display !== 'none') { cm.style.display = 'none'; cm.dataset.key = ''; } return false; }
-  const w = window.innerWidth, h = window.innerHeight, up = h > w * 1.1;
+  const w = window.innerWidth, h = window.innerHeight - liveNoteH, up = h > w * 1.1;
   const t = s.theme || { background: '#000000', surface: '#141414', accent: '#ffffff', muted: '#b3b3b3', text: '#ffffff' };
   cm.style.display = 'flex'; cm.classList.toggle('up', up); cm.style.background = t.background;
   cm.classList.toggle('stale', document.body.classList.contains('stale'));
@@ -1356,7 +1383,8 @@ function renderMonitor(s) {
   } else line.textContent = 'Last slide';
   next.append(nEye, line);
   // The words: redrawn only when they or the screen change.
-  const key = [m.key, m.text, m.title, m.reference, m.detail, m.label, t.text, t.accent, w, h].join('|');
+  const notes = [['THIS ITEM', m.notes && m.notes.item], ['THIS SLIDE', m.notes && m.notes.slide]].filter((n) => n[1]);
+  const key = [m.key, m.text, m.title, m.reference, m.detail, m.label, t.text, t.accent, w, h, JSON.stringify(notes)].join('|');
   const box = $('cmText');
   // The same words as the last poll: kept, unless they no longer fit (a
   // font the browser drew them in first was replaced).
@@ -1371,6 +1399,14 @@ function renderMonitor(s) {
   const ww = area.width - pad[1] - pad[3], wh = area.height - pad[0] - pad[2];
   const labelSize = Math.max(10, Math.min(40, wh * .055));
   const label = $('cmLabel'); label.textContent = (m.label || '').toUpperCase(); label.style.fontSize = labelSize + 'px'; label.style.color = t.accent; label.style.height = labelSize * 2.2 + 'px';
+  // The stage notes for this item and this slide, in gold under the words.
+  const nb = $('cmNotes'); clear(nb); nb.style.display = notes.length ? 'block' : 'none';
+  if (notes.length) {
+    const ns = labelSize * 1.1, gold = light ? '#7a4f00' : '#f3c56b';
+    nb.style.fontSize = ns + 'px'; nb.style.marginTop = ns * .6 + 'px'; nb.style.padding = ns * .45 + 'px';
+    nb.style.borderLeftWidth = Math.max(3, ns * .18) + 'px'; nb.style.borderLeftColor = gold; nb.style.background = t.surface;
+    notes.forEach(([what, note], i) => { const d = el('div'); if (i > 0) d.style.marginTop = ns * .25 + 'px'; const b = el('b', '', what); b.style.fontSize = '.62em'; b.style.color = t.muted; const v = el('span', '', note); v.style.color = gold; d.append(b, v); nb.append(d); });
+  }
   clear(box);
   const blocks = [];
   if (m.title) blocks.push([m.title, 1.2, t.accent, 700]);
@@ -1383,7 +1419,7 @@ function renderMonitor(s) {
   // The largest size at which every line fits across with no word broken
   // and all of them fit the room, measured as drawn (the box centres its
   // lines, so their own top and bottom are measured, not the box's).
-  const room = wh - labelSize * 2.2;
+  const room = wh - labelSize * 2.2 - (notes.length ? nb.getBoundingClientRect().height + labelSize * 1.1 * .6 : 0);
   const fit = () => {
     const ok = (size) => { box.style.fontSize = size + 'px'; const a = box.firstChild, z = box.lastChild; if (!a) return true; if (z.getBoundingClientRect().bottom - a.getBoundingClientRect().top > room + 1) return false; for (const d of box.children) if (d.scrollWidth > d.clientWidth + 1) return false; return true; };
     if (ok(room / 4)) return room / 4;
