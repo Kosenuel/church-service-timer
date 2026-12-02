@@ -9,7 +9,10 @@ import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
+import 'package:church_service_timer/lyrics/picture_controls.dart';
+import 'package:church_service_timer/lyrics/picture_editor.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
+import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/shared/app_menu.dart';
 import 'package:church_service_timer/shared/app_pickers.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
@@ -30,6 +33,7 @@ Future<LyricItem?> openLyricEditor(
   bool pasted = false,
 }) {
   final k = item?.kind ?? kind;
+  if (k == 'picture') return openPictureEditor(context, controller, item: item);
   return Navigator.of(context).push<LyricItem>(
     MaterialPageRoute(
       builder: (_) => k == 'sermon' || k == 'announcement'
@@ -1938,30 +1942,55 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
           ),
         ];
       case 'picture':
+        final pic = s.picture;
         return [
-          Container(
-            key: const ValueKey('slide-picture-later'),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: colors.border),
-            ),
-            child: Text(
-              'Choosing a picture comes with a later update. Until then this slide shows its caption on the screens, and a stand-in picture here.',
-              style: muted,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  pic == null
+                      ? 'No picture chosen yet. Until one is, the screens show the caption alone.'
+                      : 'Picture · ${pic.shape} · ${pic.width} × ${pic.height}',
+                  key: const ValueKey('slide-picture-file'),
+                  style: muted,
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                key: const ValueKey('slide-picture-choose'),
+                onPressed: _choosePicture,
+                child: Text(
+                  pic == null ? 'Choose a picture…' : 'Change picture…',
+                ),
+              ),
+            ],
           ),
-          gap,
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              key: ValueKey('slide-picture-choose'),
-              onPressed: null,
-              child: Text('Choose a picture…'),
+          if (_heavy case final added? when pic?.id == added.picture.id) ...[
+            gap,
+            HeavyPictureNote(
+              added: added,
+              name: deckSlideName(s, _sel),
+              onLighter: () => unawaited(_lighter()),
+              onKeep: () => setState(() => _heavy = null),
             ),
-          ),
+          ],
           gap,
           f('heading', 'Caption (optional)', first: true),
+          if (pic != null) ...[
+            gap,
+            PictureShapeControls(
+              key: ValueKey('slide-picture-shape-$_sel'),
+              picture: pic,
+              keyPrefix: 'slide-picture',
+              what: 'picture',
+              onChanged: (p) => setState(() {
+                _snap();
+                _changed = true;
+                _slides[_sel] = _cur.copyWith(picture: p);
+                _stopPlay();
+              }),
+            ),
+          ],
         ];
     }
     return const [];
@@ -2136,7 +2165,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
           child: Stack(
             children: [
               _mini(shown, 'preview:$_sel'),
-              if (s.layout == 'picture' && _play == null)
+              if (s.layout == 'picture' && s.picture == null && _play == null)
                 Positioned.fill(
                   child: IgnorePointer(child: _pictureStandIn(shown)),
                 ),
@@ -2230,9 +2259,52 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
     );
   }
 
-  /// The stand-in picture of a Picture with caption slide, in the editor
-  /// only: choosing a picture comes later, and the screens show the
-  /// caption alone.
+  /// A picture just picked that is heavy, until it is dealt with.
+  AddedPicture? _heavy;
+
+  /// Chooses the picture of the Picture with caption slide chosen.
+  Future<void> _choosePicture() async {
+    final added = await pickAndKeepPicture(
+      context,
+      c.lyrics.pictures,
+      c.port.pickSlidePicture,
+    );
+    if (added == null || !mounted) return;
+    final before = _cur.picture;
+    setState(() {
+      _snap();
+      _changed = true;
+      // Another picture keeps Fit or Fill and the sides chosen.
+      _slides[_sel] = _cur.copyWith(
+        picture: before == null
+            ? added.picture
+            : added.picture.copyWith(fit: before.fit, sides: before.sides),
+      );
+      _heavy = added.heavy ? added : null;
+      _stopPlay();
+    });
+  }
+
+  Future<void> _lighter() async {
+    final pic = _cur.picture;
+    if (pic == null) return;
+    try {
+      final light = await c.lyrics.pictures.lighter(pic);
+      if (!mounted) return;
+      setState(() {
+        _snap();
+        _changed = true;
+        _slides[_sel] = _cur.copyWith(picture: light.picture);
+        _heavy = null;
+      });
+      _say('Made lighter: ${pictureFileSize(light.bytes)}.');
+    } catch (e) {
+      if (mounted) _say('It could not be made lighter.');
+    }
+  }
+
+  /// The stand-in picture of a Picture with caption slide with no picture
+  /// chosen yet, in the editor only: the screens show the caption alone.
   Widget _pictureStandIn(LyricSlide? s) => LayoutBuilder(
     builder: (context, space) {
       final w = space.maxWidth;

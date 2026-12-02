@@ -493,15 +493,18 @@ void main() {
     );
   });
 
-  testWidgets('Picture with caption comes with a later update', (t) async {
+  testWidgets('Picture with caption: a stand-in until a picture is chosen', (
+    t,
+  ) async {
     await openEditor(t, youthCamp, kind: 'announcement');
     await t.tap(find.byKey(const ValueKey('slide-layout-picture')));
     await settle(t);
-    expect(find.byKey(const ValueKey('slide-picture-later')), findsOneWidget);
+    // Choosing it is live now (see picture_page_test.dart).
     final choose = t.widget<OutlinedButton>(
       find.byKey(const ValueKey('slide-picture-choose')),
     );
-    expect(choose.onPressed, isNull);
+    expect(choose.onPressed, isNotNull);
+    expect(find.text('Choose a picture…'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('slide-picture-stand-in')),
       findsOneWidget,

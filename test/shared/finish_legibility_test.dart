@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/lyrics/slide_editor.dart';
+import 'package:church_service_timer/lyrics/picture_editor.dart';
 import 'package:church_service_timer/lyrics/plan_print_page.dart';
 import 'package:church_service_timer/lyrics/plan_templates_ui.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
@@ -632,6 +633,40 @@ void main() {
         );
         await t.pumpAndSettle();
         expect(find.byType(SlideEditorPage), findsOneWidget);
+        expect(bare(t), isEmpty);
+      });
+      testWidgets('a picture\'s editor on $name', (t) async {
+        late AppController app;
+        await open(t, size, (c, p) async {
+          app = c;
+          await c.lyrics.save(
+            LyricItem(
+              id: 'front',
+              kind: 'picture',
+              title: 'Church front',
+              picture: const SlidePicture(
+                id: 'p0123456789abcdef',
+                width: 1200,
+                height: 800,
+                fit: 'fill',
+              ),
+            ),
+          );
+        });
+        unawaited(
+          t
+              .state<NavigatorState>(find.byType(Navigator).first)
+              .push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PictureEditorPage(
+                    controller: app,
+                    item: app.state.lyrics.byId('front'),
+                  ),
+                ),
+              ),
+        );
+        await t.pumpAndSettle();
+        expect(find.byType(PictureEditorPage), findsOneWidget);
         expect(bare(t), isEmpty);
       });
       for (final (what, page) in [
