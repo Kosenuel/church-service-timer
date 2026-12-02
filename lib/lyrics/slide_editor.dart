@@ -290,7 +290,8 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
     String? problem;
     LyricItem? passage;
     try {
-      final bible = await BibleLibrary.load();
+      // Read already, as it is once the Slides page has opened: no wait.
+      final bible = BibleLibrary.peek('KJV') ?? await BibleLibrary.load();
       final reading = bible.read(ref);
       passage = LyricItem(
         id: 'p',

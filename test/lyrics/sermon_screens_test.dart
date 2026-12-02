@@ -341,4 +341,40 @@ void main() {
       await t.runAsync(() => settled(c));
     });
   });
+
+  group('the Library', () {
+    test('a sermon keeps earlier versions, duplicates and archives', () async {
+      final c = await open();
+      final before = c.state.lyrics.byId('shepherd')!;
+      await c.lyrics.save(before.copyWith(by: 'Pastor Ruth'));
+      final versions = c.state.lyricHistory.of('shepherd');
+      expect(versions.single.by, 'Pastor Samuel');
+      expect(versions.single.kind, 'sermon');
+      expect(versions.single.deck, hasLength(3));
+      await c.lyrics.changeLibrary(
+        (now) => now.savedAll([
+          before.copyWith(id: 'copy', title: 'The Good Shepherd (copy)'),
+          c.state.lyrics.byId('shepherd')!.copyWith(archived: true),
+        ]),
+      );
+      expect(c.state.lyrics.byId('copy')!.deck, hasLength(3));
+      expect(
+        libraryView(
+          c.state.lyrics,
+          const LibraryQuery(kind: 'sermon', today: '2026-11-30'),
+        ).map((i) => i.id),
+        ['copy'],
+        reason: 'the archived one is out of the list',
+      );
+      expect(
+        libraryView(
+          c.state.lyrics,
+          const LibraryQuery(today: '2026-11-30', text: 'not a number'),
+        ).map((i) => i.id),
+        ['copy'],
+        reason: 'a search finds a sermon by the words on its slides',
+      );
+      await settled(c);
+    });
+  });
 }

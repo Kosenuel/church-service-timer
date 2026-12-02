@@ -34,6 +34,9 @@ class _Piece {
   /// The quote mark, drawn large in a box of [box] height.
   final double? box;
 
+  /// The running words (points, the text, the quote): what the floor is for.
+  final bool body;
+
   /// The space after it, as a fraction of the width.
   final double gap;
   const _Piece(
@@ -46,6 +49,7 @@ class _Piece {
     this.hidden = false,
     this.box,
     this.gap = 0,
+    this.body = false,
   });
 }
 
@@ -102,6 +106,7 @@ class DeckWords extends StatelessWidget {
                 hidden: list[i].hidden,
                 box: list[i].box,
                 gap: list[i].gap > 0 ? list[i].gap : between,
+                body: list[i].body,
               ),
     ];
     _Piece head() => _Piece(
@@ -160,6 +165,7 @@ class DeckWords extends StatelessWidget {
                 color: text,
                 point: true,
                 hidden: i >= shown,
+                body: true,
               ),
           ], deckPointGap * r),
         ];
@@ -172,6 +178,7 @@ class DeckWords extends StatelessWidget {
               body,
               color: text,
               gap: _s('sub').isNotEmpty ? .6 * body : 0,
+              body: true,
             ),
           if (_s('sub').isNotEmpty)
             _Piece(_s('sub'), .62 * body, color: accent),
@@ -194,6 +201,7 @@ class DeckWords extends StatelessWidget {
             body * 1.08,
             color: text,
             gap: _s('who').isNotEmpty ? gap : 0,
+            body: true,
           ),
           if (_s('who').isNotEmpty) _Piece(_s('who'), .04 * r, color: accent),
         ];
@@ -301,6 +309,7 @@ class DeckWords extends StatelessWidget {
         : const Duration(milliseconds: 260);
     Widget piece(_Piece p) {
       final words = Text.rich(
+        key: p.body ? const ValueKey('deck-body') : null,
         style: const TextStyle(letterSpacing: 0, wordSpacing: 0),
         lyricLine(p.text, _style(p, basis, f), number: ink.accent),
         textAlign: _align,
@@ -350,6 +359,7 @@ class DeckWords extends StatelessWidget {
             ),
             Flexible(
               child: Text.rich(
+                key: const ValueKey('deck-body'),
                 style: const TextStyle(letterSpacing: 0, wordSpacing: 0),
                 lyricLine(p.text, _style(p, basis, f), number: ink.accent),
                 textAlign: TextAlign.left,

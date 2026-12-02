@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/main.dart';
+import 'package:church_service_timer/lyrics/slide_editor.dart';
 import 'package:church_service_timer/shared/finish_popups.dart';
 import 'package:church_service_timer/shared/device_words.dart';
 
@@ -590,6 +592,43 @@ void main() {
       testWidgets('Settings on $name', (t) async {
         await open(t, size, nothing);
         await tab(t, 'Settings', size);
+        expect(bare(t), isEmpty);
+      });
+      testWidgets('the slide editor on $name', (t) async {
+        late AppController app;
+        await open(t, size, (c, p) async {
+          app = c;
+          await c.lyrics.save(
+            LyricItem(
+              id: 'sermon',
+              kind: 'sermon',
+              title: 'The Good Shepherd',
+              by: 'Pastor Samuel',
+              deck: const [
+                DeckSlide(layout: 'title', heading: 'The Good Shepherd'),
+                DeckSlide(
+                  layout: 'bullets',
+                  heading: 'He knows his sheep',
+                  points: ['By name', 'Not a number'],
+                ),
+              ],
+            ),
+          );
+        });
+        unawaited(
+          t
+              .state<NavigatorState>(find.byType(Navigator).first)
+              .push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SlideEditorPage(
+                    controller: app,
+                    item: app.state.lyrics.byId('sermon'),
+                  ),
+                ),
+              ),
+        );
+        await t.pumpAndSettle();
+        expect(find.byType(SlideEditorPage), findsOneWidget);
         expect(bare(t), isEmpty);
       });
     }

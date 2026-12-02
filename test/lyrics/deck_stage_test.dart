@@ -156,4 +156,144 @@ void main() {
       );
     });
   }
+
+  testWidgets('points one at a time, mid-way: the heading stays put', (
+    t,
+  ) async {
+    final steps = sermon().slides
+        .where((s) => s.deck?['layout'] == 'bullets' && s.steps > 1)
+        .toList();
+    expect(steps, hasLength(4));
+    Offset headingAt() =>
+        t.getTopLeft(find.text('1. He knows his sheep', findRichText: true));
+    await show(t, picture(field(steps[0])));
+    final first = headingAt();
+    await show(t, picture(field(steps[2])));
+    expect(headingAt(), first, reason: 'the heading never moves');
+    await expectLater(
+      find.byType(StageSurface),
+      matchesGoldenFile('../goldens/deck-points-one-at-a-time.png'),
+    );
+    await show(t, picture(field(steps[3])));
+    expect(headingAt(), first);
+  });
+
+  for (final (name, size) in [
+    ('4x3', Size(800, 600)),
+    ('upright-phone', Size(390, 844)),
+  ]) {
+    testWidgets('a bullets slide on a $name screen', (t) async {
+      final s = slides.firstWhere(
+        (s) => s.deck?['layout'] == 'bullets' && s.deck?['shown'] == null,
+      );
+      await show(t, picture(field(s)), size: size);
+      expect(t.takeException(), isNull);
+      await expectLater(
+        find.byType(StageSurface),
+        matchesGoldenFile('../goldens/deck-bullets-$name.png'),
+      );
+    });
+  }
+
+  group('the floor', () {
+    // Words of every length, at every size, on every shape of screen: each
+    // continued slide the host cuts fits its screen without the last guard
+    // shrinking it, so nothing is drawn under Smaller.
+    final words =
+        'Grace and peace to you from God our Father and the Lord Jesus Christ, who gave himself for our sins. Blessed be the God and Father of our Lord, who has blessed us in the heavenly places with every spiritual blessing. Walk worthy of the calling with which you were called, with all lowliness and gentleness, with longsuffering, bearing with one another in love.'
+            .split(' ');
+    List<DeckSlide> cases(String size) => [
+      for (var n = 4; n < words.length; n += 9)
+        DeckSlide(
+          layout: 'text',
+          heading: n.isEven ? 'A heading of a few words' : '',
+          text: words.take(n).join(' '),
+          look: DeckLook(size: size),
+        ),
+      for (var n = 1; n < 12; n += 2)
+        DeckSlide(
+          layout: 'bullets',
+          heading: 'Points',
+          points: [
+            for (var i = 0; i < n; i++)
+              words.skip(i * 5).take(4 + (i * 7) % 15).join(' '),
+          ],
+          look: DeckLook(size: size),
+        ),
+      DeckSlide(
+        layout: 'quote',
+        text: words.take(60).join(' '),
+        who: 'Ephesians 1 and 4',
+        look: DeckLook(size: size),
+      ),
+    ];
+    for (final (name, screen) in [
+      ('16:9', Size(1280, 720)),
+      ('4:3', Size(1024, 768)),
+      ('an upright phone', Size(390, 844)),
+    ]) {
+      testWidgets('is never undercut on $name', (t) async {
+        for (final size in deckSizes.keys) {
+          final item = LyricItem(
+            id: 'x',
+            kind: 'sermon',
+            title: 'x',
+            deck: cases(size),
+          );
+          for (final s in item.slides) {
+            await show(t, picture(field(s)), size: screen);
+            final room = lyricRoomOf(screen);
+            final drawn = t.getSize(find.byKey(const ValueKey('deck-words')));
+            expect(
+              drawn.height,
+              lessThanOrEqualTo(room.height + .5),
+              reason: '$size ${s.label}: ${s.text}',
+            );
+            final basis = math.min(screen.width, screen.height * 16 / 9);
+            final least = smallestWords(t);
+            expect(least.isFinite, isTrue, reason: 'the words were found');
+            expect(
+              least,
+              greaterThanOrEqualTo(deckFloor * basis - .01),
+              reason: '$size ${s.label}',
+            );
+          }
+        }
+      });
+    }
+  });
+}
+
+/// The room the words have on a screen of [size], as the stage leaves it.
+Size lyricRoomOf(Size size) {
+  final padX = size.width * .07,
+      padY = math.min(size.width * .06, size.height * .1);
+  return Size(size.width - padX * 2, size.height - padY * 2);
+}
+
+/// The smallest size of the running words (the points or the text, not the
+/// small lines) drawn now.
+double smallestWords(WidgetTester t) {
+  var least = double.infinity;
+  for (final r in t.widgetList<RichText>(
+    find.descendant(
+      of: find.byKey(const ValueKey('deck-body')),
+      matching: find.byType(RichText),
+    ),
+  )) {
+    void walk(InlineSpan span, double? size) {
+      final s = span.style?.fontSize ?? size;
+      if (span is TextSpan) {
+        if ((span.text ?? '').trim().length > 3 && s != null) {
+          least = math.min(least, s);
+        }
+        for (final c in span.children ?? const <InlineSpan>[]) {
+          walk(c, s);
+        }
+      }
+    }
+
+    walk(r.text, null);
+  }
+  return least;
 }
