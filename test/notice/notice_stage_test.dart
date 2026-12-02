@@ -388,6 +388,73 @@ void main() {
     });
   });
 
+  group('with the live note', () {
+    // Screens facing the stage: the live note's gold band across the top,
+    // the notice along the bottom, the picture between them.
+    Future<Json> facingStage(AppController c, String kind) async {
+      await c.screens.setShow('room', kind);
+      await c.screens.setCues('room', true);
+      c.lyrics.show('grace', 0);
+      c.lyrics.setLiveNote('5 more minutes');
+      final data = c.stageWindowSnapshot();
+      expect(data['liveNote'], isNotNull, reason: kind);
+      data['notice'] = {'id': '1', 'text': noticeText, 'speed': 'normal'};
+      return data;
+    }
+
+    for (final kind in const ['monitor', 'timer']) {
+      testWidgets('$kind: the live note keeps the top and the notice the '
+          'bottom, at the size it has without the note', (t) async {
+        final c = await open();
+        final data = await facingStage(c, kind);
+        await show(t, data, sizes['16:9']!, run: midPass);
+        final note = rectOf(t, 'live-note');
+        final notice = rectOf(t, 'notice-band');
+        expect(note.top, moreOrLessEquals(0, epsilon: .5));
+        expect(notice.bottom, moreOrLessEquals(540, epsilon: .5));
+        expect(notice.height, moreOrLessEquals(noticeBandHeight(960, 540)));
+        expect(overlap(note, notice), isFalse);
+        expect(t.takeException(), isNull);
+        if (kind == 'monitor') {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('../goldens/notice-live-note-monitor.png'),
+          );
+        }
+      });
+    }
+
+    testWidgets('the notice keeps running when a live note comes and goes', (
+      t,
+    ) async {
+      final c = await open();
+      final data = await facingStage(c, 'monitor');
+      final without = {...data}..remove('liveNote');
+      await show(t, without, sizes['16:9']!);
+      final band = t.state(find.byType(NoticeBand));
+      await show(t, data, sizes['16:9']!);
+      expect(find.byKey(const ValueKey('live-note')), findsOneWidget);
+      expect(t.state(find.byType(NoticeBand)), same(band));
+      await show(t, without, sizes['16:9']!);
+      expect(find.byKey(const ValueKey('live-note')), findsNothing);
+      expect(t.state(find.byType(NoticeBand)), same(band));
+    });
+
+    testWidgets('the host sends both to a group facing the stage', (t) async {
+      final c = await open();
+      await c.screens.setShow('room', 'monitor');
+      c.lyrics.show('grace', 0);
+      c.lyrics.setLiveNote('5 more minutes');
+      c.notice
+        ..setText('Gate open')
+        ..show();
+      final data = c.stageWindowSnapshot();
+      expect(data['liveNote'], isNotNull);
+      expect((data['notice'] as Map)['text'], 'Gate open');
+      c.notice.stop();
+    });
+  });
+
   group('the speed', () {
     testWidgets('a pass is the same share of the screen on every screen', (
       t,

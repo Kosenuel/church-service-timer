@@ -88,6 +88,17 @@ void main() {
         page,
         contains("band.style.bottom = cue && cue !== 'top' ? '20vh' : '0'"),
       );
+      // With the live note across the top of a screen facing the stage, the
+      // pictures leave room for both: the note at the top (--ln), the
+      // notice at the bottom (--nb).
+      for (final layer in const ['#lyr', '#cm']) {
+        final rule = RegExp('^$layer \\{[^}]*\\}', multiLine: true)
+            .firstMatch(page)!
+            .group(0)!;
+        expect(rule, contains('top:var(--ln, 0px)'), reason: layer);
+        expect(rule, contains('bottom:var(--nb, 0px)'), reason: layer);
+      }
+      expect(page, contains('h = innerH() - liveNoteH'));
     },
   );
 }

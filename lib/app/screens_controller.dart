@@ -170,6 +170,7 @@ class ScreensController {
     data.remove('confidence');
     data.remove('standby');
     data.remove('notice');
+    data.remove('liveNote');
     // A group whose screens do not show cues gets the picture as it would
     // be without the cue, and no quick message: an older screen draws
     // what it is sent, so it never sees one either.
@@ -194,6 +195,16 @@ class ScreensController {
       }
     }
     if (!slides) return data;
+    // The live note goes to the screens that face the people on stage:
+    // Slides and timer, and a countdown or clock group that shows cues.
+    // Never to a group showing Slides, which is what the congregation sees,
+    // whatever its cues. An older screen ignores the field.
+    if (group.show == 'monitor' ||
+        (group.show != 'slides' && (group.cues || cues))) {
+      if (app.lyrics.liveNoteField() case final note?) {
+        data['liveNote'] = note;
+      }
+    }
     final Json? slide = switch (group.show) {
       'slides' => app.lyrics.field(kind),
       'monitor' => app.lyrics.confidenceField(),

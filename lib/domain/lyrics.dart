@@ -9,13 +9,24 @@ import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/domain.dart';
 
-/// The kinds of thing the library keeps. A `set` is a named list of Bible
-/// passages kept together (a sermon's readings); it sits with the Bible
-/// verses.
-const lyricKinds = {'song', 'scripture', 'announcement', 'set'};
+export 'package:church_service_timer/domain/slide_deck.dart';
+
+/// The kinds of thing the library keeps. A `sermon` is slides made in the
+/// slide editor. A `set` (0.40) was a named list of Bible passages kept
+/// together; one is read as a sermon of Bible passage slides, and such a
+/// sermon is saved as a set again (see [LyricItem.setShaped]). A `picture`
+/// (0.41) is one picture shown full screen (see [SlidePicture]).
+const lyricKinds = {'song', 'scripture', 'announcement', 'sermon', 'picture'};
 
 /// The Library's tabs on the Slides page: one kind each, or all of them.
-const slidesTabs = {'song', 'scripture', 'announcement', 'all'};
+const slidesTabs = {
+  'song',
+  'scripture',
+  'announcement',
+  'sermon',
+  'picture',
+  'all',
+};
 
 /// The Slides page's rows that fold open: the background picker, the
 /// look of the words and the Standby screens.
@@ -31,12 +42,14 @@ const standbyChoices = {
   'clock': 'Clock',
   'countdown': 'Countdown',
   'sermon': 'Sermon title',
+  'picture': 'Picture',
 };
 
 /// What Panic can show, in the order the choosers list them. Automatic is
 /// today's order (the logo if there is one, else the sermon title if one
 /// is typed, else Welcome) and is what nothing saved reads as. Black puts
-/// the screens to black, as the Black button does.
+/// the screens to black, as the Black button does. Picture shows the
+/// Standby picture ([LyricsLook.standbyPicture]).
 const panicChoices = {
   'auto': 'Automatic',
   'logo': 'Logo',
@@ -44,6 +57,7 @@ const panicChoices = {
   'welcome': 'Welcome',
   'clock': 'Clock',
   'black': 'Black',
+  'picture': 'Picture',
 };
 
 /// The longest sermon title the Standby row takes.
@@ -93,6 +107,37 @@ class LyricSlide {
 
   /// Whether it is a verse after or before the passage that was asked for.
   final bool beyond;
+
+  /// For a slide made in the slide editor: the kind a screen is told it
+  /// is (`announcement`, or `scripture` for a Bible passage), whatever the
+  /// item's kind; empty for every other slide.
+  final String kind;
+
+  /// The background and where the words sit across chosen for this slide
+  /// (in the slide editor), or null for the Slides page's.
+  final String? bg, align;
+
+  /// The speaker's name, small at the top left of a sermon's slides.
+  final String corner;
+
+  /// How a screen that knows the slide editor's layouts draws it (see
+  /// [deckScreenSlides]); null for every other slide. A screen that does
+  /// not know it draws [title], [text] and [detail] as an announcement.
+  final Json? deck;
+
+  /// For points shown one at a time: which step this is (0, the heading
+  /// alone) of how many. Every other slide is step 0 of 1.
+  final int step, steps;
+
+  /// What this step shows that the one before did not (the point that
+  /// appears), for what comes next on Slides and timer.
+  final String lead;
+
+  /// The picture it shows (a picture of the Library, or a Picture with
+  /// caption slide), as the `pic` field every screen is sent; null for
+  /// every other slide. A screen that does not know it, or has not got the
+  /// file, draws the words ([title], [text]) instead.
+  final SlidePicture? pic;
   const LyricSlide({
     required this.label,
     this.text = '',
@@ -102,7 +147,41 @@ class LyricSlide {
     this.passage = '',
     this.shown = '',
     this.beyond = false,
+    this.kind = '',
+    this.bg,
+    this.align,
+    this.corner = '',
+    this.deck,
+    this.step = 0,
+    this.steps = 1,
+    this.lead = '',
+    this.pic,
   });
+
+  LyricSlide copyWith({
+    String? kind,
+    String? bg,
+    String? align,
+    String? corner,
+  }) => LyricSlide(
+    label: label,
+    text: text,
+    reference: reference,
+    title: title,
+    detail: detail,
+    passage: passage,
+    shown: shown,
+    beyond: beyond,
+    kind: kind ?? this.kind,
+    bg: bg ?? this.bg,
+    align: align ?? this.align,
+    corner: corner ?? this.corner,
+    deck: deck,
+    step: step,
+    steps: steps,
+    lead: lead,
+    pic: pic,
+  );
 
   /// Every field is optional on the wire: a screen that does not know one
   /// leaves it out.
@@ -117,6 +196,9 @@ class LyricSlide {
       'shown': shown,
     },
     if (beyond) 'beyond': true,
+    if (corner.isNotEmpty) 'corner': corner,
+    if (deck != null) 'deck': deck,
+    if (pic != null) 'pic': pic!.toJson(),
   };
 
   /// What the operator's search and the slide cards read.
@@ -181,7 +263,7 @@ bool lyricDayValid(String day) {
           day;
 }
 
-/// A song, a set of Bible verses or an announcement in the library.
+/// A song, Bible verses, an announcement or a sermon in the library.
 class LyricItem {
   final String id, kind, title;
 
@@ -192,7 +274,8 @@ class LyricItem {
   /// slides of that many lines.
   final int linesPerSlide;
 
-  /// A song's optional credit line, shown in the list only.
+  /// A song's optional credit line, shown in the list only; a sermon's
+  /// speaker.
   final String by;
 
   /// For verses: the translation, `KJV` for looked-up verses, or what the
@@ -203,7 +286,8 @@ class LyricItem {
   /// reading never depends on a Bible file being there later.
   final List<LyricVerse> verses;
 
-  /// An announcement's date, time or place line.
+  /// An announcement's date, time or place line (one saved before the
+  /// slide editor); a sermon's date or series.
   final String detail;
 
   /// When it was last saved (wall ms). When it was last on the screens
@@ -229,8 +313,31 @@ class LyricItem {
   /// until shown, and still sendable.
   final String from, until;
 
-  /// A set's passages, in order: Bible verses items of their own.
+  /// A set's passages, in order: Bible verses items of their own. Only
+  /// while reading a saved set, which becomes a sermon (see [deck]).
   final List<LyricItem> passages;
+
+  /// The slides of a sermon, or of an announcement made in the slide
+  /// editor. An announcement saved before it has none and is its title,
+  /// [words] and [detail] as one slide, exactly as before.
+  final List<DeckSlide> deck;
+
+  /// The look of every slide of [deck], under what a slide chooses for
+  /// itself.
+  final DeckLook deckLook;
+
+  /// A sermon: the speaker's name small at the top left of every slide but
+  /// a Title slide.
+  final bool speakerOnSlides;
+
+  /// An announcement: whether it moves on to its next slide by itself,
+  /// every [seconds], and starts again after the last when [loop].
+  final bool auto, loop;
+  final int seconds;
+
+  /// A picture (kind `picture`): the picture it shows full screen, and how
+  /// it meets a screen of another shape. Null for every other kind.
+  final SlidePicture? picture;
 
   LyricItem({
     required this.id,
@@ -250,7 +357,62 @@ class LyricItem {
     this.from = '',
     this.until = '',
     this.passages = const [],
+    this.deck = const [],
+    this.deckLook = const DeckLook(),
+    this.speakerOnSlides = false,
+    this.auto = false,
+    this.loop = false,
+    this.seconds = deckSecondsDefault,
+    this.picture,
   });
+
+  /// Whether it was made in the slide editor: a sermon, or an announcement
+  /// of slides.
+  bool get isDeck => kind == 'sermon' || deck.isNotEmpty;
+
+  /// Whether it is a sermon of nothing but Bible passages, with none of a
+  /// sermon's own choices: what a set was. It is saved as a set, so an
+  /// earlier version of the app reads it as one, and a library of sets
+  /// saved before sermons is saved exactly as before.
+  bool get setShaped =>
+      kind == 'sermon' &&
+      deck.isNotEmpty &&
+      deck.length <= lyricSetLimit &&
+      by.isEmpty &&
+      detail.isEmpty &&
+      !speakerOnSlides &&
+      deckLook.isEmpty &&
+      deck.every(
+        (s) =>
+            s.layout == 'verse' &&
+            s.passage != null &&
+            s.look.isEmpty &&
+            !s.reveal &&
+            s.ref == s.passage!.title &&
+            s.keptFields.isEmpty &&
+            s.heading.isEmpty &&
+            s.sub.isEmpty,
+      );
+
+  /// Whether it holds what only the slide editor makes, which an earlier
+  /// version of the app would not show or would lose: a sermon that is not
+  /// a set, or an announcement of slides.
+  bool get usesSlides =>
+      (kind == 'sermon' && !setShaped) ||
+      (kind == 'announcement' && deck.isNotEmpty);
+
+  /// Whether it shows a picture (a picture of its own, or a Picture with
+  /// caption slide that has one), which a version of the app from before
+  /// pictures would lose.
+  bool get usesPictures =>
+      kind == 'picture' || deck.any((d) => d.picture != null);
+
+  /// The pictures it shows, by id.
+  Iterable<String> get pictureIds => [
+    if (picture != null) picture!.id,
+    for (final d in deck)
+      if (d.picture != null) d.picture!.id,
+  ];
 
   /// The section names in the order they play.
   List<String> get playOrder =>
@@ -259,7 +421,9 @@ class LyricItem {
   /// Whether it holds anything an earlier version of the app does not
   /// know, so would lose if it saved the library again.
   bool get usesNewShape =>
-      kind == 'set' ||
+      kind == 'sermon' ||
+      usesSlides ||
+      usesPictures ||
       tags.isNotEmpty ||
       archived ||
       sections.isNotEmpty ||
@@ -290,6 +454,8 @@ class LyricItem {
     require(title.trim().isNotEmpty, switch (kind) {
       'scripture' => 'Enter the reference, such as John 3:16.',
       'announcement' => 'Enter a title.',
+      'sermon' => 'Enter the sermon title.',
+      'picture' => 'Give the picture a name.',
       _ => 'Enter the song title.',
     });
     require(
@@ -362,22 +528,31 @@ class LyricItem {
         'The last day is before the first. Choose the dates again.',
       );
     }
-    if (kind == 'set') {
-      require(passages.isNotEmpty, 'A set needs at least one passage.');
-      require(
-        passages.length <= lyricSetLimit,
-        'Keep a set to $lyricSetLimit passages.',
-      );
-      for (final p in passages) {
-        require(
-          p.kind == 'scripture' && p.passages.isEmpty,
-          'A set holds Bible passages only.',
-        );
-        p.validate();
-      }
+    require(passages.isEmpty, 'Only a set holds passages.');
+    require(
+      (kind == 'picture') == (picture != null),
+      kind == 'picture' ? 'Choose a picture.' : 'Only a picture has one.',
+    );
+    picture?.validate();
+    if (kind == 'sermon') {
+      require(deck.isNotEmpty, 'A sermon needs at least one slide.');
     } else {
-      require(passages.isEmpty, 'Only a set holds passages.');
+      require(
+        deck.isEmpty || kind == 'announcement',
+        'Only a sermon or an announcement has slides.',
+      );
     }
+    require(
+      deck.length <= deckSlidesLimit,
+      'Keep it to $deckSlidesLimit slides.',
+    );
+    for (var i = 0; i < deck.length; i++) {
+      deck[i].validate(i + 1);
+    }
+    require(
+      seconds >= deckSecondsLeast && seconds <= deckSecondsMost,
+      'Choose between $deckSecondsLeast and $deckSecondsMost seconds a slide.',
+    );
     require(
       by.runes.length <= 80 && !by.contains('\n'),
       'Keep the credit to one short line.',
@@ -403,14 +578,18 @@ class LyricItem {
   /// screen), worked out each time, never saved. See [slidesFor].
   late final List<LyricSlide> slides = _slidesFor('fill');
 
+  /// How many slides it shows on the screens: continued slides counted,
+  /// the steps of points shown one at a time not.
+  int countFor(String mode) =>
+      isDeck ? deckSlideCount(slidesFor(mode)) : slidesFor(mode).length;
+
   final _bySetting = <String, List<LyricSlide>>{};
   final _passages = <String, ScripturePassage?>{};
 
   /// The slides it makes with the Verses per slide choice [mode] (a key
   /// of [versesPerSlideChoices]): it only changes a looked-up passage of
   /// the bundled Bible; everything else makes the same slides.
-  List<LyricSlide> slidesFor(String mode) =>
-      kind != 'scripture' && kind != 'set'
+  List<LyricSlide> slidesFor(String mode) => kind != 'scripture' && !isDeck
       ? slides
       : _bySetting[mode] ??= _slidesFor(mode);
 
@@ -421,9 +600,19 @@ class LyricItem {
 
   List<LyricSlide> _slidesFor(String mode) => switch (kind) {
     'scripture' => passageFor(mode)?.slides ?? scriptureSlides(this),
-    // A set is its passages one after the other, each cut as it would be
-    // on its own.
-    'set' => [for (final p in passages) ...p.slidesFor(mode)],
+    // A sermon, or an announcement of slides: each slide as its layout
+    // draws it, a Bible passage cut as it would be on its own.
+    _ when isDeck => deckScreenSlides(this, mode),
+    // A picture full screen. A screen that does not know pictures, or has
+    // not got the file, draws its name as an announcement's title.
+    'picture' => [
+      LyricSlide(
+        label: 'Picture',
+        kind: 'announcement',
+        title: lyricShownLine(title.trim()),
+        pic: picture,
+      ),
+    ],
     'announcement' => [
       if (title.trim().isNotEmpty || words.trim().isNotEmpty)
         LyricSlide(
@@ -445,13 +634,15 @@ class LyricItem {
   /// [mode] a Bible passage counts its slides as that Verses per slide
   /// makes them.
   String summaryFor([String mode = 'fill']) {
-    final slides = slidesFor(mode);
-    final count = slides.length == 1 ? '1 slide' : '${slides.length} slides';
+    final n = countFor(mode);
+    final count = n == 1 ? '1 slide' : '$n slides';
     return switch (kind) {
       'scripture' => '${version.isEmpty ? 'Bible verses' : version} · $count',
-      'set' =>
-        '${passages.length == 1 ? '1 passage' : '${passages.length} passages'} · $count',
+      'sermon' => [if (by.trim().isNotEmpty) by.trim(), count].join(' · '),
+      'announcement' when deck.isNotEmpty =>
+        auto ? '$count · moves on every $seconds s' : count,
       'announcement' => detail.isNotEmpty ? detail : 'Announcement',
+      'picture' => 'Picture · ${picture?.shape ?? 'picture'}',
       _ => by.isEmpty ? count : '$by · $count',
     };
   }
@@ -469,6 +660,8 @@ class LyricItem {
     for (final v in verses) v.text,
     ...tags,
     for (final p in passages) p.searchText,
+    detail,
+    for (final d in deck) d.searchText,
   ].join('\n').toLowerCase();
 
   /// Which pairs of letters (a to z, one after the other) its search text
@@ -520,6 +713,13 @@ class LyricItem {
     String? from,
     String? until,
     List<LyricItem>? passages,
+    List<DeckSlide>? deck,
+    DeckLook? deckLook,
+    bool? speakerOnSlides,
+    bool? auto,
+    bool? loop,
+    int? seconds,
+    SlidePicture? picture,
   }) => LyricItem(
     id: id ?? this.id,
     kind: kind,
@@ -538,6 +738,13 @@ class LyricItem {
     from: from ?? this.from,
     until: until ?? this.until,
     passages: passages ?? this.passages,
+    deck: deck ?? this.deck,
+    deckLook: deckLook ?? this.deckLook,
+    speakerOnSlides: speakerOnSlides ?? this.speakerOnSlides,
+    auto: auto ?? this.auto,
+    loop: loop ?? this.loop,
+    seconds: seconds ?? this.seconds,
+    picture: picture ?? this.picture,
   );
 
   /// Whether [other] holds the same thing, whatever its id and save time:
@@ -552,7 +759,21 @@ class LyricItem {
     return jsonEncode(a) == jsonEncode(b);
   }
 
-  Json toJson() => {
+  Json toJson() => setShaped
+      ? {
+          'id': id,
+          'kind': 'set',
+          'title': title,
+          'updated': updated,
+          if (tags.isNotEmpty) 'tags': tags,
+          if (archived) 'archived': true,
+          'passages': [
+            for (final s in deck) s.passage!.toJson()..remove('updated'),
+          ],
+        }
+      : _toJson();
+
+  Json _toJson() => {
     'id': id,
     'kind': kind,
     'title': title,
@@ -573,9 +794,39 @@ class LyricItem {
     if (until.isNotEmpty) 'until': until,
     if (passages.isNotEmpty)
       'passages': [for (final p in passages) p.toJson()..remove('updated')],
+    if (deck.isNotEmpty) 'deck': [for (final d in deck) d.toJson()],
+    if (!deckLook.isEmpty) 'look': deckLook.toJson(),
+    if (speakerOnSlides) 'speakerOnSlides': true,
+    if (auto) 'auto': true,
+    if (loop) 'loop': true,
+    if (seconds != deckSecondsDefault) 'seconds': seconds,
+    if (picture != null) 'picture': picture!.toJson(),
   };
 
   factory LyricItem.fromJson(Json j) {
+    // A set saved before sermons is a sermon of its passages, one Bible
+    // passage slide each: on the screens exactly what the set showed.
+    if (j['kind'] == 'set') {
+      final passages = [
+        for (final p in j['passages'] as List? ?? const [])
+          LyricItem.passageFromJson(Map<String, dynamic>.from(p as Map)),
+      ];
+      require(
+        passages.isNotEmpty && passages.length <= lyricSetLimit,
+        'A saved set is not valid.',
+      );
+      final item = LyricItem(
+        id: j['id'] as String,
+        kind: 'sermon',
+        title: j['title'] as String,
+        updated: j['updated'] as int? ?? 0,
+        tags: [for (final t in j['tags'] as List? ?? const []) t as String],
+        archived: j['archived'] as bool? ?? false,
+        deck: [for (final p in passages) DeckSlide.verse(p)],
+      );
+      item.validate();
+      return item;
+    }
     final item = LyricItem(
       id: j['id'] as String,
       kind: j['kind'] as String,
@@ -599,18 +850,24 @@ class LyricItem {
       order: [for (final o in j['order'] as List? ?? const []) o as String],
       from: j['from'] as String? ?? '',
       until: j['until'] as String? ?? '',
-      passages: [
-        for (final p in j['passages'] as List? ?? const [])
-          LyricItem._passage(Map<String, dynamic>.from(p as Map)),
+      deck: [
+        for (final d in j['deck'] as List? ?? const [])
+          DeckSlide.fromJson(Map<String, dynamic>.from(d as Map)),
       ],
+      deckLook: DeckLook.fromJson(j['look']),
+      speakerOnSlides: j['speakerOnSlides'] as bool? ?? false,
+      auto: j['auto'] as bool? ?? false,
+      loop: j['loop'] as bool? ?? false,
+      seconds: j['seconds'] as int? ?? deckSecondsDefault,
+      picture: SlidePicture.tryRead(j['picture']),
     );
     item.validate();
     return item;
   }
 
-  /// A passage of a set, read without checking it on its own: the set
-  /// checks it.
-  factory LyricItem._passage(Json j) => LyricItem(
+  /// A passage of a set or of a Bible passage slide, read without checking
+  /// it on its own: the set or the slide checks it.
+  factory LyricItem.passageFromJson(Json j) => LyricItem(
     id: j['id'] as String,
     kind: j['kind'] as String,
     title: j['title'] as String,
@@ -1063,6 +1320,15 @@ class LyricsLook {
   /// on unless turned off.
   final bool shadow;
   final bool chip, toSecond, toWeb, toStage;
+
+  /// The picture the Picture standby (and Panic's Picture) shows: chosen
+  /// once, kept in the app's data folder and used every Sunday until it is
+  /// changed. Shown as it is, not dimmed and with no words over it.
+  final SlidePicture? standbyPicture;
+
+  /// The Standby picture's name, as the Standby section says it (the
+  /// picked file's name).
+  final String standbyPictureName;
   const LyricsLook({
     this.background = 'mountain_dusk',
     this.dim = 70,
@@ -1077,7 +1343,14 @@ class LyricsLook {
     this.toSecond = true,
     this.toWeb = true,
     this.toStage = false,
+    this.standbyPicture,
+    this.standbyPictureName = '',
   });
+
+  /// Whether it uses a picture, which a version of the app from before
+  /// pictures would lose.
+  bool get usesPictures =>
+      standbyPicture != null || standby == 'picture' || panic == 'picture';
 
   bool get darkInk => lyricDarkInkBackgrounds.contains(background);
   bool get moving => motion == 'gentle';
@@ -1096,6 +1369,9 @@ class LyricsLook {
     bool? toSecond,
     bool? toWeb,
     bool? toStage,
+    SlidePicture? standbyPicture,
+    String? standbyPictureName,
+    bool clearStandbyPicture = false,
   }) => LyricsLook(
     background: background ?? this.background,
     dim: dim ?? this.dim,
@@ -1110,6 +1386,12 @@ class LyricsLook {
     toSecond: toSecond ?? this.toSecond,
     toWeb: toWeb ?? this.toWeb,
     toStage: toStage ?? this.toStage,
+    standbyPicture: clearStandbyPicture
+        ? null
+        : standbyPicture ?? this.standbyPicture,
+    standbyPictureName: clearStandbyPicture
+        ? ''
+        : standbyPictureName ?? this.standbyPictureName,
   );
 
   Json toJson() => {
@@ -1128,6 +1410,9 @@ class LyricsLook {
     'second': toSecond,
     'web': toWeb,
     'stage': toStage,
+    if (standbyPicture != null) 'standbyPicture': standbyPicture!.toJson(),
+    if (standbyPicture != null && standbyPictureName.isNotEmpty)
+      'standbyPictureName': standbyPictureName,
   };
 
   /// Reads a saved look; anything missing or unknown is the default.
@@ -1177,6 +1462,12 @@ class LyricsLook {
       toSecond: pick<bool>('second', d.toSecond, (_) => true),
       toWeb: pick<bool>('web', d.toWeb, (_) => true),
       toStage: pick<bool>('stage', d.toStage, (_) => true),
+      standbyPicture: SlidePicture.tryRead(j['standbyPicture']),
+      standbyPictureName: pick<String>(
+        'standbyPictureName',
+        '',
+        (v) => v.length <= lyricTitleLimit && !v.contains('\n'),
+      ),
     );
   }
 }
@@ -1192,13 +1483,34 @@ class LyricsLibrary {
 
   /// Item id to when it was last put on the screens (wall ms).
   final Map<String, int> lastUsed;
+
+  /// Service templates (since 0.41), in the order they were made. Kept
+  /// with the library because their fixed items are Library items.
+  final List<PlanTemplate> templates;
   const LyricsLibrary({
     this.items = const [],
     this.look = const LyricsLook(),
     this.lastUsed = const {},
+    this.templates = const [],
   });
 
-  bool get isEmpty => items.isEmpty;
+  /// Nothing to back up: no items and no templates.
+  bool get isEmpty => items.isEmpty && templates.isEmpty;
+
+  /// The template offered first for a new plan, if one is chosen.
+  PlanTemplate? get defaultTemplate {
+    for (final t in templates) {
+      if (t.isDefault) return t;
+    }
+    return null;
+  }
+
+  PlanTemplate? templateById(String id) {
+    for (final t in templates) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
 
   /// Stored songs as the list shows them: most recently used first, then
   /// most recently saved.
@@ -1220,11 +1532,38 @@ class LyricsLibrary {
     List<LyricItem>? items,
     LyricsLook? look,
     Map<String, int>? lastUsed,
+    List<PlanTemplate>? templates,
   }) => LyricsLibrary(
     items: items ?? this.items,
     look: look ?? this.look,
     lastUsed: lastUsed ?? this.lastUsed,
+    templates: templates ?? this.templates,
   );
+
+  /// With [next] as the templates: each checked, at most
+  /// [planTemplateLimit], and at most one the default (the first marked).
+  LyricsLibrary withTemplates(List<PlanTemplate> next) {
+    require(
+      next.length <= planTemplateLimit,
+      'Keep at most $planTemplateLimit templates. Delete some first.',
+    );
+    var hasDefault = false;
+    final checked = <PlanTemplate>[];
+    for (final t in next) {
+      t.validate();
+      if (t.isDefault && hasDefault) {
+        checked.add(t.copyWith(isDefault: false));
+      } else {
+        hasDefault = hasDefault || t.isDefault;
+        checked.add(t);
+      }
+    }
+    return _with(templates: List.unmodifiable(checked));
+  }
+
+  /// Whether it holds service templates, which a version of the app from
+  /// before them would lose.
+  bool get usesTemplates => templates.isNotEmpty;
 
   /// With [item] saved: replacing the one with its id, or added.
   LyricsLibrary saved(LyricItem item) => savedAll([item]);
@@ -1275,6 +1614,22 @@ class LyricsLibrary {
   /// app: see [LyricItem.usesNewShape].
   bool get usesNewShape => items.any((i) => i.usesNewShape);
 
+  /// Whether it holds slides made in the slide editor, which a version of
+  /// the app from before it would lose: see [LyricItem.usesSlides].
+  bool get usesSlides => items.any((i) => i.usesSlides);
+
+  /// Whether it shows pictures (a picture item, a Picture with caption
+  /// slide with its picture, or the Standby picture), which a version of
+  /// the app from before them would lose.
+  bool get usesPictures =>
+      look.usesPictures || items.any((i) => i.usesPictures);
+
+  /// Every picture it shows, by id: what a backup carries.
+  Set<String> get pictureIds => {
+    if (look.standbyPicture != null) look.standbyPicture!.id,
+    for (final i in items) ...i.pictureIds,
+  };
+
   LyricsLibrary withLook(LyricsLook next) => _with(look: next);
 
   LyricsLibrary usedAt(String id, int wall) =>
@@ -1284,6 +1639,8 @@ class LyricsLibrary {
     'items': [for (final i in items) i.toJson()],
     'look': look.toJson(),
     if (lastUsed.isNotEmpty) 'lastUsed': lastUsed,
+    if (templates.isNotEmpty)
+      'templates': [for (final t in templates) t.toJson()],
   };
 
   /// The look for a backup: Your picture stays on this device, so a
@@ -1325,6 +1682,7 @@ class LyricsLibrary {
             if (e.key is String && e.value is int && ids.contains(e.key))
               e.key as String: e.value as int,
       },
+      templates: readPlanTemplates(j['templates']),
     );
   }
 }
@@ -1413,6 +1771,9 @@ Json standbyAsSlide(Json standby) {
     'text': words.text,
     'bg': standby['bg'],
     'picture': standby['picture'],
+    // The Standby picture, drawn full screen where the screen has it, and
+    // Welcome where it has not.
+    if (standby['pic'] is Map) 'pic': standby['pic'],
     'dim': standby['dim'],
     'size': standby['size'],
     'align': standby['align'],

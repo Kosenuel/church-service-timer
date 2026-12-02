@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/widget_setup.dart';
-import 'lyrics_page_test.dart' show openLyrics, openScriptureEditor, settle;
+import 'lyrics_page_test.dart'
+    show openLyrics, openScriptureEditor, settle, tapTab;
 
 Finder field(String key) => find.byKey(ValueKey(key));
 String textOf(WidgetTester t, String key) =>
@@ -71,9 +72,11 @@ void main() {
           await openLyrics(t, size: const Size(1366, 900));
           await t.tap(field('lyrics-add-announcement'));
           await settle(t);
-          await hammer(t, 'lyrics-editor-title', a: 'Picnic');
-          await hammer(t, 'lyrics-editor-words', a: 'Bring food');
-          await hammer(t, 'lyrics-editor-detail', a: 'Hall');
+          // The slide editor: the title, and the words of its first slide.
+          await hammer(t, 'slide-editor-item-title', a: 'Picnic');
+          await hammer(t, 'slide-field-heading', a: 'Picnic');
+          await hammer(t, 'slide-field-text', a: 'Bring food');
+          await hammer(t, 'slide-field-sub', a: 'Hall');
           expect(
             find.textContaining('Bring food', findRichText: true),
             findsWidgets,
@@ -99,7 +102,7 @@ void main() {
         (t) => on(t, () async {
           await openLyrics(t, size: const Size(1366, 900));
           // The way a person gets here: the Bible verses tab's paste button.
-          await t.tap(find.byKey(const ValueKey('lyrics-tab-scripture')));
+          await tapTab(t, 'scripture');
           await settle(t);
           await t.tap(find.byKey(const ValueKey('lyrics-paste-translation')));
           await settle(t);

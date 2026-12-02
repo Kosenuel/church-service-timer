@@ -5,9 +5,12 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/core.dart';
 import 'package:church_service_timer/domain/lyrics.dart';
+import 'package:church_service_timer/domain/plan_templates.dart';
+import 'package:church_service_timer/domain/slide_picture.dart';
 
 // ---- What the list shows ----------------------------------------------------
 
@@ -17,8 +20,7 @@ const librarySorts = {'used': 'Last used', 'name': 'Name'};
 
 /// What the Library list is asked to show.
 class LibraryQuery {
-  /// A tab: `song`, `scripture` (Bible verses and sets), `announcement` or
-  /// `all`.
+  /// A tab: `song`, `scripture`, `announcement`, `sermon` or `all`.
   final String kind;
 
   /// What is typed in the search box; while it is not empty every kind is
@@ -68,12 +70,9 @@ class LibraryQuery {
   );
 }
 
-/// Whether [item] belongs on the tab [kind]: a set of passages sits with the
-/// Bible verses.
+/// Whether [item] belongs on the tab [kind].
 bool libraryTabHas(String kind, LyricItem item) =>
-    kind == 'all' ||
-    item.kind == kind ||
-    (kind == 'scripture' && item.kind == 'set');
+    kind == 'all' || item.kind == kind;
 
 /// The items the Library list shows for [q], in its order. One pass over
 /// the items, with each item's search text and its pairs of letters worked
@@ -230,6 +229,12 @@ class LyricHistory {
 
   bool get isEmpty => versions.isEmpty;
 
+  /// The pictures its earlier versions show, so their files are kept.
+  Set<String> get pictureIds => {
+    for (final list in versions.values)
+      for (final i in list) ...i.pictureIds,
+  };
+
   /// The earlier versions of [id], newest first.
   List<LyricItem> of(String id) => versions[id] ?? const [];
 
@@ -301,23 +306,59 @@ class LyricHistory {
 
 // ---- The library file ----------------------------------------------------------
 
-/// The `type` of a library file, and the versions this app reads.
+/// The `type` of a library file, and the newest version this app reads.
+/// A file is version 4 only when it shows pictures (0.41), and carries
+/// their files. A file is version 3 only when it holds service templates (the whole
+/// library exported, since 0.41), and version 2 only when it holds slides
+/// made in the slide editor (a sermon that is not a set, an announcement of
+/// slides), which an earlier version would lose: it refuses the file
+/// instead. Every other file stays version 1.
 const libraryFileType = 'church-service-timer-library';
-const libraryFileVersion = 1;
+const libraryFileVersion = 4;
 
 /// The library file for [items]: one JSON file another computer imports.
-/// It holds the items as they are (tags, sections, dates, sets), not when
-/// they were last used or their earlier versions, and not the screen look.
-String exportLibraryFile(List<LyricItem> items, int wall) =>
-    const JsonEncoder.withIndent('  ').convert({
-      'type': libraryFileType,
-      'schemaVersion': libraryFileVersion,
-      'createdUtc': DateTime.fromMillisecondsSinceEpoch(
-        wall,
-        isUtc: true,
-      ).toIso8601String(),
-      'items': [for (final i in items) i.toJson()],
-    });
+/// It holds the items as they are (tags, sections, dates, sermons), not
+/// when they were last used or their earlier versions, and not the screen
+/// look. With the whole library it also holds the service [templates].
+/// The [pictures] the items show (id to base64) travel with them.
+String exportLibraryFile(
+  List<LyricItem> items,
+  int wall, {
+  List<PlanTemplate> templates = const [],
+  Map<String, String> pictures = const {},
+}) => const JsonEncoder.withIndent('  ').convert({
+  'type': libraryFileType,
+  'schemaVersion': items.any((i) => i.usesPictures)
+      ? 4
+      : templates.isNotEmpty
+      ? 3
+      : items.any((i) => i.usesSlides)
+      ? 2
+      : 1,
+  'createdUtc': DateTime.fromMillisecondsSinceEpoch(
+    wall,
+    isUtc: true,
+  ).toIso8601String(),
+  'items': [for (final i in items) i.toJson()],
+  if (templates.isNotEmpty)
+    'templates': [
+      for (final t in templates) t.copyWith(isDefault: false).toJson(),
+    ],
+  if (_carried(items, pictures) case final carried when carried.isNotEmpty)
+    'pictures': carried,
+});
+
+/// The ones of [pictures] that [items] show.
+Map<String, String> _carried(
+  List<LyricItem> items,
+  Map<String, String> pictures,
+) {
+  final names = {for (final i in items) ...i.pictureIds};
+  return {
+    for (final e in pictures.entries)
+      if (names.contains(e.key)) e.key: e.value,
+  };
+}
 
 /// The name a library file is offered under: the day, and how many items
 /// when it is not the whole library.
@@ -338,7 +379,13 @@ bool isLibraryFile(String raw) {
 
 /// The items of a library file, and how many could not be read. Refuses a
 /// file that is not one, or is from a newer version of the app.
-({List<LyricItem> items, int skipped}) readLibraryFile(String raw) {
+({
+  List<LyricItem> items,
+  int skipped,
+  List<PlanTemplate> templates,
+  Map<String, Uint8List> pictures,
+})
+readLibraryFile(String raw) {
   Object? j;
   try {
     j = jsonDecode(raw.replaceFirst('﻿', ''));
@@ -373,14 +420,63 @@ bool isLibraryFile(String raw) {
       skipped++;
     }
   }
-  if (items.isEmpty) {
+  final templates = readPlanTemplates(j['templates']);
+  if (items.isEmpty && templates.isEmpty) {
     throw RuleError(
       skipped == 0
           ? 'This library file is empty.'
           : 'Nothing in this library file could be read.',
     );
   }
-  return (items: items, skipped: skipped);
+  return (
+    items: items,
+    skipped: skipped,
+    templates: templates,
+    pictures: readSlidePictures(j['pictures']),
+  );
+}
+
+/// [incoming] templates (from a library file) as this library takes them:
+/// fixed items point to the items as they were merged ([ids]: the file's
+/// id to the id here; one that did not come in and is not here becomes a
+/// slot), none is the default, a name already here is left out, and no
+/// more than [planTemplateLimit] in all. Returns the ones to add.
+List<PlanTemplate> importedTemplates(
+  LyricsLibrary library,
+  List<PlanTemplate> incoming,
+  Map<String, String> ids, {
+  required String Function() newId,
+}) {
+  final names = {for (final t in library.templates) t.name.toLowerCase()};
+  final taken = {for (final t in library.templates) t.id};
+  final out = <PlanTemplate>[];
+  for (final t in incoming) {
+    if (library.templates.length + out.length >= planTemplateLimit) break;
+    if (!names.add(t.name.toLowerCase())) continue;
+    var id = t.id;
+    while (taken.contains(id)) {
+      id = newId();
+    }
+    taken.add(id);
+    out.add(
+      t.copyWith(
+        id: id,
+        isDefault: false,
+        slots: [
+          for (final s in t.slots)
+            if (s.itemId == null)
+              s
+            else if (ids[s.itemId] ??
+                    (library.byId(s.itemId) != null ? s.itemId : null)
+                case final here?)
+              TemplateSlot(kind: s.kind, itemId: here, segment: s.segment)
+            else
+              TemplateSlot(kind: s.kind, segment: s.segment),
+        ],
+      ),
+    );
+  }
+  return out;
 }
 
 /// What to do with an imported item whose title (or id) is already in the
@@ -403,7 +499,12 @@ List<({LyricItem incoming, LyricItem existing})> libraryClashes(
 /// so Today's plan still finds it) or are left out, as [clash] says. Others
 /// are added, under a new id when theirs is taken. Returns what was added
 /// and what was replaced, for Undo and earlier versions.
-({LyricsLibrary library, List<String> added, List<LyricItem> replaced})
+({
+  LyricsLibrary library,
+  List<String> added,
+  List<LyricItem> replaced,
+  Map<String, String> ids,
+})
 mergeLibrary(
   LyricsLibrary library,
   List<LyricItem> incoming,
@@ -419,13 +520,18 @@ mergeLibrary(
   final save = <LyricItem>[];
   final added = <String>[];
   final replaced = <LyricItem>[];
+  // The file's id of each item to its id here, for the templates that
+  // name it.
+  final ids = <String, String>{};
   for (final i in incoming) {
     final existing = clashes[i.id];
     if (existing != null) {
       switch (clash) {
         case LibraryClash.skip:
+          ids.putIfAbsent(i.id, () => existing.id);
           continue;
         case LibraryClash.replace:
+          ids.putIfAbsent(i.id, () => existing.id);
           // A second import line for the same item changes nothing more.
           if (replaced.any((r) => r.id == existing.id)) continue;
           replaced.add(existing);
@@ -441,7 +547,13 @@ mergeLibrary(
     }
     taken.add(id);
     added.add(id);
+    ids.putIfAbsent(i.id, () => id);
     save.add(i.copyWith(id: id, updated: wall));
   }
-  return (library: library.savedAll(save), added: added, replaced: replaced);
+  return (
+    library: library.savedAll(save),
+    added: added,
+    replaced: replaced,
+    ids: ids,
+  );
 }

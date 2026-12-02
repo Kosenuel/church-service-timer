@@ -280,8 +280,8 @@ files: `lib/domain/notice.dart` (data, the geometry and the speeds),
   group (`notices`; a group saved before it reads as on) and carried by
   backups: a backup carries the groups (schema 13) when there are scenes
   **or** a group has the switch off, so a restore does not turn it back on.
-- **The bar.** In the "On the screens now" pane on Slides (between the Next
-  and Clear row and the strip of settings) and under the stage picture on
+- **The bar.** In the "On the screens now" pane on Slides (under the live
+  note's box, above the strip of settings) and under the stage picture on
   Live. One row until opened ("Notice", its state, a Show or Stop button).
   Opened: the text box (120 characters, with a count), **saved notices**
   as chips (a tap fills the box; a notice with `___` has the blank
@@ -299,12 +299,17 @@ files: `lib/domain/notice.dart` (data, the geometry and the speeds),
   in a group and is not fed by a snapshot).
 - **What is kept.** The saved notices, and the last How many times and
   Speed, are in the app's state (`AppState.notices`, written only when
-  they differ from the starting ones) and in backups (key `notices`,
-  schema **16**, only when they differ from the starting ones, so plain
-  backups stay readable by earlier versions). The starting notices are the
+  they differ from the starting ones) and in backups (key `notices`, only
+  when they differ from the starting ones). The starting notices are the
   three examples (lost child, car blocking the gate with a blank for the
-  plate, second service). No state version was needed: data without the key
-  reads as the starting notices.
+  plate, second service); data without the key reads as them.
+  **Versions** (`AppState.usesNotices`): while the saved notices or choices
+  differ from the starting ones, or a group has Shows notices off, the
+  saved state is **version 24** and a backup **schema 19**, the next steps
+  after the pictures' 23 and 18, so a version from before notices refuses
+  them rather than saving them back without the notices or with every
+  switch on again. Otherwise nothing is marked and everything stays at the
+  version it was. Library files carry no notices and are unchanged.
 - **On the screens.** A band a tenth of the screen's shorter side tall
   across the bottom (a gold line along its top, a small NOTICE tab at its
   left, the text in white, 5% of the shorter side), laid out as the mockup.
@@ -317,7 +322,12 @@ files: `lib/domain/notice.dart` (data, the geometry and the speeds),
   both; when the cue goes the notice drops back to the bottom (a cue along
   the top leaves the bottom to the notice). **On a screen where a cue fills
   the whole screen** (timer-only groups) the cue is drawn above the notice,
-  which runs along the bottom under it; they never overlap.
+  which runs along the bottom under it; they never overlap. **With the live
+  note** (screens facing the stage) the live note's gold band keeps the top
+  and the notice the bottom, and the picture takes the height between them;
+  the notice is sized by the whole screen, so it keeps its size when a live
+  note comes or goes. The web page does the same (`--ln` at the top, `--nb`
+  at the bottom).
 - **Black.** The screens are black on purpose, but a notice is for
   something that cannot wait (a lost child), so **a notice still shows over
   Black** (`noticeShowsOnBlack`, one constant). Stop now and Panic take it
@@ -420,8 +430,15 @@ screen in it shows Slides or Slides and timer.
 - A notice shows over Black (a lost child matters more than a black
   screen), and each group has its own Shows notices switch, on to begin
   with, instead of following Shows cues.
-- A backup with saved notices or choices that are not the starting ones is
-  schema 16, which an earlier version refuses.
+- Saved notices or choices that are not the starting ones, or a group with
+  Shows notices off, mark the saved state (24) and backups (19) as newer,
+  which an earlier version refuses.
+- In the pane on Slides the Notice bar sits under the live note's box (the
+  live note is for the stage only, the notice for everyone), and the
+  preview there is 256 wide at 1366 x 768 (it was 312) so the pane still
+  fits without scrolling.
+- The Library's short label for + Announcement is **+ Announce** (it was
+  + Notice), so "Notice" means only the scrolling notice.
 
 ## Phases
 

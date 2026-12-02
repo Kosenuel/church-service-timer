@@ -739,6 +739,7 @@ class AppController extends ChangeNotifier {
     });
     pairing.snapshotFor = pairedSnapshot;
     pairing.decorateSnapshot = decoratePairedSnapshot;
+    pairing.pictureFor = lyrics.pictures.pairCopy;
     pairing.onMessageSeen = receiveMessageSeen;
     pairing.onStageRequest = (peer, kind) =>
         stageRequests.receive(peer.id, peer.name, kind);
@@ -1678,6 +1679,7 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     notice.dispose();
+    lyrics.dispose();
     autoUpdate.dispose();
     metricsTracker.frameTimings(false);
     web.stop();

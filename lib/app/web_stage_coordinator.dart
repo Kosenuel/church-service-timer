@@ -57,6 +57,16 @@ class WebStageCoordinator {
         return null;
       }
     }
+    // A picture a slide or the Standby screen shows, or its soft copy: only
+    // one the library shows.
+    if (kind == 'slide') {
+      final soft = id.endsWith('-soft');
+      final pic = soft ? id.substring(0, id.length - 5) : id;
+      if (!app.lyrics.library.pictureIds.contains(pic)) return null;
+      return app.lyrics.pictures.read(
+        soft ? slidePictureSoftFile(pic) : slidePictureFile(pic),
+      );
+    }
     if (kind == 'photo') {
       final photo = lyricPhotoById(id);
       if (photo == null) return null;

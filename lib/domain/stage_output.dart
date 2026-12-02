@@ -404,3 +404,16 @@ Json stageSlideCueText(Json data) =>
         'cueLeftMs',
       }.contains(k),
     );
+
+/// The live note a stage picture carries (see `LyricsController.liveNote`),
+/// or null: no field, or one that is not right. Only screens facing the
+/// people on stage are sent it.
+String? stageLiveNote(Json data) {
+  final n = data['liveNote'];
+  if (n is! Map) return null;
+  final t = n['text'];
+  if (t is! String) return null;
+  final text = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isEmpty) return null;
+  return text.length > 80 ? text.substring(0, 80) : text;
+}

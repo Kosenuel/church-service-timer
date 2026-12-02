@@ -332,6 +332,7 @@ String exportBackup(
   AppState state,
   Stamp now, {
   Map<String, dynamic>? savedPasswords,
+  Map<String, String> pictures = const {},
 }) {
   final data = state.toJson()
     ..remove('session')
@@ -383,6 +384,15 @@ String exportBackup(
   // Stored songs and the screen look, only when there are songs, so plain
   // backups stay readable by earlier versions. Your picture stays here.
   if (!state.lyrics.isEmpty) data['lyrics'] = state.lyrics.toBackupJson();
+  // The pictures the library and the Standby picture show, as base64, by
+  // id, only those it names; a backup without pictures has no key, so it
+  // stays readable by earlier versions.
+  final names = state.lyrics.pictureIds;
+  final carried = {
+    for (final e in pictures.entries)
+      if (names.contains(e.key)) e.key: e.value,
+  };
+  if (carried.isNotEmpty) data['pictures'] = carried;
   // Groups and scenes when there are scenes, which programs may name;
   // which screen of this device is in which group stays here.
   final screens = state.screens;
@@ -394,9 +404,10 @@ String exportBackup(
   if (carriesScreens) data['screens'] = screens.toBackupJson();
   // Saved notices and the last choices, only when they are not the ones
   // every install starts with, so plain backups stay readable by earlier
-  // versions (which refuse one that has them).
-  final carriesNotices = !state.notices.isDefault;
-  if (carriesNotices) data['notices'] = state.notices.toJson();
+  // versions. A backup with them, or with a group whose Shows notices
+  // switch is off, is marked as newer (19): an earlier version refuses it.
+  if (!state.notices.isDefault) data['notices'] = state.notices.toJson();
+  final carriesNotices = state.usesNotices;
   // Earlier program versions, keyed by name because IDs stay on the phone.
   final history = <String, dynamic>{
     for (final t in state.templates)
@@ -423,8 +434,13 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
-    // Version 16 only with saved notices or choices that are not the
-    // starting ones. Version 15 only when the library holds tags, archived items, song
+    // Version 19 only while notices are in use (saved notices or choices
+    // that are not the starting ones, or a group with Shows notices off).
+    // Version 18 only when the library shows pictures (0.41).
+    // Version 17 only when the library holds service templates (0.41).
+    // Version 16 only when the library holds slides made in the slide
+    // editor (a sermon that is not a set, an announcement of slides).
+    // Version 15 only when the library holds tags, archived items, song
     // sections, announcement dates or sets, which an earlier version would
     // lose: it refuses the backup instead. Version 14 only when the default end screen or a program's is the
     // stock one: since state version 17 an older backup's stock end screens
@@ -433,6 +449,12 @@ String exportBackup(
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
     'schemaVersion': carriesNotices
+        ? 19
+        : state.lyrics.usesPictures
+        ? 18
+        : state.lyrics.usesTemplates
+        ? 17
+        : state.lyrics.usesSlides
         ? 16
         : state.lyrics.usesNewShape
         ? 15
@@ -463,6 +485,30 @@ String exportBackup(
     'Backup exceeds 16 MiB. Export older reports separately and clear them before creating this backup.',
   );
   return result;
+}
+
+/// [exportBackup] with as many of [pictures] (id to base64) as fit under
+/// the backup's size limit, the smallest first, and how many were left out
+/// (their slides show their words on a device the backup is restored to).
+({String backup, int leftOut}) exportBackupWithPictures(
+  AppState state,
+  Stamp now, {
+  Map<String, dynamic>? savedPasswords,
+  Map<String, String> pictures = const {},
+}) {
+  final plain = exportBackup(state, now, savedPasswords: savedPasswords);
+  if (pictures.isEmpty) return (backup: plain, leftOut: 0);
+  final room = backupLimitBytes - utf8.encode(plain).length - 4096;
+  final fit = slidePicturesWithin(pictures, room);
+  return (
+    backup: exportBackup(
+      state,
+      now,
+      savedPasswords: savedPasswords,
+      pictures: fit.kept,
+    ),
+    leftOut: fit.leftOut,
+  );
 }
 
 AppState importBackup(String raw, Stamp now) {
@@ -498,6 +544,9 @@ AppState importBackup(String raw, Stamp now) {
             14,
             15,
             16,
+            17,
+            18,
+            19,
           }.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );
@@ -524,9 +573,11 @@ AppState importBackup(String raw, Stamp now) {
       if (envelope['schemaVersion'] >= 11) 'savedLooks',
       if (envelope['schemaVersion'] >= 12) 'lyrics',
       if (envelope['schemaVersion'] >= 13) 'screens',
-      if (envelope['schemaVersion'] >= 16) 'notices',
+      if (envelope['schemaVersion'] >= 18) 'pictures',
+      if (envelope['schemaVersion'] >= 19) 'notices',
     }, 'Backup data');
     final history = data.remove('programHistory');
+    final pictures = readSlidePictures(data.remove('pictures'));
     final logo = churchLogoValue(data.remove('churchLogo') ?? '');
     final segments = readSegmentLibrary(data.remove('segmentLibrary'));
     final looks = readSavedLooks(data.remove('savedLooks'));
@@ -588,6 +639,7 @@ AppState importBackup(String raw, Stamp now) {
     restored.savedLooks = looks;
     restored.lyrics = lyrics;
     restored.screens = screens;
+    restored.restoredPictures = pictures;
     restored.notices = NoticeSettings.fromJson(rawNotices);
     for (final e in versions.entries) {
       final program = restored.templates.where((t) => t.name == e.key);

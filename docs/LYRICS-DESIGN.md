@@ -37,7 +37,7 @@ components replace the mockup's own styling.
 | Field | Song | Bible verses | Announcement |
 |---|---|---|---|
 | `id` | random, kept for life | | |
-| `kind` | `song` | `scripture` | `announcement` (and `set`, below) |
+| `kind` | `song` | `scripture` | `announcement` (and `sermon` and `picture`, below) |
 | `title` | the song title | the reference, e.g. `John 3:16-18` | the title |
 | `words` | the words as typed or pasted | pasted text (custom set) | the body |
 | `linesPerSlide` | 0 (as typed), 2 or 4 | | |
@@ -51,10 +51,13 @@ components replace the mockup's own styling.
 | `sections`, `order` | named sections and the order of play (since 0.40) | | |
 | `from`, `until` | | | optional first and last day, `2026-11-30` |
 
-A `set` (0.40) is a named list of Bible passages kept together (a sermon's
-readings): `passages`, each a Bible verses item of its own, in order. Every
-new field is left out of the saved item at its default, so an item that
-uses none of them is saved exactly as before.
+A `sermon` (0.41) is slides made in the slide editor, and so is an
+announcement of several slides (`deck`, see Sermons and the slide editor).
+A `set` (0.40) was a named list of Bible passages kept together; one is
+read as a sermon of Bible passage slides, and saved as a set again while
+it uses nothing else (see Sets become sermons). Every new field is left out
+of the saved item at its default, so an item that uses none of them is
+saved exactly as before.
 
 Looked-up verses are copied into the item, so a saved reading never
 depends on a Bible file being present later (and a backup carries it).
@@ -146,7 +149,7 @@ pieces laid out on their own).
   and the search covers every kind. Each tab has its own empty line. The
   two Add buttons are one quiet row pinned to the bottom of the card
   (**+ Song**, **+ Announcement**); only when the full words do not fit
-  on one row do they become + Song and + Notice, and only if those do not
+  on one row do they become + Song and + Announce, and only if those do not
   fit either do they wrap. Their tooltips and screen-reader names always
   say the whole thing. King James passages are found and saved from the
   search box (Save to Library in Today's plan), so there is no button for them;
@@ -198,8 +201,8 @@ pieces laid out on their own).
     to go back to. On a phone these six are in the bar along the bottom,
     as before (Panic lit there too).
   - **Panic can be held** (see Panic below).
-  - **The Notice bar** (`lib/screens/notice_bar.dart`), one row between
-    the Clear strip and the strip of settings: a megaphone, NOTICE, its
+  - **The Notice bar** (`lib/screens/notice_bar.dart`), one row under the
+    live note's box, above the strip of settings: a megaphone, NOTICE, its
     state ("Not showing", "Showing on 3 groups · 2 of 3") and a Show or Stop
     button; the row opens in place to the text box, saved notices, How many
     times, Speed, Show on, Show / Stop now. It scrolls a notice along the
@@ -677,7 +680,7 @@ row is a small lifted card of the finish's own material and nothing behind it
 changes (`dragProxy`, shared with the Programs editor's segment list).
 
 **The plan's menu**: the **⋮** at the top right of the heading holds **Paste
-the preacher's references…**, **Save as a set** (only while the plan has a
+the preacher's references…**, **Save as a sermon…** (only while the plan has a
 Bible passage to keep) and **Clear the plan** (with Undo). It is there while
 the plan has items. An empty plan has no menu and keeps a visible **Paste the
 preacher's references** button under its explanation instead, so someone new
@@ -724,9 +727,9 @@ tick and the passage as it will be shown (with "You typed …" when that
 differs), or a cross, the line, and what is wrong in the words the search box
 uses; each is checked against the Bible (a chapter that is not there is a line
 not understood). Add puts the understood ones on the end of the plan, in
-order, and says how many were already there. **Save as a set** in the plan's
+order, and says how many were already there. **Save as a sermon…** in the plan's
 menu (shown while the plan has a Bible passage) keeps its passages
-as a set in the Library; see Managing the Library.
+as a sermon in the Library, one slide each; see Sermons and the slide editor.
 
 **One service**: the plan is for one service, kept in memory while the app is
 open and saved on this device only (`AppState.todaysPlan`: removed in
@@ -1078,15 +1081,15 @@ bar, the questions and the actions), the Library parts of
   (only while there are some) and one per tag. Tags narrow the list and
   must all match. The mockup's switch "Show archived and expired" is this
   pill, to keep the column short. Not remembered.
-- **A row**: the kind's icon (a set has its own), the title (two lines at
+- **A row**: the kind's icon, the title (two lines at
   most), a line with what it is, an announcement's dates, and "used 16
   Nov" (`LyricsLibrary.lastUsed`, recorded whenever an item goes up), then
   small marks: Archived, Expired 8 Nov or Starts 3 Dec, and the tags. An
   archived or out-of-date row is faded. The plus button adds it to the
-  plan (a set adds its passages); the menu has Edit, Duplicate, Archive or
+  plan (a sermon goes whole); the menu has Edit, Duplicate, Archive or
   Unarchive, Delete….
 - **Search** (the box at the top) looks at the title, credit, words,
-  section names, verses, tags and a set's passages, in every kind. Like
+  section names, verses, tags and a sermon's slides, in every kind. Like
   the tabs it leaves out archived and expired items unless the pill is on
   (as in the mockup).
 - **Speed.** `libraryView` is one pass and a sort. Each item works out its
@@ -1108,7 +1111,7 @@ bar, the questions and the actions), the Library parts of
 Select (or Shift+click, Ctrl+click, Ctrl+A in the list; a long press on a
 phone) shows tick boxes and a bar: **Add to plan**, **Add tag**,
 **Duplicate** ("… (copy)"), **Archive** or **Unarchive** (when every ticked
-row is archived), **Save as a set** (when Bible verses or sets are
+row is archived), **Save as a sermon…** (when Bible verses or sermons are
 ticked), **Export** and **Delete** (asks first). In select mode a tap
 ticks. Each change is one save (`LyricsController.changeLibrary`) and is
 said with **Undo**; the last 20 are kept in memory (`LibraryUndo`), and
@@ -1188,19 +1191,11 @@ labelled when shown, and can always be sent: nothing checks the dates on
 the way to the screens. The editor has **Show from** and **Until** buttons
 with the app's date picker and a × each.
 
-### Sets
+### Sets (0.40), now sermons
 
-`kind: set`, on the Bible verses tab. Made with **Save as a set** in the
-plan's menu (its passages in order: those found by search, saved
-Bible verses with looked-up verses, and a set's own passages; pasted text
-of another translation has no verses and is left out) or from ticked rows
-in the Library, under a name asked for ("Monday 30 Nov sermon" to begin
-with), with Undo. Its slides are its passages' slides one after the
-other, each cut by Verses per slide; on the screens they are Bible slides
-(`kind: scripture`, with the footer), so every screen of any version draws
-them. Its plus button adds its passages to the plan as passages, in order,
-skipping those already there. Its editor renames it and moves or removes
-passages.
+A set was `kind: set`, on the Bible verses tab: a named list of passages.
+Since 0.41 a set is read as a sermon (see Sets become sermons below), and
+**Save as a set** is **Save as a sermon…**.
 
 ### The library file
 
@@ -1233,6 +1228,460 @@ way state version 17 and backup schema 14 were handled. A library without
 any of it is saved as version 17 and backed up as before, so nothing
 changes for a church that does not use them. Version 15 is newer than 14,
 so a restore keeps a stock end screen as 14 does.
+
+## Sermons and the slide editor (0.41)
+
+One editor for sermons and for announcements of several slides, from the
+approved mockup (the owner accepted every recommendation in it). Code:
+`lib/domain/slide_deck.dart` (plain Dart: the slides, their look, how they
+fit and are cut into continued slides, and what the screens are sent),
+`lib/lyrics/slide_editor.dart` (the editor), `lib/lyrics/deck_stage.dart`
+(how a screen draws a layout; `LyricStage` hands a slide with a `deck`
+part to it), and `LyricsController` (moving on by itself).
+
+### Data
+
+`LyricItem.deck` is the list of `DeckSlide`s: a `layout` (`title`,
+`details`, `bullets`, `text`, `quote`, `verse` for a Bible passage,
+`picture` for Picture with caption) and every field any layout has
+(`heading`, `sub`, `date`, `time`, `place`, `points`, `text`, `who`, `ref`
+and, for a Bible passage, `passage`, the looked-up verses copied in as a
+set's were), `reveal` (points one at a time) and `look`, the choices for
+that slide only. Changing the layout keeps every field (`withLayout`):
+words a layout does not show are listed in the editor as kept, and words
+move over only where the new layout would be empty (Text or Quote words
+become points a sentence each; points become words).
+
+`DeckLook` is `across` (left, centre, right), `upDown` (top, middle,
+bottom), `size` (smaller, normal, larger), `heading` (gold, white, lime,
+sky, rose: a fixed palette that reads on every background) and
+`background` (Mountain dusk, Midnight, Forest mist, Sunrise or Black, drawn
+backgrounds every screen has). Each is null for no choice: a slide's
+choice is over the item's (`LyricItem.deckLook`), and the item's over the
+Slides page's look (its background and Centre or Left; Normal, gold and
+middle otherwise). Reset clears a slide's own.
+
+A **sermon** has `title`, `by` (the speaker), `detail` (date or series),
+tags, `speakerOnSlides` and its deck. An **announcement** keeps `from` and
+`until` and has `auto`, `seconds` (3 to 120, default 8) and `loop`. Each new
+field is left out of the saved item at its default.
+
+**Announcements saved before 0.41** have no deck: they are their title,
+words and line under them, as one slide drawn exactly as before. The editor
+shows one as a single Text slide (`deckOf`: heading the title, the words,
+the line under them as the small line under the words). On save
+(`deckSettled`) an announcement of one Text slide whose heading is its
+title, that fits on one slide, has no choices of its own and does not move
+on by itself, is saved in the old form; anything else is saved as slides.
+
+### Fit, the floor and continued slides
+
+The words of these layouts are drawn at fixed sizes, as fractions of the
+stage width at 16:9 (`DeckSizes`: words 4.2%, 4.8% or 5.6% for Smaller,
+Normal, Larger; headings 5.7%, 6.2%, 6.8%), the mockup's. **Smaller is the
+floor (`deckFloor`), the same for every church** (the owner's choice): no
+screen draws these words smaller. The host decides once what fits
+(`deckParts`), by measuring the words with a table of the bundled Roboto's
+letter widths and wrapping them word by word in the room a 16:9 screen has
+(86% by 45% of the width), with a little to spare at each line's end, so
+the count is never fewer lines than a screen draws. A Bullets slide that
+does not fit at its size carries on between points; Text and Quote at the
+end of a sentence (a sentence too long for a slide is cut at commas, then
+between words). The continued slides are named "…, continued" ("Continued"
+with no heading); a quote's last slide has who said it, the others end in
+"…". The split is part of the slides the item makes, so the editor's strip,
+the operator's cards and marks, every screen and every snapshot show the
+same one. A screen of another shape takes the sizes of the width it would
+have at 16:9 at most (4:3 and an upright phone have more height for the
+same width), and shrinks only as far as it must and never below the size
+the slide was cut for. Title, Title and details and Picture with caption
+do not carry on.
+
+**Points one at a time** (`reveal`): a part of a Bullets slide is one step
+with the heading alone and one more for each point; each step is a slide
+of the item, so Next, Previous, Go back, Save during the service and the
+Next box work as for any slide, and the label says "point 2 of 3". Every
+step lays out all the part's points and hides those not shown yet (their
+room is kept), so the heading and the points up never move; the picture
+is keyed on the part, not the step, so only the new point fades in. The
+operator's slide cards and marks count the steps as one slide (a card
+shows it with all its points, a tap starts it from the heading). Earlier
+points stay bright (the owner's choice).
+
+### On the screens
+
+A slide's picture field carries, besides what every slide has: `kind`
+(`announcement`, or `scripture` for a Bible passage slide), `title`, `text`
+and `detail` as an older screen draws an announcement (the heading, the
+points as "• " lines, the words, the small line or who said it), `corner`
+(the speaker's name, never on a Title slide, which carries it), and `deck`:
+`layout`, `part` (which slide and part, for the cross-fade), `heading`,
+`sub`, `date`, `time`, `place`, `points`, `shown` (points shown so far,
+left out when all are), `text`, `mark` and `more` (a quote's opening mark
+and "…"), `who`, `caption`, `size`, `ink` and `upDown`. `bg` and `align`
+are the slide's own when it chose them (`align` may now be `right`; an
+older screen draws it centred). A Bible passage slide is a Bible slide as
+before, with the slide's background and across. **An older paired screen
+or a screen of 0.40 ignores `deck` and `corner` and draws the words as an
+announcement**: readable, only without the layout. Web screens are sent
+`deck` checked (`webDeck`) and draw the layouts in the page's script.
+Slides and timer shows the slide's words, and as what comes next the point
+that appears next.
+
+### Moving on by itself
+
+The host counts (`LyricsController.autoLeft`, a one-second timer), so
+every screen moves at once. It runs while an announcement with `auto` is
+on the screens and not Black, and stops at its last slide unless `loop`,
+which starts again from the first (Next and Previous by hand loop too).
+Every change of slide, by hand or by itself, starts the count again, so a
+Next by hand is never followed at once by one by itself; Clear, Black,
+Panic and another item stop it. The pane's Next box says "Next slide by
+itself in 5 s".
+
+### The editor
+
+Full page, as the song editor: the bar (Back, the title, Undo, a menu with
+Restore an earlier version and Delete, Save), the item's own fields on a
+card, then at 1180 wide and more three columns: the strip (each slide drawn
+as the screens draw it, its continued slides under it, a dot for a slide
+with its own look; reorder by dragging or with the arrows, copy, delete
+with Undo, + Add a slide), the slide's layout buttons and fields (the lines
+meter and the continued notes for Bullets, Text and Quote), and the
+preview with its parts, **Preview as the screens will show it** (every step
+in turn, Next, Previous, Stop, and for an announcement that moves on by
+itself the count), the **This slide only** / **Every slide** look and
+Reset. Narrower it is one scroll: the strip as a sideways row, the preview,
+the form. Keys in the strip: Up and Down (or Left and Right) choose, Alt
+with them moves, Home and End, Delete, Enter to the first field; Ctrl+Z
+anywhere but a text box undoes; in the preview Space and → step, ← back,
+Esc stops. A Bible passage is looked up as it is typed, with the search
+box's reader (`Bible.read`), in the King James Version, and cut by the
+app's Verses per slide. Picture with caption has **Choose a picture…**
+(see Pictures as slides); with none chosen the editor shows a stand-in and
+the screens the caption alone. Leaving with changes asks first.
+
+### Sets become sermons
+
+A set (`kind: set`) is read as a sermon (`LyricItem.fromJson`) of one
+Bible passage slide per passage, no title slide (the owner's choice), with
+its id, title, tags, archive state and save time; its earlier versions are
+read the same way, its last used is kept by id and so is its place in
+Today's plan. Its slides are exactly the set's (each passage cut by Verses
+per slide, as Bible slides). Storage is not rewritten: a sermon of only
+Bible passages, with nothing of a sermon's own (`setShaped`), is saved as
+the set it was, so a library of sets is saved byte for byte as before and
+an earlier version still reads it. Adding anything (a title slide, a
+speaker) makes it a sermon.
+
+### The Library and the plan
+
+A **Sermons** tab between Announcements and All (the row scrolls sideways
+when narrow), and **+ Sermon** after + Song and + Announcement in the add
+row (all three fit at 1366 x 768; narrower the shorter words, then a wrap,
+as before). Since **+ Picture** (0.41) the four take the shorter words at
+1366 and 1920 too (+ Song, + Announce, + Sermon, + Picture), still one row;
+the tooltips say the whole thing. A sermon's row: its icon, title, "Pastor Samuel · 9 slides ·
+used 7 Dec"; in the plan "Sermon · Pastor Samuel · 9 slides". The plus adds
+the whole sermon to the plan. **Save as a sermon…** (the plan's menu while
+it has a Bible passage, and the bulk bar for ticked Bible verses and
+sermons) asks for a title and makes a sermon of the passages, one slide
+each (a sermon's own slides, from the bulk bar). After **Paste the
+preacher's references**, **Make a sermon** does the same with the passages
+understood. The **Sermon title** standby, and Panic's Sermon title, take
+their line from the sermon on the screens or else the first in Today's
+plan ("The Good Shepherd · Pastor Samuel"), else what was typed; the
+Standby section then says so in place of the box.
+
+### Older versions of the app
+
+Saved state is **version 21**, a backup **schema 16** and a library file
+**version 2** only when the library holds slides an earlier version would
+lose (`LyricsLibrary.usesSlides`: a sermon that is not set-shaped, an
+announcement of slides). An earlier version refuses them and changes
+nothing, as for 20 and 15. Libraries without them are written as before
+(19 or 20, 15 or lower, 1).
+
+## Service templates, stage notes and printing (0.41)
+
+From the approved mockup (the owner accepted every recommendation in it:
+templates hold fixed items and slots; the default template is offered,
+never applied by itself; notes on the item and on single slides; the live
+note stays until cleared; notes are off on paper unless ticked; who leads
+is optional and used only on paper and in the text; segment labels now,
+"songs belong to a segment" later). Code: `lib/domain/plan_templates.dart`
+and `lib/domain/plan_print.dart` (plain Dart), `PlanEntry` in
+`lib/domain/lyrics_plan.dart`, `lib/lyrics/plan_templates_ui.dart` (the
+boxes and the Service templates page), `lib/lyrics/plan_print_page.dart`,
+`lib/lyrics/plan_pdf.dart` (the PDF, with the `pdf` package the reports
+already use) and `lib/lyrics/live_note_parts.dart` (the pane's parts).
+
+### Templates
+
+A `PlanTemplate` is an id, a name, `isDefault` and its rows
+(`TemplateSlot`: `kind`, `itemId` for a row that is the same every week,
+else `label`, and `segment`), at most `planLimit` (40) rows and 50
+templates, a name of at most 40 letters. They live in
+`LyricsLibrary.templates` (saved key `lyrics.templates`, left out while
+empty), because their fixed rows are Library items: they are in backups
+and in a whole-library file (a library file with ticked rows carries no
+templates). At most one is the default; a template read from a file never
+is, and one whose name is already here is left out. Fixed items follow the
+import's merge to their ids here (`mergeLibrary` returns `ids`,
+`importedTemplates`); one that did not come in becomes a slot.
+
+- **Starting** (`TodaysPlan.startFrom`, `planFromTemplate`) replaces the
+  plan, with Undo; a fixed item no longer in the Library becomes a slot of
+  its kind. `TodaysPlanData.from` keeps the template's name for the line
+  "From Sunday morning · 2 slots are still empty" under the heading.
+- **The empty plan** offers **Start from <default>** (filled button) and
+  **Other templates…** (or **Start from a template…** with no default)
+  beside **Paste the preacher's references**. With no templates the empty
+  plan reads as before.
+- **Saving** (**Save this plan as a template…**): the name ("My service",
+  or the template the plan came from), and per row two chips, **Same every
+  week** (only for a Library item) or **Choose each week** with its slot
+  label. Suggested: an announcement is the same every week, the rest
+  slots under their slot's label or the kind's name
+  (`templateSuggestion`); a passage found by search is a slot ("Bible
+  reading"). **Make it the default for new plans** is ticked for the first
+  template. A name already used is refused.
+- **Service templates…** (the plan's menu, and the Start box) is a page:
+  the list (rows, "4 to choose each week", DEFAULT, a menu: Start a plan
+  from it, Rename…, Duplicate, Set as the default / Not the default,
+  Delete, each with Undo) and the shape of the chosen one.
+
+### Slots in the plan
+
+`PlanEntry` gained `slotKind` and `slot` (a template's slot: kept once
+filled, so it can be emptied again and keeps its label), `note`,
+`slideNotes` (by the slide's place as the operator's cards count it, a
+point shown one at a time being a step of its slide), `lead` and
+`segment`. Each is left out of the saved entry while empty, and read on
+its own (a bad one is dropped, the row kept). An empty slot
+(`isEmptySlot`) shows "Choose a song" in the accent colour with
+"Opening song · not chosen yet" under it, a border in the accent colour and a
+**Choose** button in place of Send; Next in plan skips it. **Choose**
+lists the Library's items of that kind (not archived), last used first,
+with a search box; one already in the plan is shown but cannot be chosen.
+A filled slot's menu has **Change song…** and **Empty this slot** (with
+Undo). A Library item deleted from a filled slot leaves it empty, not
+gone.
+
+### Stage notes and the live note
+
+**Stage note…** in a row's menu: a line for the whole item and one per
+slide (100 letters each). `LyricsController.stageNotes` gives the notes of
+the plan row on the screens (the item's, and the slide's by card), and
+`confidenceField` sends them as `notes: {item, slide}` (each only when
+set) in the `confidence` field, which only groups showing **Slides and
+timer** get. The monitor draws them in a box with a gold rule under the
+words, two lines each at most, and fits the words to the room left; the
+pane shows them under the status line (nothing at all when there are
+none, so the pane does not grow).
+
+The **live note** (`LyricsController.liveNote`, at most 80 letters, in
+memory only) is typed in the pane (a box and Send, under the buttons;
+Enter sends) and stays until **Clear the live note**. `ScreensController.decorate`
+adds `liveNote: {v: 1, text}` for a group showing Slides and timer, or a
+countdown or clock group that shows cues (and the operator's own stage
+preview and simulator); never for a group showing Slides, whatever its
+cues. `StageSurface` draws it as a gold band across the top ("FROM THE
+OPERATOR" over the note, two lines at most, sized to the screen as a 16:9
+screen of its size has it; upright, to the width), and whatever the screen
+shows takes the rest of the height. The web page draws the same band
+(`renderLiveNote`, the `--ln` height moves the slide, the monitor and the
+countdown down) and the notes under the monitor's words. The live note is
+not a quick message: it does not cover the screen, needs no service and
+no paired screen, and does not end with the segment. An older paired
+screen or web page ignores both fields; everything else in the picture is
+exactly as before (a test compares the field with and without notes).
+
+At 1366 x 768 with a service running the pane still fits without
+scrolling: the preview is 256 wide there (it was 336, then 312) to make room
+for the live note's box and the Notice bar under it. With stage notes showing the pane may scroll a little.
+
+### Print or share the plan
+
+**Print or share the plan…** in the plan's menu opens a page: the choices
+(`PlanPrintOptions`: **A4** / **Letter**, **Order of service** / **With
+full words**, **Stage notes** off, **Who leads** on, **Planned times**
+(only when the program loaded has a start time and a row is under one of
+its segments; on the first row of each segment), **Church banner** (the
+banner picture, else the church's name in capitals) and **Large print**
+(half as large again), a name box per row for who leads, **Print**, **Save
+as PDF** and **Share as text**) beside a picture of the page. The choices
+are remembered while the app runs. `planSheet` turns the plan into rows
+(kind, title or "Not chosen yet", the line under it: a song's first line,
+an announcement's first words, a sermon's speaker, a passage's reference),
+`createPlanPdf` lays them out (`pw.MultiPage`, so a long words copy goes
+over pages; it says how many) and the page draws the same sheet in Flutter
+on white paper, with a dashed line where the PDF's pages end. Print uses
+the printer's own page size (`DevicePort.printServicePdf`, as the service
+sheet does); Save as PDF goes through `shareFiles` (the share sheet on
+Android, a Save window on Windows). **Share as text** shows plain text with
+WhatsApp's stars for bold and a **Copy** button (`planShareText`); notes
+are in it only when ticked.
+
+### Program segments
+
+**Program segment…** in a row's menu (while the program loaded has
+segments) puts a row under one by name; the row's grey line starts with
+"Worship · 10:10" (`segmentStartTimes`: the planned start of the first
+segment of that name, counted from when the service started or is set to
+start; no time when neither is known), and a template keeps it. It is a
+label only; nothing moves on with the segment yet.
+
+### Older versions of the app
+
+Saved state is **version 22** when the library holds a template or Today's
+plan uses a slot, a stage note, who leads, a segment or a template's name
+(`LyricsLibrary.usesTemplates`, `TodaysPlanData.usesNew`); a backup is
+**schema 17** and a library file **version 3** when they hold templates
+(the plan is never in a backup). An earlier version refuses them and
+changes nothing, as for 21, 16 and 2. Without any of it everything is
+written as before.
+
+## Pictures as slides (0.41)
+
+From the approved mockup ("Pictures, videos and notices on the screens",
+the Pictures and Standby tabs; video, the scrolling notice and the bottom
+band are not part of this). Code: `lib/domain/slide_picture.dart` (plain
+Dart: the picture, where it goes on a screen, the files' names),
+`lib/lyrics/slide_pictures.dart` (the files on this device, made once;
+where each screen finds them), `lib/lyrics/picture_stage.dart` (how every
+screen draws one), `lib/lyrics/picture_controls.dart` (Fit or Fill, the
+point that stays in view, the three screens, the heavy-file note) and
+`lib/lyrics/picture_editor.dart` (a picture of the Library).
+
+### Data
+
+`SlidePicture`: `id` (`p` and 16 hex letters of the SHA-256 of the kept
+copy, so the same picture added twice is one file and a new picture is a
+new name to every screen), `w` and `h` (the kept copy's size), `fit`
+(`fit`, the default, or `fill`), `sides` (`soft`, the default, or `black`)
+and, with Fill, `fx` and `fy` (0 to 1, the point that stays in view). Each
+choice is left out at its default; an odd value reads as the default, and
+something that is not a picture is not one (the slide then shows its
+words).
+
+- **A picture of the Library** (a **Pictures** tab between Sermons and
+  All, and **+ Picture**, which opens the file window first and the editor
+  with the picture; nothing opens if no file is chosen): `kind: picture`,
+  a name (`title`, the file's name to begin with) and
+  `picture`. Tags, archive, earlier versions, Today's plan, templates,
+  Duplicate, Export and Import work as for any item. It makes one slide
+  (label "Picture"): `kind: announcement`, `title` its name, and `pic`.
+  Its row: "Picture · wide (3:2)" (`slidePictureShape`: square, wide or
+  upright, with 16:9, 3:2, 4:3, 5:4, 2:1 or 21:9 when it is near one).
+- **Picture with caption** (`DeckSlide.picture`): the picture of that
+  layout, kept when the layout changes as words are. The slide carries
+  `pic` beside its `deck`; with no caption its `title` is the item's, so
+  an older screen draws a name rather than nothing.
+- **The Standby picture**: `LyricsLook.standbyPicture` and
+  `standbyPictureName` (the picked file's name), with a sixth Standby
+  choice and a seventh Panic choice, `picture`. With no picture chosen,
+  Picture falls back exactly as Automatic does (logo, sermon title,
+  Welcome), for Standby as for Panic, so the screens are never empty.
+
+### The files
+
+Picked with the app's picker (`DevicePort.pickSlidePicture`: the Windows
+file window or Android's document picker, as the logo and Your picture
+are), decoded at screen size (the codec's sampling, never the whole
+file), made upright and metadata-free, at most 1920 px on its longer side,
+JPEG (PNG when it has see-through parts). Files up to 30 MB and 100
+megapixels are taken (the logo's picker stays at 5 MB). On Windows it is
+Dart (`slidePictureFrom`), on Android `ChurchBanner.readSlidePicture`;
+both also say the picked file's size, for the heavy-file note.
+
+`SlidePictureStore` keeps it in the app's data folder, `slide-pictures/`:
+`<id>.img` (the copy), `<id>-soft.img` (the soft copy: the picture at most
+160 px, blurred and darkened to 55% once, when it is added) and, only when
+the copy is too large for one pairing message, `<id>-pair.img` (at most
+1280 px, then 960, JPEG at the best quality of 82, 70 or 55 that fits).
+**Nothing is blurred or shrunk while a service runs**: a screen draws the
+soft copy stretched over the empty sides and the picture at about the size
+it shows it (`ResizeImage`, the smallest of 256, 512, 1024 or 2048 px that
+covers it), both plain images: no layer, filter or shadow per frame (the
+finish rule, and the owner's 3rd-gen Core i5 with integrated graphics).
+At each start the files of pictures nothing shows any more (not the
+library, its earlier versions or the Standby picture) are removed, but not
+after a saved state that could not be read.
+
+**A heavy file**: a kept copy over 1.2 MB (usually a photo saved as PNG).
+It shows the same on the screens, so it is not refused: the editor says
+so, as the mockup says a heavy video, with **Make it lighter** (JPEG 85,
+see-through parts on black: a new file and id, the choices kept) and
+**Keep it as it is**.
+
+### On the screens
+
+`StageSurface` and `LyricStage` are unchanged in shape: a slide's `pic`
+field (`SlidePicture.toJson`) is drawn by `SlidePictureView` when the
+screen has the file (`stagePicture`), else the slide's words as before.
+
+- **Fit** shows the whole picture centred, its own shape, with the soft
+  copy (or black) where the shapes differ; **Fill** covers the screen,
+  `slidePicturePlace` putting the point in view exactly as CSS's
+  `object-fit: cover` with `object-position` does.
+- A picture of the Library and the Standby picture are full screen: not
+  dimmed, no words; the countdown chip stays when it is on.
+- Picture with caption: a 16:9 box 62% of the width (78% with no
+  caption; of a 16:9 screen's width at most, as the deck's sizes), rounded
+  a little, the picture in it with Fit or Fill, on the slide's background
+  and Dim, and the caption under it at 4.6%.
+
+**How the bytes travel, and the limits:**
+
+| Screen | Gets |
+|---|---|
+| This app (previews, cards, full screen, simulator) | the files in the data folder by id |
+| This computer's second screen (another copy of the app) | `pic.path` and `pic.softPath`, the files' paths |
+| Paired phones and tablets that list the `pictures` feature | a `picture` message `{id, data, soft}` once per connection, before the first snapshot that shows it: the copy when its base64 is at most 360,000 characters, else the `-pair` copy, and the soft copy when both fit in 460,000 (the message holds 512,000 bytes); kept in memory, the 12 most recent |
+| Web screens | `pic` checked by `webLyrics`; the page fetches `/lyrics/slide?id=<id>` (and `<id>-soft`) with its token, only for a picture the library shows |
+
+The Standby picture goes in the `standby` field as `kind: welcome` with
+`pic`: a screen of an older version shows Welcome. **An older paired
+screen or web page** does not know `pic` and draws the slide's words: a
+picture's name, a caption (or the item's title), Welcome. A newer phone
+draws the words too until the picture arrives, then the picture.
+
+### The pane and the Standby section
+
+While a picture is on the screens, **Shape on the screens · Fit · soft
+sides** under the status line opens Fit or Fill below the strip (a pane
+section like the others; Esc closes it). Each change is saved with the
+item (`LyricsController.setShownPicture`, for a picture or the Picture
+with caption slide showing), so every screen changes at once; a drag is
+saved when it ends. The Standby section, with Picture chosen for Standby
+or Panic, has the file (name and shape, **Choose a picture…** or
+**Change…**) and the same Fit or Fill; the note says it is shown as it is,
+not dimmed, with no words.
+
+### Backups and Library files
+
+A backup carries `data.pictures` (id to the kept copy in base64), only
+the pictures the library and the Standby picture show, as many as fit in
+16 MB (smallest first; the export says how many were left out, and a slide
+whose picture is missing shows its words). A restore keeps them as files
+before the library comes back (one whose bytes are not its id is left
+out). **Export the library** carries the pictures its items show, and
+**Import** keeps them first.
+
+### Older versions of the app
+
+Saved state is **version 23**, a backup **schema 18** and a library file
+**version 4** only when pictures are used (`LyricsLibrary.usesPictures`: a
+picture item, a Picture with caption slide with its picture, the Standby
+picture, or Picture chosen for Standby or Panic; for a library file, an
+item that shows one). An earlier version refuses them and changes nothing,
+as for 22, 17 and 3. Without pictures everything is written as before.
+
+### Not in this
+
+Video (the mockup's other half), dragging a picture onto the window,
+cropping or rotating in the app, and more than one Standby picture.
 
 ## Phase split
 

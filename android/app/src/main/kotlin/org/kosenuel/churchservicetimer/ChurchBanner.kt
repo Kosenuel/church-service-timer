@@ -15,15 +15,24 @@ import java.io.ByteArrayOutputStream
 
 /** Imports a private, metadata-free 3:1 copy. The selected original is untouched. */
 object ChurchBanner {
+    /** The picked image as decoded, and the size of the file it came from. */
+    private class Decoded(val image: Bitmap, val sourceWidth: Int, val sourceHeight: Int, val sourceBytes: Int)
+
     /** Reads, checks and decodes the picked image, turned upright. */
-    private fun decodeUpright(context: Context, uri: Uri): Bitmap {
+    private fun decodeUpright(context: Context, uri: Uri): Bitmap = decodeChecked(context, uri, 5_000_000, 40_000_000).image
+
+    /**
+     * Reads, checks and decodes the picked image, turned upright, at most 2400 px on its longer
+     * side: decoded at that size (inSampleSize), never in full.
+     */
+    private fun decodeChecked(context: Context, uri: Uri, maxBytes: Int, maxPixels: Long): Decoded {
         val bytes = ByteArrayOutputStream()
         (context.contentResolver.openInputStream(uri) ?: error("Cannot open selected image")).use { input ->
             val buffer = ByteArray(8192)
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
-                require(bytes.size() + n <= 5_000_000) { "Choose an image no larger than 5 MB." }
+                require(bytes.size() + n <= maxBytes) { "Choose an image no larger than ${maxBytes / 1_000_000} MB." }
                 bytes.write(buffer, 0, n)
             }
         }
@@ -31,7 +40,7 @@ object ChurchBanner {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
         require(bounds.outMimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Choose a JPEG, PNG or WebP image." }
-        require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= 40_000_000) { "Choose an image up to 40 megapixels." }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= maxPixels) { "Choose an image up to ${maxPixels / 1_000_000} megapixels." }
         val orientation = try {
             ExifInterface(ByteArrayInputStream(raw)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
@@ -55,7 +64,7 @@ object ChurchBanner {
         try {
             val image = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true)
             if (image !== decoded) decoded.recycle()
-            return image
+            return Decoded(image, bounds.outWidth, bounds.outHeight, raw.size)
         } catch (e: Throwable) {
             decoded.recycle()
             throw e
@@ -63,13 +72,31 @@ object ChurchBanner {
     }
 
     /** A copy for the logo: upright, metadata-free and at most 1600 px on its longer side. */
-    fun readPhoto(context: Context, uri: Uri): String {
-        val image = decodeUpright(context, uri)
+    fun readPhoto(context: Context, uri: Uri): String = copyOf(decodeUpright(context, uri), 1600)
+
+    /**
+     * A picture for a slide or the Standby screen: upright, metadata-free, at most 1920 px on
+     * its longer side, with the size of the file it came from (for the warning about heavy files).
+     * Files up to 30 MB and 100 megapixels are taken.
+     */
+    fun readSlidePicture(context: Context, uri: Uri, name: String): Map<String, Any> {
+        val d = decodeChecked(context, uri, 30_000_000, 100_000_000)
+        return mapOf(
+            "data" to copyOf(d.image, 1920),
+            "name" to name,
+            "sourceWidth" to d.sourceWidth,
+            "sourceHeight" to d.sourceHeight,
+            "sourceBytes" to d.sourceBytes,
+        )
+    }
+
+    /** [image] at most [most] px on its longer side, as base64 PNG with transparency, else JPEG. Recycles [image]. */
+    private fun copyOf(image: Bitmap, most: Int): String {
         var scaled: Bitmap? = null
         try {
             val longest = maxOf(image.width, image.height)
-            val output = if (longest <= 1600) image else {
-                val factor = 1600f / longest
+            val output = if (longest <= most) image else {
+                val factor = most.toFloat() / longest
                 Bitmap.createScaledBitmap(image, (image.width * factor).toInt().coerceAtLeast(1), (image.height * factor).toInt().coerceAtLeast(1), true).also { scaled = it }
             }
             val encoded = ByteArrayOutputStream()

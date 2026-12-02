@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/domain.dart';
 
@@ -166,6 +167,11 @@ class AppState {
   /// look and where they go. In backups (except Your picture).
   LyricsLibrary lyrics;
 
+  /// The picture files a restored backup carried (id to the kept copy),
+  /// for the restore to put in the app's data folder. Never saved: the
+  /// pictures themselves are files, not saved state.
+  Map<String, Uint8List> restoredPictures = const {};
+
   /// The groups of stage screens, their scenes and which group each
   /// screen of this device is in (see docs/SCREENS-PANEL-DESIGN.md). Null
   /// in data saved before groups, until the app migrates it at start.
@@ -175,8 +181,16 @@ class AppState {
 
   /// The saved scrolling notices and the last choice of how many times and
   /// how fast. In backups. Data from before notices has none and reads as
-  /// the starting notices, so no version change was needed.
+  /// the starting notices.
   NoticeSettings notices;
+
+  /// Whether this holds anything about notices an earlier version would
+  /// lose: saved notices or choices that are not the starting ones, or a
+  /// group whose Shows notices switch is off. Saved state and backups are
+  /// then marked as newer (24 and 19); otherwise nothing is.
+  bool get usesNotices =>
+      !notices.isDefault ||
+      (screens?.groups.any((g) => !g.notices) ?? false);
   AppState(
     this.templates,
     this.defaults,
@@ -351,6 +365,10 @@ class AppState {
         18,
         19,
         20,
+        21,
+        22,
+        23,
+        24,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -599,8 +617,27 @@ class AppState {
     // and Web Screens: an earlier version refuses the saved state and keeps
     // it, rather than saving it back as it was and having the change made
     // again. 20 is 19 while the library holds what an earlier version
-    // would lose (tags, archived items, sections, dates, sets).
-    'version': lyrics.usesNewShape ? 20 : 19,
+    // would lose (tags, archived items, sections, dates, sets), and 21 while
+    // it holds slides made in the slide editor (sermons, announcements of
+    // slides), which a version from before it would lose. 22 while the
+    // library holds service templates or Today's plan uses a slot, a stage
+    // note, who leads or a segment (0.41), which the slide editor's version
+    // would drop. 23 while it shows pictures (a picture item, a Picture
+    // with caption slide with its picture, the Standby picture), which
+    // the templates' version would lose. 24 while notices are in use (saved
+    // notices or choices that are not the starting ones, or a group whose
+    // Shows notices switch is off), which the pictures' version would lose.
+    'version': usesNotices
+        ? 24
+        : lyrics.usesPictures
+        ? 23
+        : lyrics.usesTemplates || (todaysPlan?.usesNew ?? false)
+        ? 22
+        : lyrics.usesSlides
+        ? 21
+        : lyrics.usesNewShape
+        ? 20
+        : 19,
     'appearance': appearance.toJson(),
     'programLibrary': programLibrary.toJson(),
     'programHistory': writeProgramHistory(programHistory),

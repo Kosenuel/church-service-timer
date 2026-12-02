@@ -261,7 +261,45 @@ void main() {
         isNot(contains('notices')),
         reason: 'defaults are not written',
       );
+      expect(json['version'], lessThan(24), reason: 'nothing is marked');
       expect(AppState.fromJson(json).notices.isDefault, isTrue);
+    });
+
+    test('notices in use mark saved state and backups as newer', () async {
+      final c = await app();
+      expect(c.state.usesNotices, isFalse);
+      expect(
+        (jsonDecode(exportBackup(c.state, c.now)) as Map)['schemaVersion'],
+        lessThan(19),
+      );
+      // A saved choice that is not the starting one.
+      await c.notice.setSpeed('fast');
+      expect(c.state.usesNotices, isTrue);
+      // The pictures' version reads saved state up to 23 and backups up to
+      // 18: each refuses these and keeps what it has.
+      expect(c.state.toJson()['version'], 24);
+      expect(
+        (jsonDecode(exportBackup(c.state, c.now)) as Map)['schemaVersion'],
+        19,
+      );
+      final back = AppState.fromJson(
+        jsonDecode(jsonEncode(c.state.toJson())) as Map<String, dynamic>,
+      );
+      expect(back.notices.speed, 'fast');
+      // Back to the starting choice: nothing is marked any more.
+      await c.notice.setSpeed('normal');
+      expect(c.state.toJson()['version'], lessThan(24));
+      // A group with Shows notices off marks them too.
+      await c.screens.setNotices('web', false);
+      expect(c.state.toJson()['version'], 24);
+      expect(
+        (jsonDecode(exportBackup(c.state, c.now)) as Map)['schemaVersion'],
+        19,
+      );
+      final reread = AppState.fromJson(
+        jsonDecode(jsonEncode(c.state.toJson())) as Map<String, dynamic>,
+      );
+      expect(reread.screens!.byId('web')!.notices, isFalse);
     });
 
     test('saved notices and choices are kept with the app state', () async {
@@ -283,7 +321,7 @@ void main() {
       () async {
         final c = await app();
         final plain = jsonDecode(exportBackup(c.state, c.now)) as Map;
-        expect(plain['schemaVersion'], lessThan(16));
+        expect(plain['schemaVersion'], lessThan(19));
         expect(plain['data'], isNot(contains('notices')));
         // A plain backup restores with the starting notices.
         final restoredPlain = importBackup(jsonEncode(plain), c.now);
@@ -294,7 +332,8 @@ void main() {
         await c.notice.saveCurrent();
         await c.notice.removeSaved(0);
         final raw = exportBackup(c.state, c.now);
-        expect((jsonDecode(raw) as Map)['schemaVersion'], 16);
+        // The pictures' version reads backups up to 18: it refuses this.
+        expect((jsonDecode(raw) as Map)['schemaVersion'], 19);
         final restored = importBackup(raw, c.now);
         expect(restored.notices.speed, 'slow');
         expect(restored.notices.saved, c.state.notices.saved);

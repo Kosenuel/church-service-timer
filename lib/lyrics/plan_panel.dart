@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
-import 'package:church_service_timer/lyrics/lyric_editors.dart';
+import 'package:church_service_timer/lyrics/slide_editor.dart';
 import 'package:church_service_timer/lyrics/plan_paste.dart';
+import 'package:church_service_timer/lyrics/plan_print_page.dart';
+import 'package:church_service_timer/lyrics/plan_templates_ui.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/app_menu.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
@@ -39,12 +41,16 @@ void planSay(
 IconData planKindIcon(String kind) => switch (kind) {
   'scripture' => Icons.menu_book_outlined,
   'announcement' => Icons.campaign_outlined,
+  'sermon' => Icons.record_voice_over_outlined,
+  'picture' => Icons.image_outlined,
   _ => Icons.music_note_outlined,
 };
 
 String _kindWords(String kind) => switch (kind) {
   'scripture' => 'Bible passage',
   'announcement' => 'Announcement',
+  'sermon' => 'Sermon',
+  'picture' => 'Picture',
   _ => 'Song',
 };
 
@@ -53,7 +59,7 @@ String _kindWords(String kind) => switch (kind) {
 /// computer). A row's menu holds what is done less often: for a Bible
 /// passage the next verse, the whole chapter and Save to Library, for the
 /// rest Edit, and for all Remove. The panel's own menu, at the top right,
-/// holds Paste the preacher's references, Save as a set and Clear the plan;
+/// holds Paste the preacher's references, Save as a sermon and Clear the plan;
 /// an empty plan keeps a Paste button in view for someone new to it.
 class TodaysPlanPanel extends StatelessWidget {
   final AppController controller;
@@ -98,28 +104,37 @@ class TodaysPlanPanel extends StatelessWidget {
   Future<void> _paste(BuildContext context) =>
       showPlanPasteDialog(context, controller);
 
-  /// The plan's Bible passages, in order, as a set's passages are: those
-  /// found by search, saved ones from the Library and the passages of a
-  /// set. Pasted text from another translation has no verses to keep and
-  /// is left out.
-  static List<LyricItem> planPassages(TodaysPlan plan) => [
+  /// The plan's Bible passages, in order, each a Bible passage slide of a
+  /// sermon: those found by search, saved ones from the Library and the
+  /// Bible passage slides of a sermon in the plan. Pasted text from another
+  /// translation has no verses to keep and is left out.
+  static List<DeckSlide> planPassages(TodaysPlan plan) => [
     for (final e in plan.items)
-      if (!e.inLibrary)
-        e.passage
+      if (e.isPassage)
+        DeckSlide.verse(e.passage)
       else if (plan.libraryItem(e) case final i?)
-        if (i.kind == 'set')
-          ...i.passages
+        if (i.kind == 'sermon')
+          ...i.deck.where((s) => s.layout == 'verse')
         else if (i.kind == 'scripture' && i.verses.isNotEmpty)
-          i,
+          DeckSlide.verse(i),
   ];
 
-  Future<void> _saveSet(BuildContext context, TodaysPlan plan) async {
-    await LibraryActions(context, controller).saveSet(planPassages(plan));
+  Future<void> _saveSermon(BuildContext context, TodaysPlan plan) async {
+    await LibraryActions(context, controller).saveSermon(planPassages(plan));
   }
 
-  /// The panel's menu: Paste the preacher's references, Save as a set (while
-  /// the plan has a Bible passage to keep) and Clear the plan.
+  Future<void> _templates(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ServiceTemplatesPage(app: controller),
+    ),
+  );
+
+  /// The panel's menu: Start from a template, Save this plan as a template,
+  /// Service templates, Paste the preacher's references, Save as a sermon
+  /// (while the plan has a Bible passage to keep), Print or share the plan
+  /// and Clear the plan.
   Widget _planMenu(BuildContext context, TodaysPlan plan) {
+    final templates = controller.state.lyrics.templates;
     return PopupMenuButton<String>(
       key: const ValueKey('plan-menu'),
       tooltip: 'The plan’s menu',
@@ -134,15 +149,40 @@ class TodaysPlanPanel extends StatelessWidget {
       ),
       onSelected: (v) {
         switch (v) {
+          case 'start':
+            unawaited(showStartTemplateDialog(context, controller));
+          case 'save-template':
+            unawaited(showSaveTemplateDialog(context, controller));
+          case 'templates':
+            unawaited(_templates(context));
+          case 'print':
+            unawaited(openPlanPrint(context, controller));
           case 'paste':
             unawaited(_paste(context));
-          case 'set':
-            unawaited(_saveSet(context, plan));
+          case 'sermon':
+            unawaited(_saveSermon(context, plan));
           case 'clear':
             _clear(context, plan);
         }
       },
       itemBuilder: (ctx) => appMenuEntries<String>(ctx, [
+        if (templates.isNotEmpty)
+          const AppMenuAction(
+            'start',
+            'Start from a template…',
+            key: ValueKey('plan-start-template'),
+          ),
+        const AppMenuAction(
+          'save-template',
+          'Save this plan as a template…',
+          key: ValueKey('plan-save-template'),
+        ),
+        if (templates.isNotEmpty)
+          const AppMenuAction(
+            'templates',
+            'Service templates…',
+            key: ValueKey('plan-templates'),
+          ),
         const AppMenuAction(
           'paste',
           'Paste the preacher’s references…',
@@ -150,10 +190,15 @@ class TodaysPlanPanel extends StatelessWidget {
         ),
         if (planPassages(plan).isNotEmpty)
           const AppMenuAction(
-            'set',
-            'Save as a set',
-            key: ValueKey('plan-save-set'),
+            'sermon',
+            'Save as a sermon…',
+            key: ValueKey('plan-save-sermon'),
           ),
+        const AppMenuAction(
+          'print',
+          'Print or share the plan…',
+          key: ValueKey('plan-print'),
+        ),
         const AppMenuAction(
           'clear',
           'Clear the plan',
@@ -178,6 +223,7 @@ class TodaysPlanPanel extends StatelessWidget {
         final colors = appColors(context);
         final items = plan.items;
         final upNext = plan.nextUp();
+        final templates = controller.state.lyrics;
         final body = Column(
           key: const ValueKey('todays-plan'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -200,6 +246,9 @@ class TodaysPlanPanel extends StatelessWidget {
               ),
             ),
             if (plan.offersClear) _StaleNote(plan: plan, enabled: enabled),
+            if (items.isNotEmpty &&
+                (plan.from.isNotEmpty || plan.emptySlots.isNotEmpty))
+              _FromLine(plan: plan),
             if (showNext && items.isNotEmpty) ...[
               PlanNextButton(
                 controller: controller,
@@ -212,22 +261,52 @@ class TodaysPlanPanel extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Nothing in today’s plan yet. Add songs and announcements with the plus button on their Library rows, and Bible passages from the search box. Or paste the preacher’s references.',
+                  templates.isEmpty
+                      ? 'Nothing in today’s plan yet. Add songs and announcements with the plus button on their Library rows, and Bible passages from the search box. Or paste the preacher’s references.'
+                      : 'Nothing in today’s plan yet. Start from a template, add songs with the plus button on their Library rows, or paste the preacher’s references.',
                   key: const ValueKey('plan-empty'),
                   style: TextStyle(color: colors.muted, fontSize: 13),
                 ),
               ),
-              // Once there is a plan the menu at the top right has this; an
-              // empty plan keeps it in view, for someone who has not found
-              // the menu yet.
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  key: const ValueKey('plan-paste'),
-                  onPressed: enabled ? () => _paste(context) : null,
-                  icon: const Icon(Icons.content_paste, size: 18),
-                  label: const Text('Paste the preacher’s references'),
-                ),
+              // Once there is a plan the menu at the top right has these; an
+              // empty plan keeps them in view, for someone who has not found
+              // the menu yet. The default template is offered first, never
+              // applied by itself.
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (templates.defaultTemplate case final t?)
+                    FilledButton(
+                      key: const ValueKey('plan-start-default'),
+                      onPressed: enabled
+                          ? () => startPlanFrom(context, controller, t)
+                          : null,
+                      child: Text(
+                        'Start from ${t.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  if (templates.templates.isNotEmpty)
+                    OutlinedButton(
+                      key: const ValueKey('plan-start-template'),
+                      onPressed: enabled
+                          ? () => showStartTemplateDialog(context, controller)
+                          : null,
+                      child: Text(
+                        templates.defaultTemplate == null
+                            ? 'Start from a template…'
+                            : 'Other templates…',
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('plan-paste'),
+                    onPressed: enabled ? () => _paste(context) : null,
+                    icon: const Icon(Icons.content_paste, size: 18),
+                    label: const Text('Paste the preacher’s references'),
+                  ),
+                ],
               ),
             ] else
               _capped(
@@ -262,6 +341,50 @@ class TodaysPlanPanel extends StatelessWidget {
         );
         return bare ? body : AppPanel(child: body);
       },
+    );
+  }
+}
+
+/// "From Sunday morning · 2 slots are still empty": the template the plan
+/// was started from, and the slots not filled yet (which are skipped by
+/// Next in plan, as there is nothing to show).
+class _FromLine extends StatelessWidget {
+  final TodaysPlan plan;
+  const _FromLine({required this.plan});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = appColors(context);
+    final empty = plan.emptySlots.length;
+    return Padding(
+      key: const ValueKey('plan-from'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text.rich(
+        TextSpan(
+          style: TextStyle(color: colors.muted, fontSize: 12),
+          children: [
+            if (plan.from.isNotEmpty) ...[
+              const TextSpan(text: 'From '),
+              TextSpan(
+                text: plan.from,
+                style: TextStyle(
+                  color: colors.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (plan.from.isNotEmpty && empty > 0) const TextSpan(text: ' · '),
+            if (empty > 0)
+              TextSpan(
+                text: empty == 1
+                    ? '1 slot is still empty'
+                    : '$empty slots are still empty',
+                style: TextStyle(color: colors.warning),
+              ),
+          ],
+        ),
+        maxLines: 2,
+      ),
     );
   }
 }
@@ -387,15 +510,7 @@ class PlanRow extends StatelessWidget {
 
   /// Opens the Library item's editor, as Edit on the Slides page does.
   Future<void> _edit(BuildContext context, LyricItem item) async {
-    final saved = await Navigator.of(context).push<LyricItem>(
-      MaterialPageRoute(
-        builder: (_) => LyricEditorPage(
-          controller: controller,
-          item: item,
-          kind: item.kind,
-        ),
-      ),
-    );
+    final saved = await openLyricEditor(context, controller, item: item);
     if (saved != null) {
       controller.lyrics.selectedId = saved.id;
       controller.notifyChanged();
@@ -406,8 +521,30 @@ class PlanRow extends StatelessWidget {
   /// suggestion from the listener, why it is there instead.
   String _detail(LyricItem? item) {
     final mode = controller.lyrics.look.versesPerSlide;
-    if (entry.inLibrary) return item?.summaryFor(mode) ?? '';
+    if (entry.isEmptySlot) return '${entry.slotLabel} · not chosen yet';
+    // A filled slot says which: "Worship song 2 · Joseph Scriven · 3 slides".
+    final slot = entry.slot.isEmpty ? '' : '${entry.slot} · ';
+    if (entry.inLibrary) {
+      // A sermon says what it is: "Sermon · Pastor Samuel · 9 slides".
+      return slot +
+          (item?.kind == 'sermon'
+              ? 'Sermon · ${item!.summaryFor(mode)}'
+              : item?.summaryFor(mode) ?? '');
+    }
     return entry.preview;
+  }
+
+  Future<void> _choose(BuildContext context) =>
+      showChooseForSlotDialog(context, controller, entry);
+
+  void _emptySlot(BuildContext context) {
+    final before = entry;
+    plan.emptySlot(entry.number);
+    planSay(
+      context,
+      'Emptied the slot “${entry.slotLabel}”.',
+      undo: () => plan.restoreRow(before),
+    );
   }
 
   /// Why a passage is in the plan, when it was not just searched for.
@@ -435,6 +572,7 @@ class PlanRow extends StatelessWidget {
     required LyricItem? item,
     required bool moves,
   }) {
+    final segments = programSegmentNames(controller.state.session).isNotEmpty;
     return PopupMenuButton<String>(
       key: ValueKey('plan-more-${entry.number}'),
       tooltip: 'More for “$title”',
@@ -461,6 +599,16 @@ class PlanRow extends StatelessWidget {
             unawaited(_save(context));
           case 'edit':
             if (item != null) unawaited(_edit(context, item));
+          case 'choose':
+            unawaited(_choose(context));
+          case 'unfill':
+            _emptySlot(context);
+          case 'notes':
+            unawaited(showStageNotesDialog(context, controller, entry));
+          case 'lead':
+            unawaited(showWhoLeadsDialog(context, controller, entry));
+          case 'segment':
+            unawaited(showSegmentDialog(context, controller, entry));
           case 'remove':
             _remove(context, title);
         }
@@ -480,7 +628,25 @@ class PlanRow extends StatelessWidget {
             key: ValueKey('plan-down-${entry.number}'),
           ),
         ],
-        if (!entry.inLibrary) ...[
+        if (entry.isEmptySlot)
+          AppMenuAction(
+            'choose',
+            '${chooseWords(entry.slotKind)}…',
+            key: ValueKey('plan-choose-menu-${entry.number}'),
+          )
+        else if (entry.slotKind.isNotEmpty) ...[
+          AppMenuAction(
+            'choose',
+            'Change ${planKindName(entry.slotKind).toLowerCase()}…',
+            key: ValueKey('plan-change-${entry.number}'),
+          ),
+          AppMenuAction(
+            'unfill',
+            'Empty this slot',
+            key: ValueKey('plan-unfill-${entry.number}'),
+          ),
+        ],
+        if (entry.isPassage) ...[
           AppMenuAction(
             'next',
             '+ next verse',
@@ -504,6 +670,23 @@ class PlanRow extends StatelessWidget {
             key: ValueKey('plan-edit-${entry.number}'),
           ),
         AppMenuAction(
+          'notes',
+          entry.hasNotes ? 'Stage notes…' : 'Stage note…',
+          enabled: !entry.isEmptySlot,
+          key: ValueKey('plan-notes-${entry.number}'),
+        ),
+        AppMenuAction(
+          'lead',
+          'Who leads…',
+          key: ValueKey('plan-lead-${entry.number}'),
+        ),
+        if (segments || entry.segment.isNotEmpty)
+          AppMenuAction(
+            'segment',
+            'Program segment…',
+            key: ValueKey('plan-segment-${entry.number}'),
+          ),
+        AppMenuAction(
           'remove',
           'Remove from the plan',
           destructive: true,
@@ -520,7 +703,10 @@ class PlanRow extends StatelessWidget {
     final title = plan.titleOf(entry);
     final onScreens = plan.isOnScreens(entry);
     final done = entry.shown && !onScreens;
-    final kind = item?.kind ?? 'scripture';
+    final empty = entry.isEmptySlot;
+    final kind =
+        item?.kind ??
+        (entry.slotKind.isNotEmpty ? entry.slotKind : 'scripture');
     final status = onScreens
         ? 'On the screens'
         : done
@@ -576,16 +762,54 @@ class PlanRow extends StatelessWidget {
             ),
     );
 
-    final greyText = Text(
-      grey,
-      key: source == null ? null : ValueKey('plan-source-${entry.number}'),
-      maxLines: lines,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 12,
-        color: onScreens ? colors.accent : colors.muted,
-      ),
+    // In front of the grey line: the program segment (with its time when
+    // the program loaded has it) and a mark when the row has a stage note.
+    final time = entry.segment.isEmpty
+        ? null
+        : segmentStartTimes(
+            controller.state.session,
+            controller.state.clockFormat,
+          )[entry.segment];
+    final greyStyle = TextStyle(
+      fontSize: 12,
+      color: onScreens ? colors.accent : colors.muted,
     );
+    final greyKey = source == null
+        ? null
+        : ValueKey('plan-source-${entry.number}');
+    // Plain words when there is nothing in front of them.
+    final greyText = entry.segment.isEmpty && !entry.hasNotes
+        ? Text(
+            grey,
+            key: greyKey,
+            maxLines: lines,
+            overflow: TextOverflow.ellipsis,
+            style: greyStyle,
+          )
+        : Text.rich(
+            TextSpan(
+              children: [
+                if (entry.segment.isNotEmpty)
+                  TextSpan(
+                    text: '${[entry.segment, ?time].join(' · ')} · ',
+                    style: TextStyle(
+                      color: colors.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (entry.hasNotes)
+                  TextSpan(
+                    text: '✎ Note · ',
+                    style: TextStyle(color: colors.warning),
+                  ),
+                TextSpan(text: grey),
+              ],
+            ),
+            key: greyKey,
+            maxLines: lines,
+            overflow: TextOverflow.ellipsis,
+            style: greyStyle,
+          );
 
     Widget moveButton({required bool up}) => IconButton(
       key: ValueKey('plan-${up ? 'up' : 'down'}-${entry.number}'),
@@ -608,7 +832,19 @@ class PlanRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
-    final send = done
+    final send = empty
+        ? OutlinedButton(
+            key: ValueKey('plan-choose-${entry.number}'),
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: enabled ? () => _choose(context) : null,
+            child: Text('Choose', semanticsLabel: chooseWords(entry.slotKind)),
+          )
+        : done
         ? FilledButton.tonal(
             key: ValueKey('plan-send-${entry.number}'),
             style: sendStyle,
@@ -627,7 +863,7 @@ class PlanRow extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            '${index + 1} of $count, ${_kindWords(kind)}, $title${status == null ? '' : ', $status'}${isNext ? ', next in the plan' : ''}',
+            '${index + 1} of $count, ${_kindWords(kind)}, $title${empty ? ', not chosen yet' : ''}${status == null ? '' : ', $status'}${isNext ? ', next in the plan' : ''}',
         child: RowDrag(
           index: index,
           enabled: enabled,
@@ -638,7 +874,11 @@ class PlanRow extends StatelessWidget {
               color: onScreens ? colors.accent.withValues(alpha: .14) : null,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: onScreens ? colors.accent : colors.border,
+                color: onScreens
+                    ? colors.accent
+                    : empty
+                    ? colors.accent.withValues(alpha: .45)
+                    : colors.border,
               ),
             ),
             child: LayoutBuilder(
@@ -691,7 +931,7 @@ class PlanRow extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              title,
+                              empty ? chooseWords(entry.slotKind) : title,
                               maxLines: lines,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

@@ -98,10 +98,12 @@ void main() {
       testOn('announcement fields clear and retype', (t) async {
         final c = await openLyrics(t, size: const Size(1366, 900));
         await openNew(t, 'lyrics-add-announcement');
+        // The slide editor: the title, and its first slide's words.
         for (final k in [
-          'lyrics-editor-title',
-          'lyrics-editor-words',
-          'lyrics-editor-detail',
+          'slide-editor-item-title',
+          'slide-field-heading',
+          'slide-field-text',
+          'slide-field-sub',
         ]) {
           await t.enterText(field(k), 'Something to clear');
           await clearAndRetype(t, k, 'Fresh ${k.split('-').last}');
@@ -133,7 +135,7 @@ void main() {
         expect(c.lyrics.showing, isTrue);
         final index = c.lyrics.index;
         await openNew(t, 'lyrics-add-announcement');
-        await t.tap(field('lyrics-editor-words'));
+        await t.tap(field('slide-field-text'));
         await t.pump();
         await t.sendKeyEvent(LogicalKeyboardKey.keyB, character: 'b');
         await t.sendKeyEvent(LogicalKeyboardKey.space, character: ' ');
@@ -186,7 +188,7 @@ void main() {
         // On Windows a key the app handles never reaches the text field.
         await openLyrics(t, size: const Size(1366, 900));
         await openNew(t, 'lyrics-add-announcement');
-        await t.tap(field('lyrics-editor-words'));
+        await t.tap(field('slide-field-text'));
         await t.pump();
         final h = t.state<HomeState>(find.byType(Home, skipOffstage: false));
         for (final (key, phys, ch) in [

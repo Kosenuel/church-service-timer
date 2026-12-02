@@ -28,17 +28,31 @@ class _StageSurfaceState extends State<StageSurface> {
   Json get data => widget.data;
   bool get stale => widget.stale;
 
-  /// Keeps the notice's band running when a cue comes or goes and the band
-  /// moves to another place in the picture.
+  /// Keeps the notice's band running when a cue comes or goes, or the live
+  /// note, and the band moves to another place in the picture.
   final _noticeKey = GlobalKey();
 
   @override
-  Widget build(BuildContext context) => DefaultTextStyle.merge(
-    style: const TextStyle(fontFamily: stageFontFamily),
-    child: LayoutBuilder(
-      builder: (context, space) => picture(context, _noticeFor(space.biggest)),
-    ),
-  );
+  Widget build(BuildContext context) {
+    // The live note goes across the top of whatever the screen shows, which
+    // gives up that much height. The notice is sized by the whole screen, so
+    // it keeps its size when a live note comes or goes.
+    final note = data['stageSharing'] == false ? null : stageLiveNote(data);
+    return DefaultTextStyle.merge(
+      style: const TextStyle(fontFamily: stageFontFamily),
+      child: LayoutBuilder(
+        builder: (context, space) {
+          final notice = _noticeFor(space.biggest);
+          final picture = Builder(
+            builder: (context) => this.picture(context, notice),
+          );
+          return note == null
+              ? picture
+              : LiveNoteFrame(note: note, stale: stale, child: picture);
+        },
+      ),
+    );
+  }
 
   /// The scrolling notice this screen is told to run, with the room it
   /// takes, or null: none sent (or an older host), the screen is not being
@@ -641,4 +655,86 @@ class RichStageMessage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The live note across the top of a stage screen: a gold band with "FROM
+/// THE OPERATOR" over the note, at most two lines, sized to the screen (as
+/// a 16:9 screen of its size would have it). [child] has the rest of the
+/// height. Drawn once per picture, nothing animates.
+class LiveNoteFrame extends StatelessWidget {
+  final String note;
+  final bool stale;
+  final Widget child;
+  const LiveNoteFrame({
+    super.key,
+    required this.note,
+    required this.child,
+    this.stale = false,
+  });
+
+  static const gold = Color(0xfff3c56b), ink = Color(0xff2a1e00);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final w = box.maxWidth.isFinite ? box.maxWidth : 1280.0;
+      final h = box.maxHeight.isFinite ? box.maxHeight : w * 9 / 16;
+      // Upright (a phone on a stand) the words are as wide as the screen
+      // allows, larger for its width than on a wide screen.
+      final size = (h > w * 1.1 ? w * .07 : math.min(w, h * 16 / 9) * .042)
+          .clamp(14.0, 72.0)
+          .toDouble();
+      final band = Container(
+        key: const ValueKey('live-note'),
+        width: double.infinity,
+        color: stale ? gold.withValues(alpha: .7) : gold,
+        padding: EdgeInsets.fromLTRB(
+          size * .7,
+          size * .35,
+          size * .7,
+          size * .4,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'FROM THE OPERATOR',
+              textScaler: TextScaler.noScaling,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: stageFontFamily,
+                color: ink.withValues(alpha: .75),
+                fontSize: size * .45,
+                fontWeight: FontWeight.w700,
+                letterSpacing: size * .05,
+                height: 1.2,
+              ),
+            ),
+            Text(
+              note,
+              key: const ValueKey('live-note-text'),
+              textScaler: TextScaler.noScaling,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: stageFontFamily,
+                color: ink,
+                fontSize: size,
+                fontWeight: FontWeight.w700,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          band,
+          Expanded(child: child),
+        ],
+      );
+    },
+  );
 }

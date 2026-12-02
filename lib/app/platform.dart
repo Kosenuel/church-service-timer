@@ -159,6 +159,30 @@ abstract class DevicePort {
   /// Picks a plain-text file of song words: `{name, content}`, or null.
   Future<Map<String, dynamic>?> pickTextFile() async => null;
 
+  /// Picks a picture for a slide or the Standby screen: decoded at screen
+  /// size (never in full), upright, metadata-free and at most
+  /// [slidePictureLongest] px on its longer side, as base64 JPEG (PNG when
+  /// it has see-through parts). `{data, name, sourceWidth, sourceHeight,
+  /// sourceBytes}`, or null when nothing was picked. Files up to
+  /// [slidePictureSourceBytes] are taken.
+  Future<Json?> pickSlidePicture() async => null;
+
+  /// The picture files of slides and the Standby screen, kept with the
+  /// app's data on this device by name ([slidePictureFile] and the like).
+  /// Here, in memory only, as tests and devices without storage need.
+  final Map<String, Uint8List> _pictureFiles = {};
+  Future<void> savePictureFile(String name, Uint8List bytes) async =>
+      _pictureFiles[name] = bytes;
+  Future<Uint8List?> loadPictureFile(String name) async => _pictureFiles[name];
+  Future<void> deletePictureFile(String name) async =>
+      _pictureFiles.remove(name);
+  Future<List<String>> pictureFiles() async => _pictureFiles.keys.toList();
+
+  /// The folder the picture files are in, for the screens of this device
+  /// (the second screen is another copy of the app) to read them by path;
+  /// null when they are not files.
+  Future<String?> pictureFolder() async => null;
+
   /// Opens an https web page in the phone's browser; false if none could.
   Future<bool> openWebPage(String url) async => false;
 
@@ -505,6 +529,49 @@ class AndroidPort extends DevicePort with LocalNetworkPairing {
 
   @override
   Future<String?> lyricPicturePath() async => (await _lyricPictureFile()).path;
+
+  @override
+  Future<Json?> pickSlidePicture() async {
+    final result = await channel.invokeMethod<Map>('pickSlidePicture');
+    return result == null ? null : Map<String, dynamic>.from(result);
+  }
+
+  Future<Directory> _pictureDir() async {
+    final dir = Directory(
+      '${(await getApplicationSupportDirectory()).path}/slide-pictures',
+    );
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  @override
+  Future<void> savePictureFile(String name, Uint8List bytes) async {
+    final dir = await _pictureDir();
+    final next = File('${dir.path}/$name.part');
+    await next.writeAsBytes(bytes, flush: true);
+    await next.rename('${dir.path}/$name');
+  }
+
+  @override
+  Future<Uint8List?> loadPictureFile(String name) async {
+    final f = File('${(await _pictureDir()).path}/$name');
+    return await f.exists() ? f.readAsBytes() : null;
+  }
+
+  @override
+  Future<void> deletePictureFile(String name) async {
+    final f = File('${(await _pictureDir()).path}/$name');
+    if (await f.exists()) await f.delete();
+  }
+
+  @override
+  Future<List<String>> pictureFiles() async => [
+    for (final e in (await _pictureDir()).listSync())
+      if (e is File && !e.path.endsWith('.part')) e.uri.pathSegments.last,
+  ];
+
+  @override
+  Future<String?> pictureFolder() async => (await _pictureDir()).path;
   @override
   Future<Map<String, dynamic>?> pickTextFile() async {
     final result = await channel.invokeMethod<Map>('pickText');

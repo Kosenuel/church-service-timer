@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:church_service_timer/app/controller.dart';
+import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/desktop_live.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
@@ -9,11 +10,15 @@ import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
+import 'package:church_service_timer/lyrics/live_note_parts.dart';
+import 'package:church_service_timer/lyrics/picture_controls.dart';
+import 'package:church_service_timer/lyrics/picture_stage.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/screens_now_parts.dart';
 import 'package:church_service_timer/screens/notice_bar.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/scripture_search_ui.dart';
+import 'package:church_service_timer/lyrics/slide_editor.dart';
 import 'package:church_service_timer/lyrics/slides_parts.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/main.dart';
@@ -210,11 +215,20 @@ class _LyricsPanelState extends State<LyricsPanel>
   final _search = TextEditingController();
 
   /// The Library's tabs, in the order they show.
-  static const _tabs = ['song', 'scripture', 'announcement', 'all'];
+  static const _tabs = [
+    'song',
+    'scripture',
+    'announcement',
+    'sermon',
+    'picture',
+    'all',
+  ];
   static const _tabNames = {
     'song': 'Songs',
     'scripture': 'Bible verses',
     'announcement': 'Announcements',
+    'sermon': 'Sermons',
+    'picture': 'Pictures',
     'all': 'All',
   };
 
@@ -358,15 +372,12 @@ class _LyricsPanelState extends State<LyricsPanel>
     String kind = 'song',
     bool pasted = false,
   ]) async {
-    final saved = await Navigator.of(context).push<LyricItem>(
-      MaterialPageRoute(
-        builder: (_) => LyricEditorPage(
-          controller: c,
-          item: item,
-          kind: item?.kind ?? kind,
-          pasted: pasted,
-        ),
-      ),
+    final saved = await openLyricEditor(
+      context,
+      c,
+      item: item,
+      kind: kind,
+      pasted: pasted,
     );
     if (saved != null && mounted)
       setState(() => c.lyrics.selectedId = saved.id);
@@ -700,7 +711,7 @@ class _LyricsPanelState extends State<LyricsPanel>
             canSet: ticked.any(
               (i) =>
                   (i.kind == 'scripture' && i.verses.isNotEmpty) ||
-                  i.kind == 'set',
+                  i.kind == 'sermon',
             ),
             onAction: (a) => unawaited(_bulk(a, ticked)),
           ),
@@ -720,13 +731,13 @@ class _LyricsPanelState extends State<LyricsPanel>
       'delete' => await a.delete(items),
       'tag' => await a.addTag(items),
       'plan' => a.toPlan(items),
-      'set' =>
-        await a.saveSet([
+      'sermon' =>
+        await a.saveSermon([
               for (final i in items)
-                if (i.kind == 'set')
-                  ...i.passages
+                if (i.kind == 'sermon')
+                  ...i.deck
                 else if (i.kind == 'scripture' && i.verses.isNotEmpty)
-                  i,
+                  DeckSlide.verse(i),
             ]) !=
             null,
       'export' => await () async {
@@ -737,7 +748,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     };
     // Done with these rows: a new change starts from a clean slate. A tag
     // or the plan leaves them ticked, for another change to the same rows.
-    if (done && const {'duplicate', 'delete', 'set'}.contains(action)) {
+    if (done && const {'duplicate', 'delete', 'sermon'}.contains(action)) {
       browse.stopSelecting();
     }
   }
@@ -1017,21 +1028,28 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   /// What an empty tab says: what goes there and how to add one.
   String _emptyTab() {
-    if (c.lyrics.library.isEmpty) {
+    if (c.lyrics.library.items.isEmpty) {
       return switch (_kind) {
         'song' =>
           'No songs yet. Add one with + Song; it stays here for every service.',
         'scripture' =>
           'No Bible verses saved yet. Search the Bible above and send or save a passage; it stays here for every service.',
         'announcement' => 'No announcements yet. Add one with + Announcement.',
+        'sermon' =>
+          'No sermons yet. Add one with + Sermon, or make one from today’s plan with Save as a sermon.',
+        'picture' =>
+          'No pictures yet. Add one with + Picture: a poster, a photo of the church, a welcome slide.',
         _ =>
-          'Nothing stored yet. Add a song or an announcement, or find Bible verses in the search box; they stay here for every service.',
+          'Nothing stored yet. Add a song, an announcement or a sermon, or find Bible verses in the search box; they stay here for every service.',
       };
     }
     return switch (_kind) {
       'song' => 'No songs yet. Add one with + Song.',
       'scripture' =>
         'No Bible verses saved yet. Search the Bible above and save a passage from today’s plan, or paste one from another translation.',
+      'sermon' =>
+        'No sermons yet. Add one with + Sermon, or make one from today’s plan with Save as a sermon.',
+      'picture' => 'No pictures yet. Add one with + Picture.',
       _ => 'No announcements yet. Add one with + Announcement.',
     };
   }
@@ -1109,8 +1127,9 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
-  /// + Song and + Announcement in one quiet row. King James passages are
-  /// found and saved from the search box, so there is no button for them.
+  /// + Song, + Announcement and + Sermon in one quiet row. King James
+  /// passages are found and saved from the search box, so there is no
+  /// button for them.
   Widget _addRow() => SlidesAddRow(
     buttons: [
       SlidesAdd(
@@ -1123,9 +1142,23 @@ class _LyricsPanelState extends State<LyricsPanel>
       SlidesAdd(
         'lyrics-add-announcement',
         '+ Announcement',
-        '+ Notice',
+        '+ Announce',
         'Add an announcement',
         enabled ? () => _edit(null, 'announcement') : null,
+      ),
+      SlidesAdd(
+        'lyrics-add-sermon',
+        '+ Sermon',
+        '+ Sermon',
+        'Add a sermon',
+        enabled ? () => _edit(null, 'sermon') : null,
+      ),
+      SlidesAdd(
+        'lyrics-add-picture',
+        '+ Picture',
+        '+ Picture',
+        'Add a picture',
+        enabled ? () => _edit(null, 'picture') : null,
       ),
     ],
   );
@@ -1320,7 +1353,7 @@ class _LyricsPanelState extends State<LyricsPanel>
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(
-          c.lyrics.library.isEmpty
+          c.lyrics.library.items.isEmpty
               ? 'Add a song to see its slides here.'
               : 'Choose something from the library to see its slides.',
           style: TextStyle(color: colors.muted),
@@ -1329,8 +1362,15 @@ class _LyricsPanelState extends State<LyricsPanel>
     }
     final l = c.lyrics;
     final slides = l.slidesOf(item);
-    final live = l.item?.id == item.id ? l.index : null;
-    final next = live == null ? 0 : live + 1;
+    // One card per slide: the steps of points shown one at a time are one
+    // slide, drawn with all its points; a tap starts it from its heading.
+    final starts = LyricsController.slideStarts(slides);
+    final at = l.item?.id == item.id ? l.index : null;
+    final live = at == null ? null : LyricsController.slideStart(slides, at);
+    final after = at == null ? 0 : at + 1;
+    final next = after < slides.length
+        ? LyricsController.slideStart(slides, after)
+        : null;
     // Showing a verse beyond the passage, there is no next slide to mark.
     final beyond = l.beyond && l.item?.id == item.id;
     return LayoutBuilder(
@@ -1338,22 +1378,30 @@ class _LyricsPanelState extends State<LyricsPanel>
         final count = columns ?? math.max(1, (space.maxWidth / 170).floor());
         const gap = 8.0;
         final width = (space.maxWidth - gap * (count - 1)) / count;
-        Widget card(int i) => LyricSlideCard(
-          key: ValueKey('lyrics-slide-$i'),
-          slide: slides[i],
-          number: i + 1,
-          live: i == live,
-          next: i == next && !(l.black && live == null) && !beyond,
-          onTap: enabled
-              ? () {
-                  _takeKeys();
-                  l.show(item.id, i);
-                }
-              : null,
-        );
+        Widget card(int n) {
+          final i = starts[n];
+          final whole = n + 1 < starts.length
+              ? starts[n + 1] - 1
+              : slides.length - 1;
+          return LyricSlideCard(
+            key: ValueKey('lyrics-slide-$i'),
+            slide: slides[whole],
+            number: n + 1,
+            live: i == live,
+            next:
+                i == next && i != live && !(l.black && live == null) && !beyond,
+            onTap: enabled
+                ? () {
+                    _takeKeys();
+                    l.show(item.id, i);
+                  }
+                : null,
+          );
+        }
+
         return LyricSlideRows(
           key: const ValueKey('lyrics-slides'),
-          count: slides.length,
+          count: starts.length,
           columns: count,
           width: width,
           gap: gap,
@@ -1470,9 +1518,11 @@ class _LyricsPanelState extends State<LyricsPanel>
     // A Bible slide says what was asked for and what is showing, as the
     // screens' footer does.
     final scripture = slide != null && slide.passage.isNotEmpty;
+    // Counted in slides: the steps of points shown one at a time are one.
+    final starts = LyricsController.slideStarts(slides);
     final position =
-        !l.black && item != null && index != null && slides.length > 1
-        ? '${index + 1} of ${slides.length}'
+        !l.black && item != null && index != null && starts.length > 1
+        ? '${starts.indexOf(LyricsController.slideStart(slides, index)) + 1} of ${starts.length}'
         : '';
     // Cleared or panicked, with a standby screen drawn (Countdown is the
     // timer as it always was).
@@ -1487,7 +1537,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         : on
         ? '${scripture ? '${item!.title} · ${slide.shown}' : l.statusLine}$nowhere'
         : standby
-        ? '${l.panicking ? 'Panic' : 'Standby'} · ${standbyChoices[l.standbyKind]}$nowhere'
+        ? '${l.panicking ? 'Panic' : 'Standby'} · ${standbyChoices[l.standbyKind]}${l.standbyKind == 'picture' && l.look.standbyPictureName.isNotEmpty ? ' · ${l.look.standbyPictureName}' : ''}$nowhere'
         : c.state.session.active
         ? 'Showing the countdown'
         : 'No slide on the screens';
@@ -1501,6 +1551,33 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
+  /// Under the status line while a picture is up: how it meets the
+  /// screens' shapes, which opens Shape on the screens below the strip.
+  Widget _shapeLink() {
+    final l = c.lyrics, p = l.shownPicture!, colors = appColors(context);
+    final open = l.paneSection == 'shape';
+    final what = p.fills
+        ? 'Fill'
+        : 'Fit · ${p.sides == 'soft' ? 'soft sides' : 'black sides'}';
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const ValueKey('lyrics-shape-open'),
+        onPressed: enabled ? () => l.togglePaneSection('shape') : null,
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          foregroundColor: colors.text,
+        ),
+        icon: Icon(open ? Icons.expand_less : Icons.expand_more, size: 18),
+        label: Text(
+          'Shape on the screens · $what',
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
+    );
+  }
+
   /// The slide marks under the picture: one for each slide of what is on
   /// the screens, or of what is chosen in the Library.
   Widget _marks() {
@@ -1508,18 +1585,28 @@ class _LyricsPanelState extends State<LyricsPanel>
     final item = l.item ?? selected;
     final slides = item == null ? const <LyricSlide>[] : l.slidesOf(item);
     final live = l.slide != null && !l.black;
+    // One mark a slide: the steps of points shown one at a time are one.
+    final starts = LyricsController.slideStarts(slides);
+    final lit = live && l.index != null && l.item?.id == item?.id
+        ? starts.indexOf(LyricsController.slideStart(slides, l.index!))
+        : null;
+    String name(int i) {
+      final s = slides[i];
+      final label = s.steps > 1
+          ? s.label.replaceFirst(RegExp(r' · points to come$'), '')
+          : s.label;
+      return label.isEmpty ? 'Slide ${i + 1}' : label;
+    }
+
     return SlideMarks(
-      names: [
-        for (var i = 0; i < slides.length; i++)
-          slides[i].label.isEmpty ? 'Slide ${i + 1}' : slides[i].label,
-      ],
-      lit: live ? l.index : null,
+      names: [for (final i in starts) name(i)],
+      lit: live ? lit : null,
       allPast: live && l.beyond,
       onGo: item == null || !enabled
           ? null
           : (n) {
               _takeKeys();
-              l.show(item.id, n);
+              l.show(item.id, starts[n]);
             },
     );
   }
@@ -1548,12 +1635,13 @@ class _LyricsPanelState extends State<LyricsPanel>
     final gap = _short ? 6.0 : 8.0;
     final where = _where;
     // On a short window (a laptop at 1366 x 768) the preview is kept
-    // narrower (400 wide up to 900 high, 336 on a laptop at 768), so the
-    // whole pane is in view without scrolling.
+    // narrower (400 wide up to 900 high, 256 on a laptop at 768, which
+    // leaves room for the live note and the Notice bar), so the whole pane
+    // is in view without scrolling.
     final maxPicture = !wide
         ? math.max(240.0, MediaQuery.sizeOf(context).height * .9)
         : _short
-        ? 336.0
+        ? 256.0
         : space.maxHeight < 900
         ? 400.0
         : double.infinity;
@@ -1579,6 +1667,10 @@ class _LyricsPanelState extends State<LyricsPanel>
               SizedBox(height: _short ? 2 : 4),
               _marks(),
               _status(),
+              // A picture on the screens: how it meets their shapes.
+              if (l.shownPicture != null) _shapeLink(),
+              // The stage notes of what is up, as the stage sees them.
+              PaneStageNotes(notes: l.stageNotes),
             ],
           ),
         ),
@@ -1614,12 +1706,15 @@ class _LyricsPanelState extends State<LyricsPanel>
           onBack: l.goBack,
         ),
       ],
-      // The scrolling notice: one row until it is opened. Above the strip of
-      // settings, so that a section opened below stays the last thing in the
-      // pane, as it was.
-      SizedBox(height: _short ? 6 : 8),
+      SizedBox(height: _short ? 6 : 12),
+      LiveNoteRow(app: c, enabled: enabled),
+      // The scrolling notice, for everyone in the building: one row until it
+      // is opened, under the live note, which is for the stage only. Above
+      // the strip of settings, so that a section opened below stays the last
+      // thing in the pane, as it was.
+      SizedBox(height: _short ? 4 : 8),
       NoticeBar(controller: c, enabled: enabled),
-      SizedBox(height: _short ? 8 : 12),
+      SizedBox(height: _short ? 4 : 12),
       ..._settings(),
     ];
   }
@@ -1692,6 +1787,11 @@ class _LyricsPanelState extends State<LyricsPanel>
             ? 'Next slide of ${n.item.title}'
             : n.item.title;
       }
+    }
+    // An announcement that moves on by itself says when.
+    if (l.autoLeft case final left?) {
+      detail =
+          'Next slide by itself in $left s${l.autoLoops ? ' · starts again after the last' : ''}';
     }
     return SlidesNextBox(
       field: field,
@@ -1790,6 +1890,28 @@ class _LyricsPanelState extends State<LyricsPanel>
       'look' => _lookControls(muted),
       'standby' => _standbyControls(muted),
       'panic' => _panicChooser(muted, done: () => l.setPaneSection(null)),
+      'shape' when l.shownPicture != null => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'SHAPE ON THE SCREENS · ${(l.item?.title ?? '').toUpperCase()}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w600,
+              color: colors.muted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          PictureShapeControls(
+            picture: l.shownPicture!,
+            keyPrefix: 'lyrics-shape',
+            onChanged: enabled ? (p) => unawaited(l.setShownPicture(p)) : null,
+          ),
+        ],
+      ),
       _ => null,
     };
     if (open != _sectionSeen) {
@@ -1819,6 +1941,7 @@ class _LyricsPanelState extends State<LyricsPanel>
       'background' => 'lyrics-background-row',
       'look' => 'lyrics-look',
       'standby' => 'lyrics-standby',
+      'shape' => 'lyrics-shape',
       _ => 'lyrics-panic-chooser',
     };
     return [
@@ -1916,9 +2039,11 @@ class _LyricsPanelState extends State<LyricsPanel>
     if (shown == choice) {
       return 'Panic will show ${name(shown)}. Choosing here does not change the screens.';
     }
-    final why = choice == 'logo'
-        ? 'no logo is set'
-        : 'no sermon title is typed';
+    final why = switch (choice) {
+      'logo' => 'no logo is set',
+      'picture' => 'no picture is chosen',
+      _ => 'no sermon title is typed',
+    };
     return '${panicChoices[choice]} cannot show yet, because $why. Panic shows ${name(shown)} instead, as Automatic does.';
   }
 
@@ -1987,7 +2112,11 @@ class _LyricsPanelState extends State<LyricsPanel>
     final l = c.lyrics, choice = l.look.standby, shown = l.standbyShown(choice);
     final name = standbyChoices[shown]!;
     if (shown == choice) return name;
-    return '$name · ${choice == 'logo' ? 'no logo yet' : 'no title typed'}';
+    return '$name · ${switch (choice) {
+      'logo' => 'no logo yet',
+      'picture' => 'no picture yet',
+      _ => 'no title typed',
+    }}';
   }
 
   /// The Standby section opened: what the screens showing Slides show
@@ -2028,25 +2157,37 @@ class _LyricsPanelState extends State<LyricsPanel>
             style: muted,
           ),
         ],
+        // The Standby picture, for Standby and for Panic.
+        if (look.standby == 'picture' || look.panic == 'picture')
+          ..._standbyPicture(muted),
         const SizedBox(height: 10),
-        TextField(
-          key: const ValueKey('lyrics-sermon-title'),
-          controller: _sermon,
-          enabled: enabled,
-          maxLength: standbyTitleLimit,
-          maxLengthEnforcement: MaxLengthEnforcement.enforced,
-          buildCounter:
-              (_, {required currentLength, required isFocused, maxLength}) =>
-                  null,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Sermon title',
-            helperText: 'One line, for this Sunday only. It is not saved.',
-            helperMaxLines: 2,
-            isDense: true,
+        // A sermon in today's plan gives the line; the box is for a church
+        // that keeps no sermons.
+        if (l.planSermon != null)
+          Text(
+            'Sermon title shows “${l.sermonLine}”, from the sermon in today’s plan.',
+            key: const ValueKey('lyrics-sermon-from-plan'),
+            style: muted,
+          )
+        else
+          TextField(
+            key: const ValueKey('lyrics-sermon-title'),
+            controller: _sermon,
+            enabled: enabled,
+            maxLength: standbyTitleLimit,
+            maxLengthEnforcement: MaxLengthEnforcement.enforced,
+            buildCounter:
+                (_, {required currentLength, required isFocused, maxLength}) =>
+                    null,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Sermon title',
+              helperText: 'One line, for this Sunday only. It is not saved.',
+              helperMaxLines: 2,
+              isDense: true,
+            ),
+            onChanged: l.setSermonTitle,
           ),
-          onChanged: l.setSermonTitle,
-        ),
         const SizedBox(height: 10),
         Text('Panic (P) shows', style: muted),
         const SizedBox(height: 6),
@@ -2068,6 +2209,102 @@ class _LyricsPanelState extends State<LyricsPanel>
         ),
       ],
     );
+  }
+
+  /// The Standby picture: the file, chosen once and kept, and how it meets
+  /// a screen of another shape.
+  List<Widget> _standbyPicture(TextStyle muted) {
+    final l = c.lyrics, look = l.look, pic = look.standbyPicture;
+    return [
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              key: const ValueKey('lyrics-standby-picture-file'),
+              pic == null
+                  ? TextSpan(
+                      text:
+                          'No picture chosen yet. Until one is, Picture shows what Automatic would.',
+                      style: muted,
+                    )
+                  : TextSpan(
+                      children: [
+                        TextSpan(
+                          text: look.standbyPictureName.isEmpty
+                              ? 'Picture'
+                              : look.standbyPictureName,
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                        TextSpan(text: ' · ${pic.shape}', style: muted),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            key: const ValueKey('lyrics-standby-picture-choose'),
+            onPressed: enabled ? _chooseStandbyPicture : null,
+            child: Text(pic == null ? 'Choose a picture…' : 'Change…'),
+          ),
+        ],
+      ),
+      if (pic != null) ...[
+        const SizedBox(height: 6),
+        PictureShapeControls(
+          picture: pic,
+          keyPrefix: 'lyrics-standby-picture',
+          onChanged: enabled
+              ? (p) => _setLook(look.copyWith(standbyPicture: p))
+              : null,
+        ),
+        Text(
+          'Shown as it is, not dimmed, and with no words over it. Kept on this device and in backups, and used every Sunday until it is changed.',
+          style: muted,
+        ),
+      ],
+    ];
+  }
+
+  Future<void> _chooseStandbyPicture() async {
+    final l = c.lyrics;
+    final added = await pickAndKeepPicture(
+      context,
+      l.pictures,
+      c.port.pickSlidePicture,
+    );
+    if (added == null || !mounted) return;
+    final before = l.look.standbyPicture;
+    await l.setLook(
+      l.look.copyWith(
+        standbyPicture: before == null
+            ? added.picture
+            : added.picture.copyWith(fit: before.fit, sides: before.sides),
+        standbyPictureName: added.name.isEmpty ? 'Picture' : added.name,
+      ),
+    );
+    if (added.heavy && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${added.name.isEmpty ? 'This picture' : added.name} is a heavy file (${pictureFileSize(added.bytes)}). It shows the same, but every backup carries it.',
+          ),
+          action: SnackBarAction(
+            label: 'Make it lighter',
+            onPressed: () => unawaited(_lighterStandby()),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _lighterStandby() async {
+    final l = c.lyrics, pic = l.look.standbyPicture;
+    if (pic == null) return;
+    try {
+      final light = await l.pictures.lighter(pic);
+      await l.setLook(l.look.copyWith(standbyPicture: light.picture));
+    } catch (_) {}
   }
 
   /// The Screens row opened: what each group of screens shows is set in
@@ -2558,14 +2795,39 @@ class LyricSlideCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    // A slide of several verses has their numbers as small
-                    // raised digits, as the screens draw them.
-                    Text.rich(
-                      lyricLine(words, cardStyle, number: colors.accent),
-                      maxLines: 7,
-                      overflow: TextOverflow.ellipsis,
-                      style: cardStyle,
-                    ),
+                    // A picture: the picture small, as the main screen
+                    // shows it, and a caption under it.
+                    if (slide.pic case final pic?) ...[
+                      ExcludeSemantics(
+                        child: AspectRatio(
+                          aspectRatio: 16 / 9,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: SlidePictureView(
+                              key: const ValueKey('lyrics-card-picture'),
+                              pic: pic.toJson(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (slide.deck != null && slide.text.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          slide.text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: cardStyle,
+                        ),
+                      ],
+                    ] else
+                      // A slide of several verses has their numbers as small
+                      // raised digits, as the screens draw them.
+                      Text.rich(
+                        lyricLine(words, cardStyle, number: colors.accent),
+                        maxLines: 7,
+                        overflow: TextOverflow.ellipsis,
+                        style: cardStyle,
+                      ),
                   ],
                 ),
               ),
