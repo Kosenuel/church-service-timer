@@ -217,9 +217,7 @@ Mp4Check mp4Check(Mp4Info info) {
     );
   }
   if (info.width <= 0 || info.height <= 0) {
-    return Mp4Check(
-      refused: 'This video does not say its size. $again',
-    );
+    return Mp4Check(refused: 'This video does not say its size. $again');
   }
   final long = math.max(info.width, info.height);
   final short = math.min(info.width, info.height);
@@ -227,8 +225,7 @@ Mp4Check mp4Check(Mp4Info info) {
     heavy: [
       if (long > slideVideoSmoothLong || short > slideVideoSmoothShort)
         slideVideoSize(info.width, info.height),
-      if (info.fps > slideVideoSmoothFps)
-        '${info.fps.round()} frames a second',
+      if (info.fps > slideVideoSmoothFps) '${info.fps.round()} frames a second',
     ],
   );
 }
@@ -385,8 +382,11 @@ Mp4Info _readMoov(Uint8List moov, bool fragmented) {
     final stsd = _child(moov, stbl.start, stbl.length, 'stsd');
     var codedW = 0, codedH = 0;
     if (stsd != null && stsd.length >= 16) {
-      final entry = _boxes(moov, stsd.start + 8, stsd.start + stsd.length)
-          .firstOrNull;
+      final entry = _boxes(
+        moov,
+        stsd.start + 8,
+        stsd.start + stsd.length,
+      ).firstOrNull;
       if (entry != null) {
         codec = entry.type;
         if (entry.length >= 78) {

@@ -183,6 +183,11 @@ void main() {
         't': (c.port as FakePort).at.wall,
         'n': 0,
       });
+      // The second screen's own picture, as the stage window is fed it.
+      expect(
+        c.stageWindowSnapshot()['lyrics']['vid']['id'],
+        added.video.id,
+      );
       for (final target in [LyricTarget.web, LyricTarget.stage]) {
         final f = c.lyrics.field(target)!;
         expect(f.containsKey('vid'), isFalse, reason: '$target');

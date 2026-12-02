@@ -199,8 +199,11 @@ abstract class DevicePort {
 
   /// Keeps the video at [from] as [name]: copied (the original stays where
   /// it is), or moved when it is a copy the app made.
-  Future<void> keepVideoFile(String from, String name, {bool move = false}) async =>
-      _videoFiles.add(name);
+  Future<void> keepVideoFile(
+    String from,
+    String name, {
+    bool move = false,
+  }) async => _videoFiles.add(name);
   Future<void> deleteVideoFile(String name) async => _videoFiles.remove(name);
   Future<List<String>> videoFiles() async => _videoFiles.toList();
 

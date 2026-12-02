@@ -76,7 +76,9 @@ class StageVideoPlayback extends InheritedWidget {
   });
 
   static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<StageVideoPlayback>()?.enabled ??
+      context
+          .dependOnInheritedWidgetOfExactType<StageVideoPlayback>()
+          ?.enabled ??
       false;
 
   @override

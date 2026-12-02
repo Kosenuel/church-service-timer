@@ -775,10 +775,8 @@ class LyricsController {
   }
 
   /// Play: from where it was paused, or from the start once it has ended.
-  void playVideo() =>
-      _setRun((r, v, now) => r.play(now, v.ms, loop: v.loop));
-  void pauseVideo() =>
-      _setRun((r, v, now) => r.pause(now, v.ms, loop: v.loop));
+  void playVideo() => _setRun((r, v, now) => r.play(now, v.ms, loop: v.loop));
+  void pauseVideo() => _setRun((r, v, now) => r.pause(now, v.ms, loop: v.loop));
   void restartVideo() => _setRun((r, v, now) => r.restart(now));
 
   /// Play or Pause, as the pane's first button does.

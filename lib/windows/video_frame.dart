@@ -86,7 +86,10 @@ Pointer<_Guid> _guid(Arena arena, String text) {
   g.ref.data2 = int.parse(hex.substring(8, 12), radix: 16);
   g.ref.data3 = int.parse(hex.substring(12, 16), radix: 16);
   for (var i = 0; i < 8; i++) {
-    g.ref.data4[i] = int.parse(hex.substring(16 + i * 2, 18 + i * 2), radix: 16);
+    g.ref.data4[i] = int.parse(
+      hex.substring(16 + i * 2, 18 + i * 2),
+      radix: 16,
+    );
   }
   return g;
 }
@@ -132,25 +135,29 @@ int _setGuid(Pointer<Void> a, Pointer<_Guid> key, Pointer<_Guid> value) =>
     _method<Int32 Function(Pointer<Void>, Pointer<_Guid>, Pointer<_Guid>)>(
       a,
       24,
-    ).asFunction<
-      int Function(Pointer<Void>, Pointer<_Guid>, Pointer<_Guid>)
-    >()(a, key, value);
+    ).asFunction<int Function(Pointer<Void>, Pointer<_Guid>, Pointer<_Guid>)>()(
+      a,
+      key,
+      value,
+    );
 
 int _getUint32(Pointer<Void> a, Pointer<_Guid> key, Pointer<Uint32> out) =>
     _method<Int32 Function(Pointer<Void>, Pointer<_Guid>, Pointer<Uint32>)>(
-      a,
-      7,
-    ).asFunction<
-      int Function(Pointer<Void>, Pointer<_Guid>, Pointer<Uint32>)
-    >()(a, key, out);
+          a,
+          7,
+        )
+        .asFunction<
+          int Function(Pointer<Void>, Pointer<_Guid>, Pointer<Uint32>)
+        >()(a, key, out);
 
 int _getUint64(Pointer<Void> a, Pointer<_Guid> key, Pointer<Uint64> out) =>
     _method<Int32 Function(Pointer<Void>, Pointer<_Guid>, Pointer<Uint64>)>(
-      a,
-      8,
-    ).asFunction<
-      int Function(Pointer<Void>, Pointer<_Guid>, Pointer<Uint64>)
-    >()(a, key, out);
+          a,
+          8,
+        )
+        .asFunction<
+          int Function(Pointer<Void>, Pointer<_Guid>, Pointer<Uint64>)
+        >()(a, key, out);
 
 ({int width, int height, Uint8List bgra})? _readFirstFrame(String path) {
   final ole = DynamicLibrary.open('ole32.dll');
@@ -210,7 +217,11 @@ int _getUint64(Pointer<Void> a, Pointer<_Guid> key, Pointer<Uint64> out) =>
         if (createAttributes(attrs, 1) < 0) return null;
         // The reader converts the decoded frame to plain 32-bit colour.
         _setUint32(attrs.value, _guid(arena, _enableVideoProcessing), 1);
-        if (createReader(path.toNativeUtf16(allocator: arena), attrs.value, reader) <
+        if (createReader(
+              path.toNativeUtf16(allocator: arena),
+              attrs.value,
+              reader,
+            ) <
             0) {
           return null;
         }
@@ -236,7 +247,12 @@ int _getUint64(Pointer<Void> a, Pointer<_Guid> key, Pointer<Uint64> out) =>
         );
         final setType =
             _method<
-                  Int32 Function(Pointer<Void>, Uint32, Pointer<Void>, Pointer<Void>)
+                  Int32 Function(
+                    Pointer<Void>,
+                    Uint32,
+                    Pointer<Void>,
+                    Pointer<Void>,
+                  )
                 >(r, 7)
                 .asFunction<
                   int Function(Pointer<Void>, int, Pointer<Void>, Pointer<Void>)
@@ -260,7 +276,11 @@ int _getUint64(Pointer<Void> a, Pointer<_Guid> key, Pointer<Uint64> out) =>
         }
         final strideOut = arena<Uint32>();
         var stride = width * 4;
-        if (_getUint32(current.value, _guid(arena, _mtDefaultStride), strideOut) >=
+        if (_getUint32(
+              current.value,
+              _guid(arena, _mtDefaultStride),
+              strideOut,
+            ) >=
             0) {
           stride = strideOut.value.toSigned(32);
         }
@@ -384,7 +404,15 @@ int _getUint64(Pointer<Void> a, Pointer<_Guid> key, Pointer<Uint64> out) =>
         }
         return (width: width, height: height, bgra: out);
       } finally {
-        for (final p in [buffer2d, buffer, sample, current, type, reader, attrs]) {
+        for (final p in [
+          buffer2d,
+          buffer,
+          sample,
+          current,
+          type,
+          reader,
+          attrs,
+        ]) {
           _release(p.value);
         }
       }
@@ -430,12 +458,7 @@ void _copyRows(
   final w = math.min(width, frame.width), h = math.min(height, frame.height);
   final out = Uint8List(w * h * 4);
   for (var y = 0; y < h; y++) {
-    out.setRange(
-      y * w * 4,
-      (y + 1) * w * 4,
-      frame.bgra,
-      y * frame.width * 4,
-    );
+    out.setRange(y * w * 4, (y + 1) * w * 4, frame.bgra, y * frame.width * 4);
   }
   return (width: w, height: h, bgra: out);
 }

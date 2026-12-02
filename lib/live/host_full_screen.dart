@@ -605,7 +605,8 @@ class _HostFullScreenViewState extends State<HostFullScreenView> {
                             // second screen is open, which plays it: the
                             // computer decodes it once.
                             child: StageVideoPlayback(
-                              enabled: !(c.port.stageOutput?.connected ?? false),
+                              enabled:
+                                  !(c.port.stageOutput?.connected ?? false),
                               child: StageSurface(data: data, stale: false),
                             ),
                           ),
