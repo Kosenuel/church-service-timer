@@ -768,33 +768,46 @@ class PlanRow extends StatelessWidget {
             controller.state.session,
             controller.state.clockFormat,
           )[entry.segment];
-    final greyText = Text.rich(
-      TextSpan(
-        children: [
-          if (entry.segment.isNotEmpty)
-            TextSpan(
-              text: '${[entry.segment, ?time].join(' · ')} · ',
-              style: TextStyle(
-                color: colors.accent,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          if (entry.hasNotes)
-            TextSpan(
-              text: '✎ Note · ',
-              style: TextStyle(color: colors.warning),
-            ),
-          TextSpan(text: grey),
-        ],
-      ),
-      key: source == null ? null : ValueKey('plan-source-${entry.number}'),
-      maxLines: lines,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 12,
-        color: onScreens ? colors.accent : colors.muted,
-      ),
+    final greyStyle = TextStyle(
+      fontSize: 12,
+      color: onScreens ? colors.accent : colors.muted,
     );
+    final greyKey = source == null
+        ? null
+        : ValueKey('plan-source-${entry.number}');
+    // Plain words when there is nothing in front of them.
+    final greyText = entry.segment.isEmpty && !entry.hasNotes
+        ? Text(
+            grey,
+            key: greyKey,
+            maxLines: lines,
+            overflow: TextOverflow.ellipsis,
+            style: greyStyle,
+          )
+        : Text.rich(
+            TextSpan(
+              children: [
+                if (entry.segment.isNotEmpty)
+                  TextSpan(
+                    text: '${[entry.segment, ?time].join(' · ')} · ',
+                    style: TextStyle(
+                      color: colors.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (entry.hasNotes)
+                  TextSpan(
+                    text: '✎ Note · ',
+                    style: TextStyle(color: colors.warning),
+                  ),
+                TextSpan(text: grey),
+              ],
+            ),
+            key: greyKey,
+            maxLines: lines,
+            overflow: TextOverflow.ellipsis,
+            style: greyStyle,
+          );
 
     Widget moveButton({required bool up}) => IconButton(
       key: ValueKey('plan-${up ? 'up' : 'down'}-${entry.number}'),
