@@ -157,6 +157,42 @@ void main() {
     });
   }
 
+  testWidgets('an announcement saved before slides looks exactly as before', (
+    t,
+  ) async {
+    // The same words as the 0.40 golden of an announcement, from a saved
+    // item read by this version: the picture must not change by a pixel.
+    final old = LyricItem.fromJson({
+      'id': 'harvest',
+      'kind': 'announcement',
+      'title': 'Harvest lunch',
+      'words':
+          'Join us after the service for tea, coffee and cake in the church hall. Everyone is welcome.',
+      'detail': 'Sunday 30 November · 12:30 · Church hall',
+      'updated': 1,
+    });
+    final s = old.slides.single;
+    expect(s.deck, isNull);
+    await show(
+      t,
+      picture({
+        'v': 1,
+        'key': 'k:midnight',
+        'kind': 'announcement',
+        ...s.toJson(),
+        'bg': 'midnight',
+        'dim': 70,
+        'size': 'm',
+        'align': 'left',
+        'motion': false,
+      }),
+    );
+    await expectLater(
+      find.byType(StageSurface),
+      matchesGoldenFile('../goldens/lyrics-announcement.png'),
+    );
+  });
+
   testWidgets('points one at a time, mid-way: the heading stays put', (
     t,
   ) async {

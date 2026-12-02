@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:church_service_timer/app/controller.dart';
-import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/lyrics_page.dart';
@@ -397,6 +396,36 @@ void main() {
       'bullets',
       'text',
     ]);
+  });
+
+  testWidgets('restore an earlier version, then save it', (t) async {
+    final c = await openLyrics(t, running: false);
+    await c.lyrics.save(youthCamp);
+    await c.lyrics.save(youthCamp.copyWith(title: 'Youth camp 2027'));
+    unawaited(
+      openLyricEditor(
+        t.element(find.byType(LyricsPanel)),
+        c,
+        item: c.state.lyrics.byId('camp'),
+      ),
+    );
+    await settle(t);
+    await t.tap(find.byKey(const ValueKey('slide-editor-menu')));
+    await settle(t);
+    await t.tap(find.byKey(const ValueKey('slide-editor-versions-open')));
+    await settle(t);
+    await t.tap(find.byKey(const ValueKey('slide-editor-restore-0')));
+    await settle(t);
+    expect(
+      find.byKey(const ValueKey('lyrics-editor-restored')),
+      findsOneWidget,
+    );
+    // Nothing changes until Save.
+    expect(c.state.lyrics.byId('camp')!.title, 'Youth camp 2027');
+    await t.tap(find.byKey(const ValueKey('slide-editor-save')));
+    await settle(t);
+    expect(c.state.lyrics.byId('camp')!.title, 'Youth camp');
+    expect(c.state.lyricHistory.of('camp').first.title, 'Youth camp 2027');
   });
 
   testWidgets('copy and add a slide, and leaving asks first', (t) async {
