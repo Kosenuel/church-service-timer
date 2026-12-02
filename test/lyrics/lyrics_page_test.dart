@@ -167,6 +167,20 @@ Future<void> openScriptureEditor(WidgetTester t, AppController c) async {
   await settle(t);
 }
 
+/// Taps the Library tab [kind], scrolling the row of tabs to it first: with
+/// five tabs the row scrolls sideways in a narrow column.
+Future<void> tapTab(WidgetTester t, String kind) async {
+  final tab = find.byKey(ValueKey('lyrics-tab-$kind'));
+  // Only the row of tabs scrolls: the window itself never does.
+  final element = t.element(tab);
+  await Scrollable.of(
+    element,
+  ).position.ensureVisible(element.renderObject!, alignment: .5);
+  await t.pump();
+  await t.tap(tab);
+  await settle(t);
+}
+
 /// Settles what can settle; slide backgrounds keep moving.
 Future<void> settle(WidgetTester t) async {
   for (var i = 0; i < 6; i++) {
@@ -639,26 +653,33 @@ void main() {
     final c = await openLyrics(t, size: const Size(1366, 900), running: false);
     await t.tap(find.byKey(const ValueKey('lyrics-add-announcement')));
     await settle(t);
-    await t.enterText(
-      find.byKey(const ValueKey('lyrics-editor-title')),
-      'Harvest lunch',
-    );
-    await t.enterText(
-      find.byKey(const ValueKey('lyrics-editor-words')),
-      'Tea, coffee and cake in the hall. Everyone is welcome.',
-    );
-    await t.enterText(
-      find.byKey(const ValueKey('lyrics-editor-detail')),
-      'Sunday 30 November · 12:30',
-    );
+    // The slide editor, with one Text slide to start.
+    for (final (key, text) in [
+      ('slide-editor-item-title', 'Harvest lunch'),
+      ('slide-field-heading', 'Harvest lunch'),
+      (
+        'slide-field-text',
+        'Tea, coffee and cake in the hall. Everyone is welcome.',
+      ),
+      ('slide-field-sub', 'Sunday 30 November · 12:30'),
+    ]) {
+      await t.enterText(find.byKey(ValueKey(key)), text);
+    }
     await settle(t);
-    await t.tap(find.byKey(const ValueKey('lyrics-editor-save')));
+    await t.tap(find.byKey(const ValueKey('slide-editor-save')));
     await settle(t);
     final item = c.state.lyrics.items.firstWhere(
       (i) => i.kind == 'announcement',
     );
     expect(item.slides.single.title, 'Harvest lunch');
     expect(item.slides.single.detail, 'Sunday 30 November · 12:30');
+    // One plain slide is saved as an announcement always was, so an older
+    // version reads it.
+    expect(item.deck, isEmpty);
+    expect(
+      item.words,
+      'Tea, coffee and cake in the hall. Everyone is welcome.',
+    );
     expect(jsonEncode(c.state.toJson()), contains('Harvest lunch'));
   });
 

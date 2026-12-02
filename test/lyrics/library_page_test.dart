@@ -128,19 +128,22 @@ List<LyricItem> library() => [
     tags: const ['comfort'],
     verses: kjv.read('Psalm 23').verses,
   ),
+  // A set saved before sermons: now a sermon of its passages.
   LyricItem(
     id: 'sermon',
-    kind: 'set',
+    kind: 'sermon',
     title: '17 Nov sermon',
     tags: const ['sermon'],
-    passages: [
+    deck: [
       for (final (n, r) in [(0, 'John 3:16-18'), (1, 'Romans 8:28')])
-        LyricItem(
-          id: 'p$n',
-          kind: 'scripture',
-          title: kjv.read(r).reference,
-          version: 'KJV',
-          verses: kjv.read(r).verses,
+        DeckSlide.verse(
+          LyricItem(
+            id: 'p$n',
+            kind: 'scripture',
+            title: kjv.read(r).reference,
+            version: 'KJV',
+            verses: kjv.read(r).verses,
+          ),
         ),
     ],
   ),
@@ -457,18 +460,13 @@ void main() {
       expect(find.byKey(k('lyrics-tag-Easter')), findsOneWidget);
       await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.keyZ);
       expect(c.state.lyrics.byId('way')!.tags, isNot(contains('Easter')));
-      // Add to plan, in the order of the list; a set adds its passages.
+      // Add to plan, in the order of the list; a sermon goes whole.
       await tap(t, 'lyrics-item-sermon');
       await tap(t, 'lyrics-bulk-plan');
       final plan = TodaysPlan.of(c);
       expect(
         [for (final e in plan.items) plan.titleOf(e)],
-        [
-          'Way Maker',
-          'Great Is Thy Faithfulness',
-          'John 3:16-18',
-          'Romans 8:28',
-        ],
+        ['Way Maker', 'Great Is Thy Faithfulness', '17 Nov sermon'],
       );
     });
 
@@ -849,8 +847,10 @@ void main() {
       expect(find.text('Until: 6 Dec'), findsOneWidget);
       await tap(t, 'lyrics-editor-until-clear');
       expect(find.text('Until: any day'), findsOneWidget);
-      await tap(t, 'lyrics-editor-save');
+      await tap(t, 'slide-editor-save');
       expect(c.state.lyrics.byId('camp')!.until, '');
+      // Saved as it was before the slide editor: one plain slide.
+      expect(c.state.lyrics.byId('camp')!.deck, isEmpty);
     });
 
     testWidgets(
@@ -866,8 +866,7 @@ void main() {
           await settle(t);
           await t.tap(find.text('Edit').last);
           await settle(t);
-          await show(t, find.byKey(k('lyrics-editor-dates-note')));
-          await settle(t);
+          expect(find.text('Show from: 10 Nov'), findsOneWidget);
           await golden(t, name);
           await t.pumpWidget(const SizedBox());
         }
@@ -884,9 +883,9 @@ void main() {
     });
   });
 
-  group('verse sets', () {
+  group('sets, now sermons', () {
     testWidgets(
-      'Save as a set from today’s plan; adding it adds its passages',
+      'Save as a sermon from today’s plan; adding it adds the sermon',
       (t) async {
         final c = await openLibrary(t);
         final plan = TodaysPlan.of(c);
@@ -895,42 +894,41 @@ void main() {
         plan.addLibrary(c.state.lyrics.byId('psalm')!);
         await settle(t);
         await tap(t, 'plan-menu');
-        await tap(t, 'plan-save-set');
-        expect(find.text('Save as a set'), findsWidgets);
+        expect(find.text('Save as a set'), findsNothing);
+        await tap(t, 'plan-save-sermon');
+        expect(find.text('Save as a sermon'), findsWidgets);
         await t.enterText(
           find.byKey(k('library-name-field')),
           'Advent readings',
         );
         await tap(t, 'library-name-save');
-        final set = c.state.lyrics.items.firstWhere(
+        final sermon = c.state.lyrics.items.firstWhere(
           (i) => i.title == 'Advent readings',
         );
-        expect(set.kind, 'set');
+        expect(sermon.kind, 'sermon');
+        // Each passage a Bible passage slide, in order; no title slide.
         expect(
-          [for (final p in set.passages) p.title],
-          ['Zechariah 1:9-12', 'Psalm 23'],
+          [for (final d in sermon.deck) (d.layout, d.passage!.title)],
+          [('verse', 'Zechariah 1:9-12'), ('verse', 'Psalm 23')],
         );
         expect(
-          find.textContaining('Saved the set “Advent readings”'),
+          find.textContaining('Saved the sermon “Advent readings”'),
           findsOneWidget,
         );
-        // On the Bible verses tab, with its slides.
-        await tap(t, 'lyrics-tab-scripture');
-        expect(
-          rows(t),
-          containsAll(['Advent readings', '17 Nov sermon', 'Psalm 23']),
-        );
+        // On the Sermons tab, with an old set beside it.
+        await tap(t, 'lyrics-tab-sermon');
+        expect(rows(t), containsAll(['Advent readings', '17 Nov sermon']));
         await tap(t, 'lyrics-item-sermon');
-        expect(find.text('2 passages · 3 slides'), findsWidgets);
-        await golden(t, 'library-set-1366');
-        // Its plus button adds the passages, in order.
+        expect(find.text('3 slides'), findsWidgets);
+        await golden(t, 'library-sermons-1366');
+        // Its plus button adds the sermon whole, like a song.
         plan.clear();
         await tap(t, 'lyrics-item-plan-sermon');
         expect(
           [for (final e in plan.items) plan.titleOf(e)],
-          ['John 3:16-18', 'Romans 8:28'],
+          ['17 Nov sermon'],
         );
-        // A set's slides go to the screens as Bible slides.
+        // An old set's slides still go to the screens as Bible slides.
         c.lyrics.show('sermon', 2);
         await settle(t);
         expect(c.lyrics.field(LyricTarget.second)!['kind'], 'scripture');
@@ -938,10 +936,12 @@ void main() {
           c.lyrics.field(LyricTarget.second)!['passage'],
           contains('Romans 8:28'),
         );
+        // Saving changed nothing of the old set: it is still a set.
+        expect(c.state.lyrics.byId('sermon')!.toJson()['kind'], 'set');
       },
     );
 
-    testWidgets('a set on a phone', (t) async {
+    testWidgets('the Sermons tab on a phone', (t) async {
       final c = await openLibrary(
         t,
         size: const Size(360, 780),
@@ -949,8 +949,8 @@ void main() {
       );
       c.lyrics.selectedId = 'sermon';
       await openSheet(t);
-      await tap(t, 'lyrics-tab-scripture');
-      await golden(t, 'library-set-phone');
+      await tap(t, 'lyrics-tab-sermon');
+      await golden(t, 'library-sermons-phone');
     });
   });
 

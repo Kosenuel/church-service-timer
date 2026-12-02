@@ -1673,6 +1673,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    lyrics.dispose();
     autoUpdate.dispose();
     metricsTracker.frameTimings(false);
     web.stop();

@@ -37,7 +37,7 @@ components replace the mockup's own styling.
 | Field | Song | Bible verses | Announcement |
 |---|---|---|---|
 | `id` | random, kept for life | | |
-| `kind` | `song` | `scripture` | `announcement` (and `set`, below) |
+| `kind` | `song` | `scripture` | `announcement` (and `sermon`, below) |
 | `title` | the song title | the reference, e.g. `John 3:16-18` | the title |
 | `words` | the words as typed or pasted | pasted text (custom set) | the body |
 | `linesPerSlide` | 0 (as typed), 2 or 4 | | |
@@ -51,10 +51,13 @@ components replace the mockup's own styling.
 | `sections`, `order` | named sections and the order of play (since 0.40) | | |
 | `from`, `until` | | | optional first and last day, `2026-11-30` |
 
-A `set` (0.40) is a named list of Bible passages kept together (a sermon's
-readings): `passages`, each a Bible verses item of its own, in order. Every
-new field is left out of the saved item at its default, so an item that
-uses none of them is saved exactly as before.
+A `sermon` (0.41) is slides made in the slide editor, and so is an
+announcement of several slides (`deck`, see Sermons and the slide editor).
+A `set` (0.40) was a named list of Bible passages kept together; one is
+read as a sermon of Bible passage slides, and saved as a set again while
+it uses nothing else (see Sets become sermons). Every new field is left out
+of the saved item at its default, so an item that uses none of them is
+saved exactly as before.
 
 Looked-up verses are copied into the item, so a saved reading never
 depends on a Bible file being present later (and a backup carries it).
@@ -666,7 +669,7 @@ row is a small lifted card of the finish's own material and nothing behind it
 changes (`dragProxy`, shared with the Programs editor's segment list).
 
 **The plan's menu**: the **⋮** at the top right of the heading holds **Paste
-the preacher's references…**, **Save as a set** (only while the plan has a
+the preacher's references…**, **Save as a sermon…** (only while the plan has a
 Bible passage to keep) and **Clear the plan** (with Undo). It is there while
 the plan has items. An empty plan has no menu and keeps a visible **Paste the
 preacher's references** button under its explanation instead, so someone new
@@ -713,9 +716,9 @@ tick and the passage as it will be shown (with "You typed …" when that
 differs), or a cross, the line, and what is wrong in the words the search box
 uses; each is checked against the Bible (a chapter that is not there is a line
 not understood). Add puts the understood ones on the end of the plan, in
-order, and says how many were already there. **Save as a set** in the plan's
+order, and says how many were already there. **Save as a sermon…** in the plan's
 menu (shown while the plan has a Bible passage) keeps its passages
-as a set in the Library; see Managing the Library.
+as a sermon in the Library, one slide each; see Sermons and the slide editor.
 
 **One service**: the plan is for one service, kept in memory while the app is
 open and saved on this device only (`AppState.todaysPlan`: removed in
@@ -1067,15 +1070,15 @@ bar, the questions and the actions), the Library parts of
   (only while there are some) and one per tag. Tags narrow the list and
   must all match. The mockup's switch "Show archived and expired" is this
   pill, to keep the column short. Not remembered.
-- **A row**: the kind's icon (a set has its own), the title (two lines at
+- **A row**: the kind's icon, the title (two lines at
   most), a line with what it is, an announcement's dates, and "used 16
   Nov" (`LyricsLibrary.lastUsed`, recorded whenever an item goes up), then
   small marks: Archived, Expired 8 Nov or Starts 3 Dec, and the tags. An
   archived or out-of-date row is faded. The plus button adds it to the
-  plan (a set adds its passages); the menu has Edit, Duplicate, Archive or
+  plan (a sermon goes whole); the menu has Edit, Duplicate, Archive or
   Unarchive, Delete….
 - **Search** (the box at the top) looks at the title, credit, words,
-  section names, verses, tags and a set's passages, in every kind. Like
+  section names, verses, tags and a sermon's slides, in every kind. Like
   the tabs it leaves out archived and expired items unless the pill is on
   (as in the mockup).
 - **Speed.** `libraryView` is one pass and a sort. Each item works out its
@@ -1097,7 +1100,7 @@ bar, the questions and the actions), the Library parts of
 Select (or Shift+click, Ctrl+click, Ctrl+A in the list; a long press on a
 phone) shows tick boxes and a bar: **Add to plan**, **Add tag**,
 **Duplicate** ("… (copy)"), **Archive** or **Unarchive** (when every ticked
-row is archived), **Save as a set** (when Bible verses or sets are
+row is archived), **Save as a sermon…** (when Bible verses or sermons are
 ticked), **Export** and **Delete** (asks first). In select mode a tap
 ticks. Each change is one save (`LyricsController.changeLibrary`) and is
 said with **Undo**; the last 20 are kept in memory (`LibraryUndo`), and
@@ -1177,19 +1180,11 @@ labelled when shown, and can always be sent: nothing checks the dates on
 the way to the screens. The editor has **Show from** and **Until** buttons
 with the app's date picker and a × each.
 
-### Sets
+### Sets (0.40), now sermons
 
-`kind: set`, on the Bible verses tab. Made with **Save as a set** in the
-plan's menu (its passages in order: those found by search, saved
-Bible verses with looked-up verses, and a set's own passages; pasted text
-of another translation has no verses and is left out) or from ticked rows
-in the Library, under a name asked for ("Monday 30 Nov sermon" to begin
-with), with Undo. Its slides are its passages' slides one after the
-other, each cut by Verses per slide; on the screens they are Bible slides
-(`kind: scripture`, with the footer), so every screen of any version draws
-them. Its plus button adds its passages to the plan as passages, in order,
-skipping those already there. Its editor renames it and moves or removes
-passages.
+A set was `kind: set`, on the Bible verses tab: a named list of passages.
+Since 0.41 a set is read as a sermon (see Sets become sermons below), and
+**Save as a set** is **Save as a sermon…**.
 
 ### The library file
 
@@ -1222,6 +1217,178 @@ way state version 17 and backup schema 14 were handled. A library without
 any of it is saved as version 17 and backed up as before, so nothing
 changes for a church that does not use them. Version 15 is newer than 14,
 so a restore keeps a stock end screen as 14 does.
+
+## Sermons and the slide editor (0.41)
+
+One editor for sermons and for announcements of several slides, from the
+approved mockup (the owner accepted every recommendation in it). Code:
+`lib/domain/slide_deck.dart` (plain Dart: the slides, their look, how they
+fit and are cut into continued slides, and what the screens are sent),
+`lib/lyrics/slide_editor.dart` (the editor), `lib/lyrics/deck_stage.dart`
+(how a screen draws a layout; `LyricStage` hands a slide with a `deck`
+part to it), and `LyricsController` (moving on by itself).
+
+### Data
+
+`LyricItem.deck` is the list of `DeckSlide`s: a `layout` (`title`,
+`details`, `bullets`, `text`, `quote`, `verse` for a Bible passage,
+`picture` for Picture with caption) and every field any layout has
+(`heading`, `sub`, `date`, `time`, `place`, `points`, `text`, `who`, `ref`
+and, for a Bible passage, `passage`, the looked-up verses copied in as a
+set's were), `reveal` (points one at a time) and `look`, the choices for
+that slide only. Changing the layout keeps every field (`withLayout`):
+words a layout does not show are listed in the editor as kept, and words
+move over only where the new layout would be empty (Text or Quote words
+become points a sentence each; points become words).
+
+`DeckLook` is `across` (left, centre, right), `upDown` (top, middle,
+bottom), `size` (smaller, normal, larger), `heading` (gold, white, lime,
+sky, rose: a fixed palette that reads on every background) and
+`background` (Mountain dusk, Midnight, Forest mist, Sunrise or Black, drawn
+backgrounds every screen has). Each is null for no choice: a slide's
+choice is over the item's (`LyricItem.deckLook`), and the item's over the
+Slides page's look (its background and Centre or Left; Normal, gold and
+middle otherwise). Reset clears a slide's own.
+
+A **sermon** has `title`, `by` (the speaker), `detail` (date or series),
+tags, `speakerOnSlides` and its deck. An **announcement** keeps `from` and
+`until` and has `auto`, `seconds` (3 to 120, default 8) and `loop`. Each new
+field is left out of the saved item at its default.
+
+**Announcements saved before 0.41** have no deck: they are their title,
+words and line under them, as one slide drawn exactly as before. The editor
+shows one as a single Text slide (`deckOf`: heading the title, the words,
+the line under them as the small line under the words). On save
+(`deckSettled`) an announcement of one Text slide whose heading is its
+title, that fits on one slide, has no choices of its own and does not move
+on by itself, is saved in the old form; anything else is saved as slides.
+
+### Fit, the floor and continued slides
+
+The words of these layouts are drawn at fixed sizes, as fractions of the
+stage width at 16:9 (`DeckSizes`: words 4.2%, 4.8% or 5.6% for Smaller,
+Normal, Larger; headings 5.7%, 6.2%, 6.8%), the mockup's. **Smaller is the
+floor (`deckFloor`), the same for every church** (the owner's choice): no
+screen draws these words smaller. The host decides once what fits
+(`deckParts`), by measuring the words with a table of the bundled Roboto's
+letter widths and wrapping them word by word in the room a 16:9 screen has
+(86% by 45% of the width), with a little to spare at each line's end, so
+the count is never fewer lines than a screen draws. A Bullets slide that
+does not fit at its size carries on between points; Text and Quote at the
+end of a sentence (a sentence too long for a slide is cut at commas, then
+between words). The continued slides are named "…, continued" ("Continued"
+with no heading); a quote's last slide has who said it, the others end in
+"…". The split is part of the slides the item makes, so the editor's strip,
+the operator's cards and marks, every screen and every snapshot show the
+same one. A screen of another shape takes the sizes of the width it would
+have at 16:9 at most (4:3 and an upright phone have more height for the
+same width), and shrinks only as far as it must and never below the size
+the slide was cut for. Title, Title and details and Picture with caption
+do not carry on.
+
+**Points one at a time** (`reveal`): a part of a Bullets slide is one step
+with the heading alone and one more for each point; each step is a slide
+of the item, so Next, Previous, Go back, Save during the service and the
+Next box work as for any slide, and the label says "point 2 of 3". Every
+step lays out all the part's points and hides those not shown yet (their
+room is kept), so the heading and the points up never move; the picture
+is keyed on the part, not the step, so only the new point fades in. The
+operator's slide cards and marks count the steps as one slide (a card
+shows it with all its points, a tap starts it from the heading). Earlier
+points stay bright (the owner's choice).
+
+### On the screens
+
+A slide's picture field carries, besides what every slide has: `kind`
+(`announcement`, or `scripture` for a Bible passage slide), `title`, `text`
+and `detail` as an older screen draws an announcement (the heading, the
+points as "• " lines, the words, the small line or who said it), `corner`
+(the speaker's name, never on a Title slide, which carries it), and `deck`:
+`layout`, `part` (which slide and part, for the cross-fade), `heading`,
+`sub`, `date`, `time`, `place`, `points`, `shown` (points shown so far,
+left out when all are), `text`, `mark` and `more` (a quote's opening mark
+and "…"), `who`, `caption`, `size`, `ink` and `upDown`. `bg` and `align`
+are the slide's own when it chose them (`align` may now be `right`; an
+older screen draws it centred). A Bible passage slide is a Bible slide as
+before, with the slide's background and across. **An older paired screen
+or a screen of 0.40 ignores `deck` and `corner` and draws the words as an
+announcement**: readable, only without the layout. Web screens are sent
+`deck` checked (`webDeck`) and draw the layouts in the page's script.
+Slides and timer shows the slide's words, and as what comes next the point
+that appears next.
+
+### Moving on by itself
+
+The host counts (`LyricsController.autoLeft`, a one-second timer), so
+every screen moves at once. It runs while an announcement with `auto` is
+on the screens and not Black, and stops at its last slide unless `loop`,
+which starts again from the first (Next and Previous by hand loop too).
+Every change of slide, by hand or by itself, starts the count again, so a
+Next by hand is never followed at once by one by itself; Clear, Black,
+Panic and another item stop it. The pane's Next box says "Next slide by
+itself in 5 s".
+
+### The editor
+
+Full page, as the song editor: the bar (Back, the title, Undo, a menu with
+Restore an earlier version and Delete, Save), the item's own fields on a
+card, then at 1180 wide and more three columns: the strip (each slide drawn
+as the screens draw it, its continued slides under it, a dot for a slide
+with its own look; reorder by dragging or with the arrows, copy, delete
+with Undo, + Add a slide), the slide's layout buttons and fields (the lines
+meter and the continued notes for Bullets, Text and Quote), and the
+preview with its parts, **Preview as the screens will show it** (every step
+in turn, Next, Previous, Stop, and for an announcement that moves on by
+itself the count), the **This slide only** / **Every slide** look and
+Reset. Narrower it is one scroll: the strip as a sideways row, the preview,
+the form. Keys in the strip: Up and Down (or Left and Right) choose, Alt
+with them moves, Home and End, Delete, Enter to the first field; Ctrl+Z
+anywhere but a text box undoes; in the preview Space and → step, ← back,
+Esc stops. A Bible passage is looked up as it is typed, with the search
+box's reader (`Bible.read`), in the King James Version, and cut by the
+app's Verses per slide. Picture with caption is in the data and the
+buttons; choosing the picture comes with a later update (the editor shows
+a stand-in and a disabled Choose a picture…, the screens the caption).
+Leaving with changes asks first.
+
+### Sets become sermons
+
+A set (`kind: set`) is read as a sermon (`LyricItem.fromJson`) of one
+Bible passage slide per passage, no title slide (the owner's choice), with
+its id, title, tags, archive state and save time; its earlier versions are
+read the same way, its last used is kept by id and so is its place in
+Today's plan. Its slides are exactly the set's (each passage cut by Verses
+per slide, as Bible slides). Storage is not rewritten: a sermon of only
+Bible passages, with nothing of a sermon's own (`setShaped`), is saved as
+the set it was, so a library of sets is saved byte for byte as before and
+an earlier version still reads it. Adding anything (a title slide, a
+speaker) makes it a sermon.
+
+### The Library and the plan
+
+A **Sermons** tab between Announcements and All (the row scrolls sideways
+when narrow), and **+ Sermon** after + Song and + Announcement in the add
+row (all three fit at 1366 x 768; narrower the shorter words, then a wrap,
+as before). A sermon's row: its icon, title, "Pastor Samuel · 9 slides ·
+used 7 Dec"; in the plan "Sermon · Pastor Samuel · 9 slides". The plus adds
+the whole sermon to the plan. **Save as a sermon…** (the plan's menu while
+it has a Bible passage, and the bulk bar for ticked Bible verses and
+sermons) asks for a title and makes a sermon of the passages, one slide
+each (a sermon's own slides, from the bulk bar). After **Paste the
+preacher's references**, **Make a sermon** does the same with the passages
+understood. The **Sermon title** standby, and Panic's Sermon title, take
+their line from the sermon on the screens or else the first in Today's
+plan ("The Good Shepherd · Pastor Samuel"), else what was typed; the
+Standby section then says so in place of the box.
+
+### Older versions of the app
+
+Saved state is **version 21**, a backup **schema 16** and a library file
+**version 2** only when the library holds slides an earlier version would
+lose (`LyricsLibrary.usesSlides`: a sermon that is not set-shaped, an
+announcement of slides). An earlier version refuses them and changes
+nothing, as for 20 and 15. Libraries without them are written as before
+(19 or 20, 15 or lower, 1).
 
 ## Phase split
 

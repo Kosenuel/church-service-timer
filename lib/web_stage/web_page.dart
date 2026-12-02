@@ -149,10 +149,24 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
 #lyr .words .foot .r { margin-left:auto; }
 #lyr .words .acc { color:var(--ly-accent); }
 #lyr.left .words { align-items:flex-start; text-align:left; }
+#lyr.right .words { align-items:flex-end; text-align:right; }
 #lyr.dark .words { color:#1b2420; text-shadow:none; }
 #lyr .chip { position:absolute; right:2.4cqw; top:2.4cqw; background:rgba(0,0,0,.55); color:#fff; border-radius:99px; padding:.7cqw 2cqw; font-size:3cqw; font-weight:500; font-variant-numeric:tabular-nums; display:none; z-index:2; }
 #lyr .chip.over { background:#e5333a; color:#1a0000; font-weight:700; }
 #lyr.stale .words { opacity:.4; }
+#lyr .corner { position:absolute; color:rgba(255,255,255,.9); font-family:Roboto, system-ui, "Segoe UI", sans-serif; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:0 .35cqw 2.1cqw rgba(0,0,0,.7), 0 .17cqw .46cqw rgba(0,0,0,.93); display:none; }
+#lyr.noshadow .corner { text-shadow:none; }
+#lyr.dark .corner { color:#4a524c; text-shadow:none; }
+#lyr .words.deck div { text-wrap:wrap; }
+#lyr .words .dk-h { color:var(--dk); font-weight:700; }
+#lyr .words .dk-a { color:var(--dk); }
+#lyr .words .dk-m { color:rgba(255,255,255,.9); }
+#lyr.dark .words .dk-m { color:#4a524c; }
+#lyr .words .pts { display:flex; flex-direction:column; text-align:left; max-width:100%; }
+#lyr .words .pt { position:relative; }
+#lyr .words .pt::before { content:""; position:absolute; left:.04em; top:.46em; width:.3em; height:.3em; border-radius:50%; background:var(--dk); }
+#lyr .words .pt.hid { visibility:hidden; }
+#lyr .words .qm { font-weight:700; color:var(--dk); line-height:.6; overflow:visible; }
 #lost { position:fixed; left:0; right:0; top:0; z-index:8; display:none; align-items:center; justify-content:center; gap:10px; padding:12px 16px; background:#7a1f1f; color:#fff; font-weight:700; font-size:16px; text-align:center; }
 #lost .dot { width:10px; height:10px; border-radius:50%; background:#ffb3b3; animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity:.25; } }
@@ -207,7 +221,7 @@ body.stale #app { opacity:.6; }
 <div id="stage"><div id="flip"></div><div class="text" id="stageText"></div><div class="band" id="stageBand"></div><div class="cuebar" id="stageBar"><i></i></div><div class="rule" id="stageRule"></div><div id="cd"><div class="cdband" id="cdNow"></div><div class="cdband" id="cdNext"></div><div id="cdOnly"></div><div id="cdTag"></div><div id="cdProg"><i></i></div></div><div class="note" id="stageNote"></div></div>
 <div id="scue"><div id="scueText"></div></div>
 <div id="cm"><div class="cmw"><div class="cmwin" id="cmWords"><div class="cml" id="cmLabel"></div><div class="cmt" id="cmText"></div></div></div><div class="cms" id="cmSide"><div class="cme" id="cmHead"></div><div class="cmd" id="cmTime"></div><div class="cmr" id="cmRule"></div><div class="cmn" id="cmNext"></div></div></div>
-<div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="chip" id="lyrChip"></div></div>
+<div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="corner" id="lyrCorner"></div><div class="chip" id="lyrChip"></div></div>
 <div id="lost" role="alert"><span class="dot"></span><span id="lostText">Connection to the host device lost · reconnecting…</span></div>
 <div id="tools"></div>
 <div id="req"><span id="reqNote"></span><button class="chip" id="reqBtn">Request</button></div>
@@ -1164,24 +1178,29 @@ function renderLyrics(s) {
   if (!l) { if (lyr.style.display !== 'none') { lyr.style.display = 'none'; lyr.dataset.key = ''; } return false; }
   lyr.style.display = 'block'; lyr.classList.toggle('stale', document.body.classList.contains('stale'));
   const chip = $('lyrChip');
-  if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords', 'lyrLogo'].forEach((i) => { $(i).style.display = 'none'; }); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
+  if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords', 'lyrLogo', 'lyrCorner'].forEach((i) => { $(i).style.display = 'none'; }); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
   ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords'].forEach((i) => { $(i).style.display = ''; });
   chip.style.display = l.chip ? 'block' : 'none'; chip.textContent = l.chip || ''; chip.classList.toggle('over', l.chipOver === true);
   const w = window.innerWidth, h = window.innerHeight;
   // A cue band over the slide (see renderSlideCue): the words keep clear.
   const cueEdge = s.slideCue ? s.slideCue.position : '';
-  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.shadow, l.logo, l.logoKey, cueEdge, w, h].join('|');
+  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.shadow, l.logo, l.logoKey, l.corner, JSON.stringify(l.deck || ''), cueEdge, w, h].join('|');
   if (lyr.dataset.key === key) return true;
   lyr.dataset.key = key;
   const bg = String(l.bg || 'black'), dark = bg === 'linen';
   const motion = bg.startsWith('photo:') ? (LY_PHOTO_MOTION[bg.slice(6)] || 'zoom') : bg.startsWith('custom:') ? 'zoom' : (LY_MOTION[bg] || '');
-  lyr.classList.toggle('move', l.motion !== false); lyr.classList.toggle('dark', dark); lyr.classList.toggle('noshadow', l.shadow === false); lyr.classList.toggle('left', l.align === 'left');
+  lyr.classList.toggle('move', l.motion !== false); lyr.classList.toggle('dark', dark); lyr.classList.toggle('noshadow', l.shadow === false); lyr.classList.toggle('left', l.align === 'left'); lyr.classList.toggle('right', l.align === 'right');
   lyr.style.setProperty('--ly-accent', dark ? '#7a4e0c' : '#f5d88c');
   lyBackground(bg);
   const layer = $('lyrBg'); layer.className = 'bgl' + (motion && motion !== 'twinkle' && motion !== 'embers' ? ' a-' + motion : motion ? ' a-zoom' : '');
   lyParticles(motion === 'twinkle' || motion === 'embers' ? motion : '');
   $('lyrDim').style.opacity = dark ? 0 : Math.min(90, Math.max(0, Number(l.dim) || 0)) / 100;
   const box = $('lyrWords'); clear(box);
+  box.classList.remove('deck'); box.style.justifyContent = ''; box.style.alignItems = ''; box.style.textAlign = '';
+  // A sermon's speaker, small at the top left.
+  const corner = $('lyrCorner'), basisC = Math.min(w, h * 16 / 9);
+  corner.textContent = l.corner || ''; corner.style.display = l.corner ? 'block' : 'none';
+  corner.style.left = w * .032 + 'px'; corner.style.top = basisC * .024 + 'px'; corner.style.right = w * .3 + 'px'; corner.style.fontSize = basisC * .025 + 'px';
   const padX = w * .07, padY = Math.min(w * .06, h * .1);
   // A Bible slide is set a little lower while the countdown chip shows,
   // clear of it, as the app draws it.
@@ -1200,6 +1219,7 @@ function renderLyrics(s) {
     if (logo.getAttribute('src') !== want) { logo.setAttribute('src', want); logo.onerror = () => { logo.style.display = 'none'; }; }
     box.style.top = top + side + h * .05 + 'px'; box.style.bottom = top + 'px'; logoWords = h - 2 * top - side - h * .05;
   } else { logo.style.display = 'none'; }
+  if (l.deck && l.logo !== true) { renderDeck(l, box, w, h, padY, cueEdge); return true; }
   const blocks = [];
   if (l.kind === 'announcement') {
     if (l.title) blocks.push([l.title, 1.35, 'acc', 700]);
@@ -1225,6 +1245,46 @@ function renderLyrics(s) {
   if (l.logo === true) lyFit(box, h * .07, Math.max(1, logoWords));
   else lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - chipClear - (cueEdge ? h * .2 : 0));
   return true;
+}
+// A slide made in the slide editor, drawn by its layout as the app draws
+// it: sizes are fractions of the width (of a 16:9 screen), shrinking only
+// as far as they must and never below Smaller's, which the host cut the
+// slide for.
+const DECK_SIZES = { smaller: [.042, .057], normal: [.048, .062], larger: [.056, .068] };
+const DECK_INK = { gold: '#f6d47e', white: '#ffffff', lime: '#d4f58a', sky: '#9fd3ff', rose: '#ffb7c5' };
+function renderDeck(l, box, w, h, padY, cueEdge) {
+  const d = l.deck, sz = DECK_SIZES[d.size] || DECK_SIZES.normal, r = sz[0] / .048, basis = Math.min(w, h * 16 / 9);
+  box.classList.add('deck');
+  box.style.setProperty('--dk', l.bg === 'linen' ? '#7a4e0c' : (DECK_INK[d.ink] || DECK_INK.gold));
+  box.style.justifyContent = d.upDown === 'top' ? 'flex-start' : d.upDown === 'bottom' ? 'flex-end' : 'center';
+  box.style.alignItems = l.align === 'left' ? 'flex-start' : l.align === 'right' ? 'flex-end' : 'center';
+  box.style.textAlign = l.align === 'left' ? 'left' : l.align === 'right' ? 'right' : 'center';
+  const gap = .018 * r;
+  // Each piece: its words, its size (a fraction of the width), and a class.
+  const piece = (text, size, cls, o) => { const e = el('div', cls || '', text); e.style.fontSize = size + 'em'; e.style.lineHeight = String((o && o.line) || 1.22); if (o && o.weight) e.style.fontWeight = String(o.weight); if (o && o.gap) e.style.marginBottom = (o.gap / size) + 'em'; box.append(e); return e; };
+  const heading = d.heading || '';
+  if (d.layout === 'title') { if (heading) piece(heading, .086 * r, 'dk-h', { line: 1.1, gap: d.sub ? gap : 0 }); if (d.sub) piece(d.sub, .046 * r, '', { line: 1.25 }); }
+  else if (d.layout === 'details') { const rest = [d.date, d.time, d.place].filter(Boolean); if (heading) piece(heading, .076 * r, 'dk-h', { line: 1.1, gap: rest.length ? gap : 0 }); if (d.date) piece(d.date, .052 * r, '', { gap: d.time || d.place ? gap : 0 }); if (d.time) piece(d.time, .044 * r, 'dk-m', { gap: d.place ? gap : 0 }); if (d.place) piece(d.place, .044 * r, 'dk-m'); }
+  else if (d.layout === 'bullets') {
+    const pts = d.points || [], shown = typeof d.shown === 'number' ? d.shown : pts.length;
+    if (heading) piece(heading, sz[1], 'dk-h', { line: 1.12, gap: pts.length ? gap : 0 });
+    const list = el('div', 'pts'); list.style.alignSelf = l.align === 'left' ? 'flex-start' : l.align === 'right' ? 'flex-end' : 'center';
+    pts.forEach((p, i) => { const e = el('div', 'pt' + (i >= shown ? ' hid' : ''), p); e.style.fontSize = sz[0] + 'em'; e.style.paddingLeft = (.036 * r / sz[0]) + 'em'; if (i < pts.length - 1) e.style.marginBottom = (.010 * r / sz[0]) + 'em'; list.append(e); });
+    box.append(list);
+  }
+  else if (d.layout === 'text') { if (heading) piece(heading, sz[1], 'dk-h', { line: 1.12, gap: d.text || d.sub ? gap : 0 }); if (d.text) String(d.text).split('\n').forEach((t, i, all) => piece(t, sz[0], '', { gap: i === all.length - 1 && d.sub ? .6 * sz[0] : 0 })); if (d.sub) piece(d.sub, .62 * sz[0], 'dk-a'); }
+  else if (d.layout === 'quote') {
+    if (d.mark) { const m = piece('\u201c', .13 * r, 'qm', { line: .6, weight: 700 }); m.style.height = (.05 / .13) + 'em'; m.style.marginBottom = (gap / (.13 * r)) + 'em'; }
+    const words = (d.text || '') + (d.more ? ' \u2026' : '');
+    piece(words, sz[0] * 1.08, '', { gap: d.who ? gap : 0 });
+    if (d.who) piece(d.who, .04 * r, 'dk-a');
+  }
+  else if (d.layout === 'picture') { if (d.caption) piece(d.caption, .046 * r, '', { line: 1.25 }); }
+  const roomH = h - padY * 2 - (cueEdge ? h * .2 : 0);
+  const fits = (f) => { box.style.fontSize = basis * f + 'px'; if (box.scrollHeight > roomH + 1) return false; for (const e of box.querySelectorAll('div')) if (e.scrollWidth > e.clientWidth + 1) return false; return true; };
+  if (fits(1)) return;
+  let lo = Math.min(1, .042 / sz[0]), hi = 1; for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+  box.style.fontSize = basis * lo + 'px';
 }
 // A cue over a slide, for a group that shows cues: a band across the top
 // or bottom in the cue's colour, the slide's words making room above it.

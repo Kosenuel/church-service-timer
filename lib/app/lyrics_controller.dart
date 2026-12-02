@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:church_service_timer/app/controller.dart';
@@ -96,8 +97,35 @@ class LyricsController {
 
   /// The sermon title the operator typed on the Slides page, for the
   /// Sermon title standby. Kept in memory only: it belongs to this
-  /// Sunday, and a restart starts without one.
+  /// Sunday, and a restart starts without one. A sermon in Today's plan
+  /// gives the line instead (see [sermonLine]).
   String sermonTitle = '';
+
+  /// The sermon in Today's plan the Sermon title standby takes its line
+  /// from: the one on the screens, else the first in the plan.
+  LyricItem? get planSermon {
+    if (item case final i? when i.kind == 'sermon') return i;
+    final plan = TodaysPlan.of(app);
+    for (final e in plan.items) {
+      final i = plan.libraryItem(e);
+      if (i != null && i.kind == 'sermon') return i;
+    }
+    return null;
+  }
+
+  /// The Sermon title standby's line: "The Good Shepherd · Pastor Samuel"
+  /// from the sermon in Today's plan, else what was typed.
+  String get sermonLine {
+    final s = planSermon;
+    if (s == null) return sermonTitle.trim();
+    final line = [
+      lyricShownLine(s.title.trim()),
+      if (s.by.trim().isNotEmpty) lyricShownLine(s.by.trim()),
+    ].join(' · ');
+    return line.length > standbyTitleLimit
+        ? line.substring(0, standbyTitleLimit)
+        : line;
+  }
 
   /// What was on the screens before each of the last changes, newest last,
   /// for Go back. A change that leaves everything as it was is not kept.
@@ -121,10 +149,15 @@ class LyricsController {
       library.byId(id) ??
       (id != null && _transient?.id == id ? _transient : null);
 
-  /// The kind a screen is told a slide of [i] is: a set's slides are Bible
-  /// slides, which every screen, of any version, already draws.
-  static String screenKind(LyricItem i) =>
-      i.kind == 'set' ? 'scripture' : i.kind;
+  /// The kind a screen is told [slide] of [i] is: a slide made in the
+  /// slide editor says (a Bible passage slide is a Bible slide, every other
+  /// one an announcement, which every screen of any version draws).
+  static String screenKind(LyricItem i, [LyricSlide? slide]) =>
+      slide != null && slide.kind.isNotEmpty
+      ? slide.kind
+      : i.kind == 'sermon'
+      ? 'announcement'
+      : i.kind;
 
   /// The slides of [i] as Verses per slide cuts them.
   List<LyricSlide> slidesOf(LyricItem i) => i.slidesFor(look.versesPerSlide);
@@ -173,8 +206,9 @@ class LyricsController {
   /// Whether the church has a logo to show (Church profile).
   bool get hasLogo => app.state.churchLogo.isNotEmpty;
 
-  /// Whether a sermon title has been typed.
-  bool get hasSermonTitle => sermonTitle.trim().isNotEmpty;
+  /// Whether there is a sermon title to show: a sermon in Today's plan, or
+  /// one typed.
+  bool get hasSermonTitle => sermonLine.isNotEmpty;
 
   /// Whether the screens are on a standby screen: cleared or panicked, and
   /// nothing on top.
@@ -265,8 +299,26 @@ class LyricsController {
       return to == null ? null : passage.slideAt(to);
     }
     final at = index, slides = slidesOf(i);
+    if (at != null && at + 1 >= slides.length && _loops(i)) return slides[0];
     return at != null && at + 1 < slides.length ? slides[at + 1] : null;
   }
+
+  /// Whether [i] is an announcement that starts again after its last
+  /// slide: Next there goes back to the first, by hand or by itself.
+  static bool _loops(LyricItem i) =>
+      i.kind == 'announcement' && i.loop && i.slidesFor('fill').length > 1;
+
+  /// The slides of [slides] as the operator sees them: a point shown one
+  /// at a time is a step of its slide, not a slide of its own. Each is the
+  /// index of the slide's first step.
+  static List<int> slideStarts(List<LyricSlide> slides) => [
+    for (var i = 0; i < slides.length; i++)
+      if (slides[i].step == 0) i,
+  ];
+
+  /// The first step of the slide that holds step [index].
+  static int slideStart(List<LyricSlide> slides, int index) =>
+      index - slides[index].step;
 
   /// What Next would put up now, for the box by the controls: the next
   /// slide of what is showing (a verse past a passage included), or with
@@ -293,12 +345,12 @@ class LyricsController {
     return {
       'v': 1,
       'key': 'next:${n.item.id}:${n.slide.label}',
-      'kind': screenKind(n.item),
+      'kind': screenKind(n.item, n.slide),
       ...n.slide.toJson(),
-      'bg': backgroundFor(LyricTarget.second),
+      'bg': n.slide.bg ?? backgroundFor(LyricTarget.second),
       'dim': look.dim,
       'size': look.size,
-      'align': look.align,
+      'align': n.slide.align ?? look.align,
       'motion': false,
       'shadow': look.shadow,
     };
@@ -315,11 +367,89 @@ class LyricsController {
   Bible? _bible(ScripturePassage passage) => BibleLibrary.peek(passage.version);
 
   void _changed() {
+    _syncAuto();
     app.notifyChanged();
     unawaited(app.pairing.publish());
     // Lyrics on a screen are the job the screen is held awake for.
     unawaited(app.syncScreenAwake());
   }
+
+  // ---- Moving on by itself -------------------------------------------------------
+
+  /// An announcement that moves on by itself: the seconds until its next
+  /// slide goes up, counted by the host, so every screen moves at once.
+  /// Null while nothing moves on by itself (another kind on the screens,
+  /// Black, Clear, Panic, or the last slide of one that does not start
+  /// again).
+  int? get autoLeft => _autoLeft;
+  int? _autoLeft;
+  Timer? _autoTimer;
+  String? _autoAt;
+
+  /// Whether the announcement on the screens starts again after its last
+  /// slide, for the pane's line.
+  bool get autoLoops => item?.loop ?? false;
+
+  bool get _autoOn {
+    final i = item;
+    return i != null &&
+        i.kind == 'announcement' &&
+        i.auto &&
+        !_black &&
+        slide != null &&
+        slidesOf(i).length > 1 &&
+        (i.loop || (index ?? 0) < slidesOf(i).length - 1);
+  }
+
+  /// Starts, restarts or stops the count after any change to what is on
+  /// the screens: a new slide (by Next, by hand or by itself) counts from
+  /// the start again, so a manual Next never has a slide move on early.
+  void _syncAuto() {
+    if (!_autoOn) {
+      _autoStop();
+      return;
+    }
+    final at = '$_itemId:$index';
+    if (at == _autoAt && _autoTimer != null) {
+      _autoLeft = math.min(_autoLeft ?? item!.seconds, item!.seconds);
+      return;
+    }
+    _autoAt = at;
+    _autoLeft = item!.seconds;
+    _autoTimer?.cancel();
+    _autoTimer = Timer.periodic(const Duration(seconds: 1), (_) => _autoTick());
+  }
+
+  void _autoStop() {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    _autoLeft = null;
+    _autoAt = null;
+  }
+
+  void _autoTick() {
+    final i = item, left = _autoLeft;
+    if (i == null || left == null || !_autoOn) {
+      _autoStop();
+      app.notifyChanged();
+      return;
+    }
+    if (left > 1) {
+      _autoLeft = left - 1;
+      app.notifyChanged();
+      return;
+    }
+    final last = (index ?? 0) >= slidesOf(i).length - 1;
+    _autoAt = null;
+    if (last) {
+      show(i.id, 0);
+    } else {
+      next();
+    }
+  }
+
+  /// Stops anything moving on by itself; for when the app closes.
+  void dispose() => _autoStop();
 
   /// Puts slide [slideIndex] of a passage that is not in the library on
   /// the ticked screens, exactly as [show] does for a library item.
@@ -419,7 +549,16 @@ class LyricsController {
       _changed();
       return;
     }
-    show(i.id, (current! + by).clamp(0, slidesOf(i).length - 1));
+    final count = slidesOf(i).length;
+    if (_loops(i) && current! + by >= count) {
+      show(i.id, 0);
+      return;
+    }
+    if (_loops(i) && current! + by < 0) {
+      show(i.id, count - 1);
+      return;
+    }
+    show(i.id, (current! + by).clamp(0, count - 1));
   }
 
   /// Takes lyrics off every screen: each goes back to what it shows
@@ -624,17 +763,20 @@ class LyricsController {
       if (_black)
         'black': true
       else ...{
-        'kind': screenKind(item!),
+        'kind': screenKind(item!, slide),
         ...slide!.toJson(),
       },
-      'bg': bg,
+      // A slide made in the slide editor may choose its own background (a
+      // drawn one, which every screen has) and where its words sit across.
+      'bg': (_black ? null : slide?.bg) ?? bg,
       if (target == LyricTarget.second &&
           bg.startsWith('custom:') &&
-          picturePath != null)
+          picturePath != null &&
+          (_black || slide?.bg == null))
         'picture': picturePath,
       'dim': look.dim,
       'size': look.size,
-      'align': look.align,
+      'align': (_black ? null : slide?.align) ?? look.align,
       'motion': look.moving,
       'shadow': look.shadow,
       // A small countdown on the slide while a service runs.
@@ -669,7 +811,7 @@ class LyricsController {
       'v': 1,
       'kind': kind,
       'church': app.state.churchName.trim(),
-      if (kind == 'sermon') 'sermon': sermonTitle.trim(),
+      if (kind == 'sermon') 'sermon': sermonLine,
       if (kind == 'clock')
         'clock': stageClockText(app.now.wall, app.state.clockFormat),
       if (kind == 'logo' &&
@@ -720,11 +862,17 @@ class LyricsController {
     return {
       'v': 1,
       'key': '$_itemId:$_position',
-      'kind': screenKind(item),
-      ...slide.toJson(),
+      'kind': screenKind(item, slide),
+      ...slide.toJson()..remove('deck'),
       // The time of day, for the monitor's time while no service runs.
       'clock': stageClockText(app.now.wall, app.state.clockFormat),
-      if (next != null) 'next': {'label': next.label, 'line': firstLine(next)},
+      // What comes next: on points shown one at a time, the point that
+      // appears.
+      if (next != null)
+        'next': {
+          'label': next.label,
+          'line': next.lead.isNotEmpty ? next.lead : firstLine(next),
+        },
     };
   }
 

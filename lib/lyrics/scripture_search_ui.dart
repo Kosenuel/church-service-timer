@@ -643,16 +643,7 @@ class _LibraryRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
             child: Row(
               children: [
-                Icon(
-                  switch (item.kind) {
-                    'scripture' => Icons.menu_book_outlined,
-                    'set' => Icons.collections_bookmark_outlined,
-                    'announcement' => Icons.campaign_outlined,
-                    _ => Icons.music_note_outlined,
-                  },
-                  size: 18,
-                  color: colors.muted,
-                ),
+                Icon(planKindIcon(item.kind), size: 18, color: colors.muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

@@ -16,7 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
-import 'lyrics_page_test.dart' show openLyrics, settle, home;
+import 'lyrics_page_test.dart' show openLyrics, settle, home, tapTab;
 import 'todays_plan_test.dart' show rowMenu;
 
 late BibleSearchIndex index;
@@ -308,7 +308,8 @@ void main() {
           ctx?.findAncestorWidgetOfExactType<IconButton>()?.key;
     }
 
-    for (var i = 0; i < 40; i++) {
+    // The Sermons tab and + Sermon are stops too.
+    for (var i = 0; i < 60; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pump();
       seen.add(buttonKey());
@@ -1527,7 +1528,7 @@ void main() {
           find.byKey(const ValueKey('lyrics-paste-translation')),
           findsNothing,
         );
-        await t.tap(find.byKey(const ValueKey('lyrics-tab-scripture')));
+        await tapTab(t, 'scripture');
         await settle(t);
         expect(find.text('Paste from another translation'), findsOneWidget);
         expect(
@@ -1744,7 +1745,7 @@ void main() {
             words: 'We know that God causes everything to work together.',
           ),
         );
-        await t.tap(find.byKey(const ValueKey('lyrics-tab-scripture')));
+        await tapTab(t, 'scripture');
         await settle(t);
         expect(t.takeException(), isNull);
         await expectLater(
@@ -1781,7 +1782,7 @@ void main() {
       await t.pump();
       await t.tap(find.byKey(const ValueKey('lyrics-picker')));
       await settle(t);
-      await t.tap(find.byKey(const ValueKey('lyrics-tab-scripture')));
+      await tapTab(t, 'scripture');
       await settle(t);
       expect(
         find.byKey(const ValueKey('lyrics-paste-translation')),

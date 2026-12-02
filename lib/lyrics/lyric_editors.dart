@@ -9,7 +9,6 @@ import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:church_service_timer/lyrics/lyrics_page.dart';
-import 'package:church_service_timer/shared/app_pickers.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
@@ -27,8 +26,9 @@ class _SectionDraft {
   }
 }
 
-/// Adds or edits a song, a set of Bible verses or an announcement, with
-/// the slides it makes beside it. Pops with the saved item.
+/// Adds or edits a song or Bible verses, with the slides it makes beside
+/// it. Pops with the saved item. Sermons and announcements have the slide
+/// editor (see [SlideEditorPage]).
 class LyricEditorPage extends StatefulWidget {
   final AppController controller;
   final LyricItem? item;
@@ -54,7 +54,6 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   late final _title = TextEditingController(text: widget.item?.title ?? '');
   late final _words = TextEditingController(text: widget.item?.words ?? '');
   late final _by = TextEditingController(text: widget.item?.by ?? '');
-  late final _detail = TextEditingController(text: widget.item?.detail ?? '');
   late final _tags = TextEditingController(
     text: widget.item?.tags.join(', ') ?? '',
   );
@@ -72,13 +71,6 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   /// sections is shown in sections but kept as its words, exactly, until
   /// one is changed.
   bool _touched = false;
-
-  /// An announcement's first and last day, "2026-11-30" or empty.
-  late String _from = widget.item?.from ?? '';
-  late String _until = widget.item?.until ?? '';
-
-  /// A set's passages, in order.
-  late List<LyricItem> _passages = [...?widget.item?.passages];
 
   /// Whether the item is archived, kept as it was.
   late bool _archived = widget.item?.archived ?? false;
@@ -157,7 +149,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
 
   @override
   void dispose() {
-    for (final t in [_title, _words, _by, _detail, _tags, _version]) {
+    for (final t in [_title, _words, _by, _tags, _version]) {
       t.dispose();
     }
     for (final s in _sections) {
@@ -198,7 +190,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
           : _title.text.trim(),
       words: plainSong
           ? item.words
-          : kind == 'song' || (kind == 'scripture' && !_pasted) || kind == 'set'
+          : kind == 'song' || (kind == 'scripture' && !_pasted)
           ? ''
           : _words.text,
       linesPerSlide: kind == 'song' ? _lines : 0,
@@ -211,15 +203,11 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
       verses: kind == 'scripture' && !_pasted
           ? _reading?.verses ?? const []
           : const [],
-      detail: kind == 'announcement' ? _detail.text.trim() : '',
       updated: item?.updated ?? 0,
       tags: _tagList,
       archived: _archived,
       sections: sections,
       order: inTurn ? const [] : order,
-      from: kind == 'announcement' ? _from : '',
-      until: kind == 'announcement' ? _until : '',
-      passages: kind == 'set' ? _passages : const [],
     );
   }
 
@@ -229,12 +217,8 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
       _title.text = v.title;
       _words.text = v.words;
       _by.text = v.by;
-      _detail.text = v.detail;
       _tags.text = v.tags.join(', ');
       _lines = v.linesPerSlide;
-      _from = v.from;
-      _until = v.until;
-      _passages = [...v.passages];
       _archived = v.archived;
       if (kind == 'scripture') {
         _pasted = v.verses.isEmpty;
@@ -370,11 +354,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
           key: const ValueKey('lyrics-duplicate'),
           title: Text('“${clash.title}” is in the Library already'),
           content: Text(
-            'There is already ${switch (kind) {
-              'announcement' => 'an announcement',
-              'set' => 'a set',
-              _ => 'a song',
-            }} called “${clash.title}” (${clash.summary}). Open that one, or save this as well?',
+            'There is already a song called “${clash.title}” (${clash.summary}). Open that one, or save this as well?',
           ),
           actions: [
             TextButton(
@@ -431,14 +411,10 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
               widget.pasted
                   ? 'Paste from another translation'
                   : 'Add Bible verses',
-            'announcement' => 'Add an announcement',
-            'set' => 'Add a set of passages',
             _ => 'Add a song',
           }
         : switch (kind) {
             'scripture' => 'Edit Bible verses',
-            'announcement' => 'Edit announcement',
-            'set' => 'Edit set',
             _ => 'Edit song',
           };
     return Scaffold(
@@ -509,8 +485,6 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
 
   String get _saveWords => switch (kind) {
     'scripture' => 'Save verses',
-    'announcement' => 'Save announcement',
-    'set' => 'Save set',
     _ => 'Save song',
   };
 
@@ -552,57 +526,6 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
       ..._earlierVersions(muted),
     ];
     if (kind == 'scripture') return _scriptureForm(foot, muted);
-    if (kind == 'set') return _setForm(foot, muted);
-    if (kind == 'announcement') {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('lyrics-editor-title'),
-            controller: _title,
-            maxLength: lyricTitleLimit,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Title',
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('lyrics-editor-words'),
-            controller: _words,
-            minLines: 4,
-            maxLines: 10,
-            maxLength: 600,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Words',
-              alignLabelWithHint: true,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('lyrics-editor-detail'),
-            controller: _detail,
-            maxLength: 120,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Date, time or place (optional)',
-              hintText: 'Sunday 30 November · 12:30 · Church hall',
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'The title shows large in gold, the words under it. Centre or Left and the background follow the screen look.',
-            style: muted,
-          ),
-          const SizedBox(height: 16),
-          _dates(muted),
-          ...foot,
-        ],
-      );
-    }
     return _songForm(foot, muted);
   }
 
@@ -681,159 +604,6 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
         ),
       ],
     ];
-  }
-
-  /// An announcement's first and last day, each optional.
-  Widget _dates(TextStyle muted) {
-    final today = planDay(c.now.wall);
-    Future<void> pick(bool first) async {
-      final now = DateTime.parse(today);
-      final current = DateTime.tryParse(first ? _from : _until);
-      final picked = await showAppDatePicker(
-        context,
-        initialDate: current ?? now,
-        firstDate: DateTime(now.year - 2),
-        lastDate: DateTime(now.year + 5),
-        currentDate: now,
-        helpText: first ? 'Show from' : 'Show until',
-      );
-      if (picked == null || !mounted) return;
-      final day = planDay(picked.millisecondsSinceEpoch);
-      setState(() {
-        if (first) {
-          _from = day;
-          if (_until.isNotEmpty && _until.compareTo(day) < 0) _until = day;
-        } else {
-          _until = day;
-          if (_from.isNotEmpty && _from.compareTo(day) > 0) _from = day;
-        }
-      });
-    }
-
-    Widget date(String label, String day, bool first) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        OutlinedButton.icon(
-          key: ValueKey(first ? 'lyrics-editor-from' : 'lyrics-editor-until'),
-          onPressed: () => pick(first),
-          icon: const Icon(Icons.event_outlined, size: 18),
-          label: Text(
-            day.isEmpty
-                ? '$label: any day'
-                : '$label: ${libraryDayName(day, today)}',
-          ),
-        ),
-        if (day.isNotEmpty)
-          IconButton(
-            key: ValueKey(
-              first ? 'lyrics-editor-from-clear' : 'lyrics-editor-until-clear',
-            ),
-            tooltip: first ? 'No first day' : 'No last day',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() => first ? _from = '' : _until = ''),
-            icon: const Icon(Icons.close, size: 18),
-          ),
-      ],
-    );
-    final state = _draft.windowOn(today);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            date('Show from', _from, true),
-            date('Until', _until, false),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          state == 'expired'
-              ? 'Its last day has passed: the Library hides it with the archived items. It can still be sent.'
-              : state == 'later'
-              ? 'Its first day is still to come: the Library hides it until then. It can still be sent.'
-              : 'Outside these days it leaves the Library list by itself (it stays under Archived and expired) and can still be sent if you need it.',
-          key: const ValueKey('lyrics-editor-dates-note'),
-          style: muted,
-        ),
-      ],
-    );
-  }
-
-  /// A set: its name and its passages in order, each moved or taken out.
-  Widget _setForm(List<Widget> foot, TextStyle muted) {
-    final colors = appColors(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          key: const ValueKey('lyrics-editor-title'),
-          controller: _title,
-          maxLength: lyricTitleLimit,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: 'Name of the set',
-            counterText: '',
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text('PASSAGES, IN ORDER', style: sectionLabelStyle(context)),
-        const SizedBox(height: 4),
-        for (var i = 0; i < _passages.length; i++)
-          Row(
-            key: ValueKey('lyrics-editor-passage-$i'),
-            children: [
-              SizedBox(
-                width: 24,
-                child: Text('${i + 1}', style: TextStyle(color: colors.muted)),
-              ),
-              Expanded(
-                child: Text(
-                  '${_passages[i].title}${_passages[i].version.isEmpty ? '' : ' · ${_passages[i].version}'}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Move up',
-                visualDensity: VisualDensity.compact,
-                onPressed: i == 0
-                    ? null
-                    : () => setState(
-                        () => _passages.insert(i - 1, _passages.removeAt(i)),
-                      ),
-                icon: const Icon(Icons.arrow_upward, size: 18),
-              ),
-              IconButton(
-                tooltip: 'Move down',
-                visualDensity: VisualDensity.compact,
-                onPressed: i == _passages.length - 1
-                    ? null
-                    : () => setState(
-                        () => _passages.insert(i + 1, _passages.removeAt(i)),
-                      ),
-                icon: const Icon(Icons.arrow_downward, size: 18),
-              ),
-              IconButton(
-                key: ValueKey('lyrics-editor-passage-remove-$i'),
-                tooltip: 'Take it out of the set',
-                visualDensity: VisualDensity.compact,
-                onPressed: _passages.length == 1
-                    ? null
-                    : () => setState(() => _passages.removeAt(i)),
-                icon: const Icon(Icons.close, size: 18),
-              ),
-            ],
-          ),
-        const SizedBox(height: 6),
-        Text(
-          'Adding the set to today’s plan adds these passages in this order. Make a set from today’s plan with Save as a set, or tick Bible verses in the Library.',
-          style: muted,
-        ),
-        ...foot,
-      ],
-    );
   }
 
   // ---- A song's sections ------------------------------------------------------------
@@ -1419,7 +1189,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
                 key: const ValueKey('lyrics-editor-preview'),
                 data: {
                   'key': 'editor',
-                  'kind': kind == 'set' ? 'scripture' : kind,
+                  'kind': kind,
                   ...slides.first.toJson(),
                   'bg': look.background.startsWith('custom:')
                       ? 'midnight'

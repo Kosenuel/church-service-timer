@@ -505,7 +505,8 @@ extension CommandPalette on HomeState {
         PaletteCommand(
           id: 'slides-library-export',
           label: 'Export the Slides library',
-          detail: 'Every song, Bible verse, set and announcement, in one file',
+          detail:
+              'Every song, Bible verse, announcement and sermon, in one file',
           icon: Icons.upload_file_outlined,
           group: 'This window',
           words: 'export library songs file move computer backup slides',

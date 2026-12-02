@@ -344,6 +344,7 @@ class AppState {
         18,
         19,
         20,
+        21,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -591,8 +592,14 @@ class AppState {
     // and Web Screens: an earlier version refuses the saved state and keeps
     // it, rather than saving it back as it was and having the change made
     // again. 20 is 19 while the library holds what an earlier version
-    // would lose (tags, archived items, sections, dates, sets).
-    'version': lyrics.usesNewShape ? 20 : 19,
+    // would lose (tags, archived items, sections, dates, sets), and 21 while
+    // it holds slides made in the slide editor (sermons, announcements of
+    // slides), which a version from before it would lose.
+    'version': lyrics.usesSlides
+        ? 21
+        : lyrics.usesNewShape
+        ? 20
+        : 19,
     'appearance': appearance.toJson(),
     'programLibrary': programLibrary.toJson(),
     'programHistory': writeProgramHistory(programHistory),

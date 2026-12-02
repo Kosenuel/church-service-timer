@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -56,12 +57,33 @@ List<PastedLine> readPastedReferences(String text, Bible? bible) {
 
 /// Opens the box for pasting the preacher's references, such as "John 3:16;
 /// Rom 8:28-30, Ps 23", with a preview of what was understood; Add puts
-/// the understood ones on the end of the plan, in order.
+/// the understood ones on the end of the plan, in order, and Make a sermon
+/// keeps them as a sermon in the Library, each a Bible passage slide.
 Future<void> showPlanPasteDialog(BuildContext context, AppController app) {
   final messenger = ScaffoldMessenger.of(context);
   return showDialog<void>(
     context: context,
-    builder: (_) => PlanPasteDialog(app: app, messenger: messenger),
+    builder: (_) => PlanPasteDialog(
+      app: app,
+      messenger: messenger,
+      onSermon: (readings) {
+        if (!context.mounted) return;
+        unawaited(
+          LibraryActions(context, app).saveSermon([
+            for (final r in readings)
+              DeckSlide.verse(
+                LyricItem(
+                  id: 'p',
+                  kind: 'scripture',
+                  title: r.reference,
+                  version: r.version,
+                  verses: r.verses,
+                ),
+              ),
+          ]),
+        );
+      },
+    ),
   );
 }
 
@@ -70,10 +92,14 @@ class PlanPasteDialog extends StatefulWidget {
 
   /// Where to say what was added once the box has closed.
   final ScaffoldMessengerState messenger;
+
+  /// Makes a sermon of the passages understood, once the box has closed.
+  final void Function(List<BibleReading> readings)? onSermon;
   const PlanPasteDialog({
     super.key,
     required this.app,
     required this.messenger,
+    this.onSermon,
   });
 
   @override
@@ -105,8 +131,7 @@ class _PlanPasteDialogState extends State<PlanPasteDialog> {
     super.dispose();
   }
 
-  void _add(List<PastedLine> lines) {
-    final plan = TodaysPlan.of(widget.app);
+  List<BibleReading> _readings(List<PastedLine> lines) {
     final readings = <BibleReading>[];
     for (final l in lines) {
       if (!l.ok) continue;
@@ -114,6 +139,18 @@ class _PlanPasteDialogState extends State<PlanPasteDialog> {
       if (bible == null) continue;
       readings.add(l.reading ?? bible.read(l.understood!));
     }
+    return readings;
+  }
+
+  void _sermon(List<PastedLine> lines) {
+    final readings = _readings(lines);
+    Navigator.of(context).pop();
+    widget.onSermon?.call(readings);
+  }
+
+  void _add(List<PastedLine> lines) {
+    final plan = TodaysPlan.of(widget.app);
+    final readings = _readings(lines);
     final added = plan.addReadings(readings);
     final already = readings.length - added;
     Navigator.of(context).pop();
@@ -228,6 +265,14 @@ class _PlanPasteDialogState extends State<PlanPasteDialog> {
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Cancel'),
             ),
+            if (widget.onSermon != null)
+              OutlinedButton(
+                key: const ValueKey('plan-paste-sermon'),
+                onPressed: ready && good.isNotEmpty
+                    ? () => _sermon(lines)
+                    : null,
+                child: const Text('Make a sermon'),
+              ),
             FilledButton(
               key: const ValueKey('plan-paste-add'),
               onPressed: ready && good.isNotEmpty ? () => _add(lines) : null,
