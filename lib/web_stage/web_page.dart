@@ -178,6 +178,15 @@ body.stale #lnote { opacity:.7; }
 #lyr.left .words { align-items:flex-start; text-align:left; }
 #lyr.right .words { align-items:flex-end; text-align:right; }
 #lyr.dark .words { color:#1b2420; text-shadow:none; }
+#lyr .bnd { position:absolute; left:0; right:0; display:none; }
+#lyr .bnd .pnl { position:absolute; inset:0; background:#000; }
+#lyr .bnd .in { position:absolute; top:0; bottom:0; display:flex; align-items:center; color:#fff; font-family:Roboto, system-ui, "Segoe UI", sans-serif; text-align:left; text-shadow:0 .35cqw 2.1cqw rgba(0,0,0,.7), 0 .17cqw .46cqw rgba(0,0,0,.93); }
+#lyr.noshadow .bnd .in { text-shadow:none; }
+#lyr .bnd .rf { flex:none; font-weight:500; line-height:1.3; color:var(--ly-accent); overflow:hidden; }
+#lyr .bnd .rf small { display:block; color:rgba(255,255,255,.75); font-weight:400; }
+#lyr .bnd .bw { flex:none; font-weight:500; line-height:1.25; overflow:hidden; }
+#lyr .bnd .bw .num { font-size:.55em; font-weight:700; color:var(--ly-accent); vertical-align:super; line-height:0; }
+#lyr.stale .bnd .in { opacity:.4; }
 #lyr .chip { position:absolute; right:2.4cqw; top:2.4cqw; background:rgba(0,0,0,.55); color:#fff; border-radius:99px; padding:.7cqw 2cqw; font-size:3cqw; font-weight:500; font-variant-numeric:tabular-nums; display:none; z-index:2; }
 #lyr .chip.over { background:#e5333a; color:#1a0000; font-weight:700; }
 #lyr.stale .words { opacity:.4; }
@@ -250,7 +259,7 @@ body.stale #app { opacity:.6; }
 <div id="notice" role="status"><b class="nt">NOTICE</b><div class="nm"><span class="nr" id="noticeRun"></span></div></div>
 <div id="lnote" role="status"><div class="lnl">FROM THE OPERATOR</div><div class="lnt" id="lnoteText"></div></div>
 <div id="cm"><div class="cmw"><div class="cmwin" id="cmWords"><div class="cml" id="cmLabel"></div><div class="cmt" id="cmText"></div><div class="cmno" id="cmNotes"></div></div></div><div class="cms" id="cmSide"><div class="cme" id="cmHead"></div><div class="cmd" id="cmTime"></div><div class="cmr" id="cmRule"></div><div class="cmn" id="cmNext"></div></div></div>
-<div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><div class="pic" id="lyrPic" style="display:none"><img class="soft" id="lyrPicSoft" alt=""><img class="main" id="lyrPicMain" alt=""></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="corner" id="lyrCorner"></div><div class="chip" id="lyrChip"></div></div>
+<div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><div class="pic" id="lyrPic" style="display:none"><img class="soft" id="lyrPicSoft" alt=""><img class="main" id="lyrPicMain" alt=""></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="corner" id="lyrCorner"></div><div class="bnd" id="lyrBand"><div class="pnl" id="lyrBandPanel"></div><div class="in" id="lyrBandIn"><div class="rf" id="lyrBandRef"></div><div class="bw" id="lyrBandWords"></div></div></div><div class="chip" id="lyrChip"></div></div>
 <div id="lost" role="alert"><span class="dot"></span><span id="lostText">Connection to the host device lost · reconnecting…</span></div>
 <div id="tools"></div>
 <div id="req"><span id="reqNote"></span><button class="chip" id="reqBtn">Request</button></div>
@@ -1225,12 +1234,40 @@ function lyFit(box, most, roomH) {
   let lo = 4, hi = most; for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
   box.style.fontSize = lo + 'px'; return lo;
 }
+// The bottom band: a panel across the bottom, the reference small at its
+// left and the words at a fixed size, the same share of the screen's 16:9
+// width on every screen (the cut was made for it, as the app draws it). It
+// sits above a cue band along the bottom and the scrolling notice, which
+// the layer already ends above.
+function lyBand(l, w, full, cueEdge, dark) {
+  const b = l.band, host = $('lyrBand');
+  if (!b || (l.kind !== 'song' && l.kind !== 'scripture') || l.deck || (l.pic && l.pic.id) || l.logo === true) { host.style.display = 'none'; return false; }
+  const lines = b.lines === 2 ? 2 : 3, quarter = b.h === 'quarter', fr = quarter ? .25 : 1 / 3;
+  let fsU = fr * 9 / 16 * .72 / (lines * 1.25);
+  const u = Math.min(w, full * 16 / 9), op = Math.min(100, Math.max(0, Number(b.op))) / 100 || 0;
+  const height = fr * full, faint = op < .5, ink = dark && faint ? '#1b2420' : '#fff';
+  host.style.display = 'block'; host.style.height = height + 'px'; host.style.bottom = cueEdge === 'bottom' ? full * .2 + 'px' : '0';
+  const panel = $('lyrBandPanel'); panel.style.opacity = op; panel.style.display = op > 0 ? 'block' : 'none';
+  const inn = $('lyrBandIn'); inn.style.left = (w - u) / 2 + 'px'; inn.style.width = u + 'px'; inn.style.padding = '0 ' + u * .025 + 'px'; inn.style.boxSizing = 'border-box'; inn.style.color = ink;
+  const rf = $('lyrBandRef'); clear(rf); rf.style.width = u * .19 + 'px'; rf.style.marginRight = u * .03 + 'px'; rf.style.maxHeight = height * .9 + 'px';
+  rf.style.fontSize = u * .023 + 'px'; rf.style.color = dark && faint ? '#7a4e0c' : '';
+  rf.append(document.createTextNode(String(b.ref || '')));
+  if (b.sub) { const sm = el('small', '', String(b.sub)); sm.style.fontSize = u * .018 + 'px'; if (dark && faint) sm.style.color = '#4a524c'; rf.append(sm); }
+  const bw = $('lyrBandWords'); clear(bw); bw.style.width = u * .73 + 'px';
+  String(l.text || '').split('\n').forEach((line) => bw.append(lyLine(line)));
+  bw.style.fontSize = u * fsU + 'px'; bw.style.maxHeight = height * .9 + 'px';
+  // Never needed when the cut is right: a last guard that makes the words
+  // smaller until they fit the band.
+  for (let i = 0; i < 12 && bw.scrollHeight > height * .9 + 1; i++) bw.style.fontSize = parseFloat(bw.style.fontSize) * .92 + 'px';
+  const chip = $('lyrChip'); chip.style.display = l.chip ? 'block' : 'none';
+  return true;
+}
 function renderLyrics(s) {
   const lyr = $('lyr'), l = s && s.sharing && !s.message ? s.lyrics : null;
   if (!l) { if (lyr.style.display !== 'none') { lyr.style.display = 'none'; lyr.dataset.key = ''; } return false; }
   lyr.style.display = 'block'; lyr.classList.toggle('stale', document.body.classList.contains('stale'));
   const chip = $('lyrChip');
-  if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords', 'lyrLogo', 'lyrCorner', 'lyrPic'].forEach((i) => { $(i).style.display = 'none'; }); lyr.classList.remove('whole'); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
+  if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords', 'lyrLogo', 'lyrCorner', 'lyrPic', 'lyrBand'].forEach((i) => { $(i).style.display = 'none'; }); lyr.classList.remove('whole'); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
   ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords'].forEach((i) => { $(i).style.display = ''; });
   chip.style.display = l.chip ? 'block' : 'none'; chip.textContent = l.chip || ''; chip.classList.toggle('over', l.chipOver === true);
   // The layer ends above the scrolling notice; the cue band is a fifth of the
@@ -1238,7 +1275,7 @@ function renderLyrics(s) {
   const w = window.innerWidth, h = innerH(), full = window.innerHeight;
   // A cue band over the slide (see renderSlideCue): the words keep clear.
   const cueEdge = s.slideCue ? s.slideCue.position : '';
-  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.shadow, l.logo, l.logoKey, l.corner, JSON.stringify(l.deck || ''), JSON.stringify(l.pic || ''), cueEdge, w, h].join('|');
+  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.shadow, l.logo, l.logoKey, l.corner, JSON.stringify(l.deck || ''), JSON.stringify(l.pic || ''), JSON.stringify(l.band || ''), cueEdge, full, w, h].join('|');
   if (lyr.dataset.key === key) return true;
   lyr.dataset.key = key;
   const bg = String(l.bg || 'black'), dark = bg === 'linen';
@@ -1274,6 +1311,10 @@ function renderLyrics(s) {
     box.style.top = top + side + h * .05 + 'px'; box.style.bottom = top + 'px'; logoWords = h - 2 * top - side - h * .05;
   } else { logo.style.display = 'none'; }
   const boxed = lyPicture(l, box, w, h);
+  // The words in a band across the bottom (verse words only). A page sent
+  // no band draws them across the screen, as before.
+  if (lyBand(l, w, full, cueEdge, dark)) { box.style.display = 'none'; return true; }
+  $('lyrBand').style.display = 'none';
   if (l.deck && l.logo !== true) { renderDeck(l, box, w, h, padY, cueEdge, boxed); return true; }
   const blocks = [];
   if (l.kind === 'announcement') {

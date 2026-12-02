@@ -33,6 +33,10 @@ String lyricBackgroundGroup(String id) {
 /// corner countdown when it is on. Built from the look as it is, so it
 /// never says something the screens do not show.
 String lyricLookSummary(LyricsLook look) => [
+  // The bottom band first, as the biggest change to how the words look.
+  if (look.usesBand)
+    'Bottom band · ${look.band.height == 'quarter' ? 'a quarter' : 'a third'}'
+        '${look.bandOnGreen ? ' · green' : ''}',
   look.darkInk ? 'Not dimmed' : 'Dim ${look.dim}%',
   switch (look.size) {
     's' => 'Small',

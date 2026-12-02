@@ -581,8 +581,9 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
   );
 
   String get _mode => c.lyrics.look.versesPerSlide;
+  String get _cut => c.lyrics.look.cutMode;
 
-  List<List<LyricSlide>> _groups() => deckScreenGroups(_shown, _mode);
+  List<List<LyricSlide>> _groups() => deckScreenGroups(_shown, _cut);
 
   Future<void> _save() async {
     if (_lookup?.isActive ?? false) await _find();
@@ -721,7 +722,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
                           [
                             if (versions[i].title != item.title)
                               '“${versions[i].title}”',
-                            versions[i].summaryFor(_mode),
+                            versions[i].summaryFor(_cut),
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

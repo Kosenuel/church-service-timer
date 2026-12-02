@@ -34,29 +34,40 @@ const versesPerSlideChoices = {
 const fillLineChars = 38;
 const fillLines = 7;
 
-/// How many lines [text] takes wrapped at [fillLineChars] letters, a word
-/// never broken unless it alone is wider than a line.
-int budgetLines(String text) {
+/// How much one slide may hold: [lines] lines of [chars] letters. Fill the
+/// screen has [fillBudget]; the bottom band has its own (see [BandShape]).
+class FitBudget {
+  final int chars, lines;
+  const FitBudget(this.chars, this.lines);
+}
+
+const fillBudget = FitBudget(fillLineChars, fillLines);
+
+/// How many lines [text] takes wrapped at [chars] letters (the Fill the
+/// screen line by default), a word never broken unless it alone is wider
+/// than a line.
+int budgetLines(String text, [int chars = fillLineChars]) {
   var lines = 1, used = 0;
   for (final word in text.split(RegExp(r'\s+'))) {
     if (word.isEmpty) continue;
     if (used == 0) {
       used = word.length;
-    } else if (used + 1 + word.length <= fillLineChars) {
+    } else if (used + 1 + word.length <= chars) {
       used += 1 + word.length;
     } else {
       lines++;
       used = word.length;
     }
-    while (used > fillLineChars) {
+    while (used > chars) {
       lines++;
-      used -= fillLineChars;
+      used -= chars;
     }
   }
   return lines;
 }
 
-bool _fits(String text) => budgetLines(text) <= fillLines;
+bool _fits(String text, [FitBudget budget = fillBudget]) =>
+    budgetLines(text, budget.chars) <= budget.lines;
 
 /// One slide's share of a passage: verses [first] to [last] (indexes into
 /// the passage's verses) and, for one long verse split into parts, which
@@ -75,22 +86,23 @@ class ScriptureCut {
 
 /// A verse too long for one slide, split at its punctuation into the
 /// fewest parts that each fit, of about the same length.
-List<String> splitLongVerse(String text) {
-  if (_fits(text)) return [text];
+List<String> splitLongVerse(String text, [FitBudget budget = fillBudget]) {
+  if (_fits(text, budget)) return [text];
   final pieces = [
     for (final m in RegExp(r'[^.;:!?,]+[.;:!?,]*\s*').allMatches(text)) m[0]!,
   ];
-  var n = math.max(2, (budgetLines(text) / fillLines).ceil());
-  for (; n <= 8; n++) {
+  var n = math.max(2, (budgetLines(text, budget.chars) / budget.lines).ceil());
+  // A band holds few lines, so a long verse may take more parts.
+  for (final most = budget.lines >= fillLines ? 8 : 16; n <= most; n++) {
     final parts = _balanced(pieces, text.length, n);
-    if (parts.length > 1 && parts.every(_fits)) return parts;
+    if (parts.length > 1 && parts.every((p) => _fits(p, budget))) return parts;
   }
   // A stretch with no punctuation to split at: split at words instead.
   final parts = <String>[];
   var current = '';
   for (final word in text.split(' ')) {
     final next = current.isEmpty ? word : '$current $word';
-    if (current.isNotEmpty && !_fits(next)) {
+    if (current.isNotEmpty && !_fits(next, budget)) {
       parts.add(current);
       current = word;
     } else {
@@ -120,14 +132,23 @@ List<String> _balanced(List<String> pieces, int total, int n) {
   return parts;
 }
 
-/// [verses] cut into slides by [mode] (a key of [versesPerSlideChoices]).
+/// [verses] cut into slides by [mode] (a key of [versesPerSlideChoices],
+/// with the band's shape after it when the words go in the bottom band:
+/// see [cutModeOf]).
 ///
 /// Fill takes as many whole verses as the budget holds, never beyond the
 /// end of [verses]; a number takes that many; neither crosses a chapter.
 /// One verse too long for a slide is split at its punctuation. A slide of
 /// several verses starts each with its number, as small raised digits.
+///
+/// In the band the budget is the band's lines (which hold much less), and
+/// a number is "at most that many": a slide never holds more than the band
+/// can show at its size, so the words never get smaller, and a verse that
+/// does not fit alone is split also with Two and Three.
 List<ScriptureCut> cutVerses(List<LyricVerse> verses, String mode) {
-  final fixed = int.tryParse(mode);
+  final band = BandShape.ofMode(mode);
+  final budget = band?.budget ?? fillBudget;
+  final fixed = int.tryParse(versesOfMode(mode));
   String join(int a, int b) => b == a
       ? verses[a].text
       : [
@@ -141,16 +162,18 @@ List<ScriptureCut> cutVerses(List<LyricVerse> verses, String mode) {
     bool more() =>
         j + 1 < verses.length && verses[j + 1].chapter == verses[i].chapter;
     if (fixed != null) {
-      while (more() && j - i + 1 < fixed) {
+      while (more() &&
+          j - i + 1 < fixed &&
+          (band == null || _fits(join(i, j + 1), budget))) {
         j++;
       }
-    } else if (_fits(verses[i].text)) {
-      while (more() && _fits(join(i, j + 1))) {
+    } else if (_fits(verses[i].text, budget)) {
+      while (more() && _fits(join(i, j + 1), budget)) {
         j++;
       }
     }
-    if (j == i && (fixed == null || fixed == 1)) {
-      final parts = splitLongVerse(verses[i].text);
+    if (j == i && (fixed == null || fixed == 1 || band != null)) {
+      final parts = splitLongVerse(verses[i].text, budget);
       for (var p = 0; p < parts.length; p++) {
         cuts.add(ScriptureCut(i, i, parts[p], part: p, parts: parts.length));
       }
@@ -234,6 +257,10 @@ class ScripturePassage {
 
   late final List<ScriptureCut> cuts = cutVerses(verses, mode);
 
+  /// What a slide of this cut may hold: the verses beyond the passage are
+  /// cut to the same room.
+  late final FitBudget budget = BandShape.ofMode(mode)?.budget ?? fillBudget;
+
   /// What the footer's left side says on every slide: "Zechariah 1:9-10 ·
   /// KJV".
   String get asked => '$title · $version';
@@ -254,7 +281,7 @@ class ScripturePassage {
 
   /// The slide of a verse outside the passage.
   LyricSlide outSlide(OutVerse o) {
-    final text = splitLongVerse(o.verse.text)[o.part];
+    final text = splitLongVerse(o.verse.text, budget)[o.part];
     final range = verseRange(singularBook(o.book), [o.verse]);
     return LyricSlide(
       label: o.parts == 1 ? range : '$range (${o.part + 1})',
@@ -376,7 +403,7 @@ class ScripturePassage {
   /// Arrives at [verse]: its first part going forwards, its last going
   /// back.
   ScripturePlace _enter(String inBook, LyricVerse verse, int by, bool after) {
-    final parts = splitLongVerse(verse.text).length;
+    final parts = splitLongVerse(verse.text, budget).length;
     return ScripturePlace.out(
       OutVerse(
         inBook,

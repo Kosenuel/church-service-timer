@@ -189,8 +189,7 @@ class AppState {
   /// group whose Shows notices switch is off. Saved state and backups are
   /// then marked as newer (24 and 19); otherwise nothing is.
   bool get usesNotices =>
-      !notices.isDefault ||
-      (screens?.groups.any((g) => !g.notices) ?? false);
+      !notices.isDefault || (screens?.groups.any((g) => !g.notices) ?? false);
   AppState(
     this.templates,
     this.defaults,
@@ -369,6 +368,8 @@ class AppState {
         22,
         23,
         24,
+        25,
+        26,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -627,7 +628,11 @@ class AppState {
     // the templates' version would lose. 24 while notices are in use (saved
     // notices or choices that are not the starting ones, or a group whose
     // Shows notices switch is off), which the pictures' version would lose.
-    'version': usesNotices
+    // 26 while the words of verses are in the bottom band (0.41), which the
+    // notices' version would draw across the screen and lose on saving.
+    'version': lyrics.look.usesBand
+        ? 26
+        : usesNotices
         ? 24
         : lyrics.usesPictures
         ? 23
