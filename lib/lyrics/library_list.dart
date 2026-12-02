@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/slide_videos.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
@@ -231,6 +232,10 @@ class LibraryRow extends StatelessWidget {
     ].join(' · ');
     final marks = [
       if (item.archived) 'Archived',
+      // A video restored from another device's backup: its first frame
+      // only, until its file is chosen again.
+      if (item.video != null && !SlideVideoFiles.has(item.video!.id))
+        'File not here',
       if (state == 'expired') libraryWindowLine(item, today),
       if (state == 'later') libraryWindowLine(item, today),
     ];
@@ -268,7 +273,13 @@ class LibraryRow extends StatelessWidget {
             ),
           )
         else ...[
-          Icon(libraryKindIcon(item.kind), size: 18, color: colors.muted),
+          Icon(
+            item.video != null
+                ? Icons.smart_display_outlined
+                : libraryKindIcon(item.kind),
+            size: 18,
+            color: colors.muted,
+          ),
           const SizedBox(width: 10),
         ],
         Expanded(

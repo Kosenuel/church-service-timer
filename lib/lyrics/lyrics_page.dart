@@ -13,6 +13,9 @@ import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:church_service_timer/lyrics/live_note_parts.dart';
 import 'package:church_service_timer/lyrics/picture_controls.dart';
 import 'package:church_service_timer/lyrics/picture_stage.dart';
+import 'package:church_service_timer/lyrics/slide_videos.dart';
+import 'package:church_service_timer/lyrics/video_controls.dart';
+import 'package:church_service_timer/shared/device_words.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/screens_now_parts.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
@@ -1539,11 +1542,17 @@ class _LyricsPanelState extends State<LyricsPanel>
         : c.state.session.active
         ? 'Showing the countdown'
         : 'No slide on the screens';
+    // A video says whether its sound plays, where a slide says its place.
+    final video = l.shownVideo;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: _short ? 2 : 4),
       child: SlidesStatusLine(
         text: text,
-        position: position,
+        position: video == null
+            ? position
+            : video.sound
+            ? 'sound on'
+            : 'no sound',
         beyond: l.beyond && !l.black,
       ),
     );
@@ -1554,9 +1563,13 @@ class _LyricsPanelState extends State<LyricsPanel>
   Widget _shapeLink() {
     final l = c.lyrics, p = l.shownPicture!, colors = appColors(context);
     final open = l.paneSection == 'shape';
-    final what = p.fills
-        ? 'Fill'
-        : 'Fit · ${p.sides == 'soft' ? 'soft sides' : 'black sides'}';
+    final video = l.shownVideo;
+    final what = [
+      p.fills
+          ? 'Fill'
+          : 'Fit · ${p.sides == 'soft' ? 'soft sides' : 'black sides'}',
+      if (video != null) video.loop ? 'loops' : 'plays once',
+    ].join(' · ');
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
@@ -1569,7 +1582,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         ),
         icon: Icon(open ? Icons.expand_less : Icons.expand_more, size: 18),
         label: Text(
-          'Shape on the screens · $what',
+          '${video == null ? 'Shape on the screens' : 'Shape and playing'} · $what',
           style: const TextStyle(fontSize: 12),
         ),
       ),
@@ -1667,6 +1680,9 @@ class _LyricsPanelState extends State<LyricsPanel>
               _status(),
               // A picture on the screens: how it meets their shapes.
               if (l.shownPicture != null) _shapeLink(),
+              // A video: Play or Pause, Restart and the time left.
+              if (l.shownVideo != null)
+                VideoTransport(lyrics: l, enabled: enabled),
               // The stage notes of what is up, as the stage sees them.
               PaneStageNotes(notes: l.stageNotes),
             ],
@@ -1886,7 +1902,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'SHAPE ON THE SCREENS · ${(l.item?.title ?? '').toUpperCase()}',
+            '${l.shownVideo == null ? 'SHAPE ON THE SCREENS' : 'SHAPE AND PLAYING'} · ${(l.item?.title ?? '').toUpperCase()}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -1900,8 +1916,17 @@ class _LyricsPanelState extends State<LyricsPanel>
           PictureShapeControls(
             picture: l.shownPicture!,
             keyPrefix: 'lyrics-shape',
+            what: l.shownVideo == null ? 'picture' : 'video',
             onChanged: enabled ? (p) => unawaited(l.setShownPicture(p)) : null,
           ),
+          if (l.shownVideo case final video?) ...[
+            const SizedBox(height: 8),
+            VideoPlayControls(
+              video: video,
+              keyPrefix: 'lyrics-shape-video',
+              onChanged: enabled ? (v) => unawaited(l.setShownVideo(v)) : null,
+            ),
+          ],
         ],
       ),
       _ => null,
@@ -2207,6 +2232,7 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// a screen of another shape.
   List<Widget> _standbyPicture(TextStyle muted) {
     final l = c.lyrics, look = l.look, pic = look.standbyPicture;
+    final video = pic == null ? null : look.standbyVideo;
     return [
       const SizedBox(height: 10),
       Row(
@@ -2217,7 +2243,7 @@ class _LyricsPanelState extends State<LyricsPanel>
               pic == null
                   ? TextSpan(
                       text:
-                          'No picture chosen yet. Until one is, Picture shows what Automatic would.',
+                          'No file chosen yet. Until one is, Picture or video shows what Automatic would.',
                       style: muted,
                     )
                   : TextSpan(
@@ -2228,7 +2254,12 @@ class _LyricsPanelState extends State<LyricsPanel>
                               : look.standbyPictureName,
                           style: const TextStyle(fontWeight: FontWeight.w500),
                         ),
-                        TextSpan(text: ' · ${pic.shape}', style: muted),
+                        TextSpan(
+                          text: video == null
+                              ? ' · ${pic.shape}'
+                              : ' · video, ${video.length}${video.heavy ? ' · may stutter here' : ''}',
+                          style: muted,
+                        ),
                       ],
                     ),
             ),
@@ -2237,7 +2268,7 @@ class _LyricsPanelState extends State<LyricsPanel>
           OutlinedButton(
             key: const ValueKey('lyrics-standby-picture-choose'),
             onPressed: enabled ? _chooseStandbyPicture : null,
-            child: Text(pic == null ? 'Choose a picture…' : 'Change…'),
+            child: Text(pic == null ? 'Choose a file…' : 'Change…'),
           ),
         ],
       ),
@@ -2246,33 +2277,68 @@ class _LyricsPanelState extends State<LyricsPanel>
         PictureShapeControls(
           picture: pic,
           keyPrefix: 'lyrics-standby-picture',
+          what: video == null ? 'picture' : 'video',
           onChanged: enabled
               ? (p) => _setLook(look.copyWith(standbyPicture: p))
               : null,
         ),
         Text(
-          'Shown as it is, not dimmed, and with no words over it. Kept on this device and in backups, and used every Sunday until it is changed.',
+          video == null
+              ? 'Shown as it is, not dimmed, and with no words over it. Kept on this device and in backups, and used every Sunday until it is changed.'
+              : 'A video Standby plays on a loop, with no sound, until a slide goes up. Kept on this device and used every Sunday until it is changed; a backup carries only its first frame.',
+          key: const ValueKey('lyrics-standby-picture-note'),
           style: muted,
         ),
+        if (video != null && !SlideVideoFiles.has(video.id))
+          Text(
+            deviceText(
+              'The video file is not on this phone, so the screens show its first frame, still. Choose the file again with Change….',
+            ),
+            key: const ValueKey('lyrics-standby-video-missing'),
+            style: muted.copyWith(color: appColors(context).warning),
+          ),
       ],
     ];
   }
 
   Future<void> _chooseStandbyPicture() async {
     final l = c.lyrics;
-    final added = await pickAndKeepPicture(
-      context,
-      l.pictures,
-      c.port.pickSlidePicture,
-    );
-    if (added == null || !mounted) return;
+    final media = await pickAndKeepMedia(context, l, c.port.pickSlideMedia);
+    if (media == null || !mounted) return;
     final before = l.look.standbyPicture;
+    if (media.video case final added?) {
+      // A video Standby: its first frame is the Standby picture, which
+      // every screen that does not play it shows.
+      await l.setLook(
+        l.look.copyWith(
+          standbyPicture: before == null
+              ? added.picture
+              : added.picture.copyWith(fit: before.fit, sides: before.sides),
+          standbyPictureName: added.name.isEmpty ? 'Video' : added.name,
+          standbyVideo: added.video.copyWith(loop: true),
+        ),
+      );
+      if (added.heavy && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              deviceText(
+                '${added.name.isEmpty ? 'This video' : added.name} may stutter on this phone (${added.check.heavy.join(', ')}). A copy at 1920 × 1080 and 30 frames a second will look the same.',
+              ),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    final added = media.picture!;
     await l.setLook(
       l.look.copyWith(
         standbyPicture: before == null
             ? added.picture
             : added.picture.copyWith(fit: before.fit, sides: before.sides),
         standbyPictureName: added.name.isEmpty ? 'Picture' : added.name,
+        clearStandbyVideo: true,
       ),
     );
     if (added.heavy && mounted) {

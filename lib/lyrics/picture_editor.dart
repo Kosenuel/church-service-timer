@@ -6,51 +6,63 @@ import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/picture_controls.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
+import 'package:church_service_timer/lyrics/slide_videos.dart';
+import 'package:church_service_timer/lyrics/video_controls.dart';
+import 'package:church_service_timer/shared/device_words.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/app_menu.dart';
 import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:flutter/material.dart';
 
-/// Adds a picture to the Library: the file window first (nothing opens if
-/// none is chosen), then the editor with it. Or edits [item].
+/// Adds a picture or a video to the Library: the file window first, which
+/// offers both (nothing opens if no file is chosen), then the editor with
+/// it. Or edits [item].
 Future<LyricItem?> openPictureEditor(
   BuildContext context,
   AppController controller, {
   LyricItem? item,
 }) async {
-  AddedPicture? added;
+  AddedMedia? added;
   if (item == null) {
-    added = await pickAndKeepPicture(
+    added = await pickAndKeepMedia(
       context,
-      controller.lyrics.pictures,
-      controller.port.pickSlidePicture,
+      controller.lyrics,
+      controller.port.pickSlideMedia,
     );
     if (added == null || !context.mounted) return null;
   }
   return Navigator.of(context).push<LyricItem>(
     MaterialPageRoute(
-      builder: (_) =>
-          PictureEditorPage(controller: controller, item: item, added: added),
+      builder: (_) => PictureEditorPage(
+        controller: controller,
+        item: item,
+        added: added?.picture,
+        addedVideo: added?.video,
+      ),
     ),
   );
 }
 
 /// A picture of the Library: its name, the picture as the main screen, an
 /// older projector and a phone show it, and how it meets a screen of
-/// another shape (see docs/LYRICS-DESIGN.md, "Pictures as slides"). Nothing
-/// is saved, and the screens do not change, until Save.
+/// another shape (see docs/LYRICS-DESIGN.md, "Pictures as slides"). A
+/// video is edited here too: its first frame is the picture, with Loop or
+/// Play once and Sound ("Videos as slides"). Nothing is saved, and the
+/// screens do not change, until Save.
 class PictureEditorPage extends StatefulWidget {
   final AppController controller;
   final LyricItem? item;
 
-  /// The picture just picked, for a new one.
+  /// The picture or the video just picked, for a new one.
   final AddedPicture? added;
+  final AddedVideo? addedVideo;
   const PictureEditorPage({
     super.key,
     required this.controller,
     this.item,
     this.added,
+    this.addedVideo,
   });
 
   /// Wide enough for the controls beside the screens.
@@ -63,11 +75,22 @@ class PictureEditorPage extends StatefulWidget {
 class _PictureEditorPageState extends State<PictureEditorPage> {
   AppController get c => widget.controller;
   late final _name = TextEditingController(
-    text: widget.item?.title ?? _nameFrom(widget.added?.name ?? ''),
+    text:
+        widget.item?.title ??
+        _nameFrom(widget.added?.name ?? widget.addedVideo?.name ?? ''),
   );
-  late SlidePicture _picture = widget.item?.picture ?? widget.added!.picture;
+  late SlidePicture _picture =
+      widget.item?.picture ??
+      widget.added?.picture ??
+      widget.addedVideo!.picture;
   late AddedPicture? _added = widget.added;
+
+  /// The video, when it is one: its first frame is [_picture].
+  late SlideVideo? _video = widget.item?.video ?? widget.addedVideo?.video;
+  late AddedVideo? _addedVideo = widget.addedVideo;
   bool _heavySeen = false, _changed = false, _saving = false;
+
+  String get _what => _video == null ? 'picture' : 'video';
   String? _problem;
 
   /// A file's name as an item's name: its words, and no longer than a
@@ -102,7 +125,12 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
                 title: '',
                 picture: _picture,
               ))
-          .copyWith(title: _name.text.trim(), picture: _picture);
+          .copyWith(
+            title: _name.text.trim(),
+            picture: _picture,
+            video: _video,
+            clearVideo: _video == null,
+          );
 
   void _say(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -124,28 +152,52 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
       _changed = false;
       Navigator.of(context).pop(item);
     } else {
-      _say(c.error ?? 'The picture could not be saved.');
+      _say(c.error ?? 'The $_what could not be saved.');
     }
   }
 
   Future<void> _change() async {
-    final added = await pickAndKeepPicture(
+    final added = await pickAndKeepMedia(
       context,
-      c.lyrics.pictures,
-      c.port.pickSlidePicture,
+      c.lyrics,
+      c.port.pickSlideMedia,
     );
     if (added == null || !mounted) return;
+    final picture = added.picture?.picture ?? added.video!.picture;
+    final video = added.video?.video;
     setState(() {
-      _added = added;
+      _added = added.picture;
+      _addedVideo = added.video;
       _heavySeen = false;
       _changed = true;
-      // The new picture keeps Fit or Fill and the sides; what stays in view
-      // is the middle again, as it is another picture.
-      _picture = added.picture.copyWith(
-        fit: _picture.fit,
-        sides: _picture.sides,
-      );
-      if (_name.text.trim().isEmpty) _name.text = _nameFrom(added.name);
+      // The new file keeps Fit or Fill and the sides, and a video keeps
+      // Loop and Sound; what stays in view is the middle again, as it is
+      // another picture.
+      _picture = picture.copyWith(fit: _picture.fit, sides: _picture.sides);
+      _video = video == null
+          ? null
+          : _video == null
+          ? video
+          : video.copyWith(loop: _video!.loop, sound: _video!.sound);
+      if (_name.text.trim().isEmpty) {
+        _name.text = _nameFrom(added.picture?.name ?? added.video!.name);
+      }
+    });
+  }
+
+  /// Remove it: a heavy video just picked is not added after all.
+  void _removeHeavy() {
+    if (widget.item == null) {
+      _changed = false;
+      Navigator.of(context).pop();
+      return;
+    }
+    // Changing the file of a video already kept: it stays as it was.
+    setState(() {
+      _picture = widget.item!.picture!;
+      _video = widget.item!.video;
+      _addedVideo = null;
+      _added = null;
     });
   }
 
@@ -172,8 +224,8 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
       builder: (context) => AlertDialog(
         key: const ValueKey('picture-editor-leave'),
         title: const Text('Leave without saving?'),
-        content: const Text(
-          'The changes to this picture are not saved. The Library and the screens stay as they were.',
+        content: Text(
+          'The changes to this $_what are not saved. The Library and the screens stay as they were.',
         ),
         actions: [
           TextButton(
@@ -214,10 +266,31 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
     'motion': false,
   };
 
+  /// The file's line: what it is, its size, and for a video how long it
+  /// plays and what the check found.
+  String get _fileLine {
+    final v = _video;
+    if (v == null) {
+      return [
+        'Picture · ${_picture.shape}',
+        '${_picture.width} × ${_picture.height}',
+        if (_added != null) pictureFileSize(_added!.bytes),
+      ].join(' · ');
+    }
+    return [
+      'Video · ${v.length}',
+      '${v.width} × ${v.height}',
+      if (v.fps > 0) '${v.fps.round()} frames a second',
+      if (_addedVideo != null && _addedVideo!.bytes > 0)
+        pictureFileSize(_addedVideo!.bytes),
+      v.heavy ? 'may stutter here' : 'checked: plays smoothly here',
+    ].join(' · ');
+  }
+
   Widget _details() {
     final colors = appColors(context);
     final muted = TextStyle(fontSize: 12, color: colors.muted);
-    final added = _added;
+    final added = _added, video = _video, addedVideo = _addedVideo;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -239,25 +312,43 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
           children: [
             Expanded(
               child: Text(
-                [
-                  'Picture · ${_picture.shape}',
-                  '${_picture.width} × ${_picture.height}',
-                  if (added != null) pictureFileSize(added.bytes),
-                ].join(' · '),
+                _fileLine,
                 key: const ValueKey('picture-file'),
-                style: muted,
+                style: video != null && video.heavy
+                    ? muted.copyWith(color: colors.warning)
+                    : muted,
               ),
             ),
+            const SizedBox(width: 8),
             OutlinedButton(
               key: const ValueKey('picture-change'),
               onPressed: _change,
               style: OutlinedButton.styleFrom(
                 visualDensity: VisualDensity.compact,
               ),
-              child: const Text('Change picture…'),
+              child: Text(video == null ? 'Change picture…' : 'Change file…'),
             ),
           ],
         ),
+        if (video != null && !SlideVideoFiles.has(video.id)) ...[
+          const SizedBox(height: 8),
+          Text(
+            deviceText(
+              'The video file is not on this phone: a backup or a Library file carries only its first frame. The screens show that, still, until you choose the file again with Change file….',
+            ),
+            key: const ValueKey('video-missing'),
+            style: muted.copyWith(color: colors.warning),
+          ),
+        ],
+        if (addedVideo != null && addedVideo.heavy && !_heavySeen) ...[
+          const SizedBox(height: 10),
+          HeavyVideoNote(
+            added: addedVideo,
+            name: _name.text.trim(),
+            onUse: () => setState(() => _heavySeen = true),
+            onRemove: _removeHeavy,
+          ),
+        ],
         if (added != null && added.heavy && !_heavySeen) ...[
           const SizedBox(height: 10),
           HeavyPictureNote(
@@ -280,27 +371,53 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
         const SizedBox(height: 4),
         PictureShapeControls(
           picture: _picture,
+          what: _what,
           onChanged: (p) => setState(() {
             _picture = p;
             _changed = true;
           }),
         ),
+        if (video != null) ...[
+          const SizedBox(height: 8),
+          VideoPlayControls(
+            video: video,
+            onChanged: (v) => setState(() {
+              _video = v;
+              _changed = true;
+            }),
+          ),
+        ],
       ],
     );
   }
 
-  List<Widget> _notes(TextStyle muted) => [
-    const SizedBox(height: 12),
-    Text(
-      'Fit shows the whole picture: a poster with words wants Fit. Fill covers the screen and cuts the edges: a wide photo usually wants Fill. Each picture keeps its own choice.',
-      style: muted,
-    ),
-    const SizedBox(height: 6),
-    Text(
-      'The app keeps its own copy, at most $slidePictureLongest px on its longer side, with a soft copy made once, so nothing is blurred while the service runs. Paired phones and web screens show it too; a phone or a web page of an older version shows the name instead.',
-      style: muted,
-    ),
-  ];
+  List<Widget> _notes(TextStyle muted) => _video != null
+      ? [
+          const SizedBox(height: 12),
+          Text(
+            'These show the video’s first frame. The video plays ${desktopWording ? 'on this computer’s second screen and in Full screen' : 'in Full screen'}; paired phones and web screens show the first frame, so the Wi-Fi never carries video. A phone or a web page of an older version shows the name instead.',
+            style: muted,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            deviceText(
+              'The app keeps its own copy of the video on this phone, checked when it was added, and a soft copy of the first frame for the sides. Backups and Library files carry only the first frame and the name, never the video.',
+            ),
+            style: muted,
+          ),
+        ]
+      : [
+          const SizedBox(height: 12),
+          Text(
+            'Fit shows the whole picture: a poster with words wants Fit. Fill covers the screen and cuts the edges: a wide photo usually wants Fill. Each picture keeps its own choice.',
+            style: muted,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'The app keeps its own copy, at most $slidePictureLongest px on its longer side, with a soft copy made once, so nothing is blurred while the service runs. Paired phones and web screens show it too; a phone or a web page of an older version shows the name instead.',
+            style: muted,
+          ),
+        ];
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +439,7 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
           flexibleSpace: finishBar(context),
           titleSpacing: 0,
           title: Text(
-            '${widget.item == null ? 'New picture' : 'Edit picture'} · $name',
+            '${widget.item == null ? 'New $_what' : 'Edit $_what'} · $name',
             key: const ValueKey('picture-editor-title'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -334,11 +451,11 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
                 tooltip: 'More',
                 onSelected: (_) => unawaited(_delete()),
                 itemBuilder: (ctx) => appMenuEntries<String>(ctx, [
-                  const AppMenuAction(
+                  AppMenuAction(
                     'delete',
-                    'Delete this picture…',
+                    'Delete this $_what…',
                     destructive: true,
-                    key: ValueKey('picture-editor-delete'),
+                    key: const ValueKey('picture-editor-delete'),
                   ),
                 ]),
               ),
@@ -346,7 +463,7 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
             if (phone)
               IconButton.filled(
                 key: const ValueKey('picture-editor-save'),
-                tooltip: 'Save picture',
+                tooltip: 'Save $_what',
                 onPressed: _saving ? null : _save,
                 icon: const Icon(Icons.check),
               )
@@ -355,7 +472,7 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
                 key: const ValueKey('picture-editor-save'),
                 onPressed: _saving ? null : _save,
                 icon: const Icon(Icons.check, size: 20),
-                label: const Text('Save picture'),
+                label: Text('Save $_what'),
               ),
             const SizedBox(width: 12),
           ],
