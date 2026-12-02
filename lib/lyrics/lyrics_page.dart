@@ -10,6 +10,7 @@ import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
+import 'package:church_service_timer/lyrics/live_note_parts.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/screens_now_parts.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
@@ -1585,12 +1586,13 @@ class _LyricsPanelState extends State<LyricsPanel>
     final gap = _short ? 6.0 : 8.0;
     final where = _where;
     // On a short window (a laptop at 1366 x 768) the preview is kept
-    // narrower (400 wide up to 900 high, 336 on a laptop at 768), so the
-    // whole pane is in view without scrolling.
+    // narrower (400 wide up to 900 high, 312 on a laptop at 768, which
+    // leaves room for the live note), so the whole pane is in view without
+    // scrolling.
     final maxPicture = !wide
         ? math.max(240.0, MediaQuery.sizeOf(context).height * .9)
         : _short
-        ? 336.0
+        ? 312.0
         : space.maxHeight < 900
         ? 400.0
         : double.infinity;
@@ -1616,6 +1618,8 @@ class _LyricsPanelState extends State<LyricsPanel>
               SizedBox(height: _short ? 2 : 4),
               _marks(),
               _status(),
+              // The stage notes of what is up, as the stage sees them.
+              PaneStageNotes(notes: l.stageNotes),
             ],
           ),
         ),
@@ -1651,7 +1655,9 @@ class _LyricsPanelState extends State<LyricsPanel>
           onBack: l.goBack,
         ),
       ],
-      SizedBox(height: _short ? 8 : 12),
+      SizedBox(height: _short ? 6 : 12),
+      LiveNoteRow(app: c, enabled: enabled),
+      SizedBox(height: _short ? 6 : 12),
       ..._settings(),
     ];
   }

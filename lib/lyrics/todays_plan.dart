@@ -312,6 +312,14 @@ class TodaysPlan extends ChangeNotifier {
     return true;
   }
 
+  /// Puts a row back as [before] had it (Undo of filling a slot, a note).
+  void restoreRow(PlanEntry before) {
+    final at = _items.indexWhere((e) => e.number == before.number);
+    if (at < 0) return;
+    _items[at] = before;
+    _changed();
+  }
+
   /// Empties the slot [number] again, keeping its label.
   void emptySlot(int number) =>
       _replace(number, (e) => e.slotKind.isEmpty ? e : e.emptied());

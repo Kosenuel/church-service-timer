@@ -11,6 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/lyrics/slide_editor.dart';
+import 'package:church_service_timer/lyrics/plan_print_page.dart';
+import 'package:church_service_timer/lyrics/plan_templates_ui.dart';
+import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/finish_popups.dart';
 import 'package:church_service_timer/shared/device_words.dart';
 
@@ -631,6 +634,50 @@ void main() {
         expect(find.byType(SlideEditorPage), findsOneWidget);
         expect(bare(t), isEmpty);
       });
+      for (final (what, page) in [
+        (
+          'Service templates',
+          (AppController c) => ServiceTemplatesPage(app: c),
+        ),
+        ('Print or share the plan', (AppController c) => PlanPrintPage(app: c)),
+      ]) {
+        testWidgets('$what on $name', (t) async {
+          late AppController app;
+          await open(t, size, (c, p) async {
+            app = c;
+            await c.lyrics.save(
+              LyricItem(
+                id: 'song',
+                kind: 'song',
+                title: 'Amazing Grace',
+                words: 'Verse 1\nAmazing grace! How sweet the sound',
+              ),
+            );
+            await c.lyrics.changeLibrary(
+              (now) => now.withTemplates(const [
+                PlanTemplate(
+                  id: 't',
+                  name: 'Sunday morning',
+                  isDefault: true,
+                  slots: [
+                    TemplateSlot(kind: 'song', itemId: 'song'),
+                    TemplateSlot(kind: 'sermon', label: 'Sermon'),
+                  ],
+                ),
+              ]),
+            );
+            TodaysPlan.of(c).startFrom(c.state.lyrics.templates.single);
+          });
+          unawaited(
+            t
+                .state<NavigatorState>(find.byType(Navigator).first)
+                .push(MaterialPageRoute<void>(builder: (_) => page(app))),
+          );
+          await t.pumpAndSettle();
+          expect(find.text(what), findsWidgets);
+          expect(bare(t), isEmpty);
+        });
+      }
     }
     for (final page in [
       'Church profile',
