@@ -353,6 +353,7 @@ class AppState {
         21,
         22,
         23,
+        24,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -607,8 +608,12 @@ class AppState {
     // note, who leads or a segment (0.41), which the slide editor's version
     // would drop. 23 while it shows pictures (a picture item, a Picture
     // with caption slide with its picture, the Standby picture), which
-    // the templates' version would lose.
-    'version': lyrics.usesPictures
+    // the templates' version would lose. 24 while it plays videos (a video
+    // of the Library, the Standby video), which the pictures' version
+    // would show as still pictures and lose.
+    'version': lyrics.usesVideos
+        ? 24
+        : lyrics.usesPictures
         ? 23
         : lyrics.usesTemplates || (todaysPlan?.usesNew ?? false)
         ? 22

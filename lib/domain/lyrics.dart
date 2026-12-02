@@ -42,7 +42,7 @@ const standbyChoices = {
   'clock': 'Clock',
   'countdown': 'Countdown',
   'sermon': 'Sermon title',
-  'picture': 'Picture',
+  'picture': 'Picture or video',
 };
 
 /// What Panic can show, in the order the choosers list them. Automatic is
@@ -57,7 +57,7 @@ const panicChoices = {
   'welcome': 'Welcome',
   'clock': 'Clock',
   'black': 'Black',
-  'picture': 'Picture',
+  'picture': 'Picture or video',
 };
 
 /// The longest sermon title the Standby row takes.
@@ -138,6 +138,12 @@ class LyricSlide {
   /// every other slide. A screen that does not know it, or has not got the
   /// file, draws the words ([title], [text]) instead.
   final SlidePicture? pic;
+
+  /// The video it plays (a picture of the Library that is a video), whose
+  /// first frame is [pic]. Not part of [toJson]: only the screens that play
+  /// it are sent it (see `LyricsController.field`); every other screen
+  /// draws [pic], or the words.
+  final SlideVideo? vid;
   const LyricSlide({
     required this.label,
     this.text = '',
@@ -156,6 +162,7 @@ class LyricSlide {
     this.steps = 1,
     this.lead = '',
     this.pic,
+    this.vid,
   });
 
   LyricSlide copyWith({
@@ -181,6 +188,7 @@ class LyricSlide {
     steps: steps,
     lead: lead,
     pic: pic,
+    vid: vid,
   );
 
   /// Every field is optional on the wire: a screen that does not know one
@@ -339,6 +347,11 @@ class LyricItem {
   /// it meets a screen of another shape. Null for every other kind.
   final SlidePicture? picture;
 
+  /// A video (kind `picture`, whose [picture] is then its first frame):
+  /// the file it plays and how. Null for a still picture and every other
+  /// kind.
+  final SlideVideo? video;
+
   LyricItem({
     required this.id,
     required this.kind,
@@ -364,6 +377,7 @@ class LyricItem {
     this.loop = false,
     this.seconds = deckSecondsDefault,
     this.picture,
+    this.video,
   });
 
   /// Whether it was made in the slide editor: a sermon, or an announcement
@@ -407,6 +421,10 @@ class LyricItem {
   bool get usesPictures =>
       kind == 'picture' || deck.any((d) => d.picture != null);
 
+  /// Whether it is a video, which a version of the app from before videos
+  /// would show as a still picture, and lose.
+  bool get usesVideos => video != null;
+
   /// The pictures it shows, by id.
   Iterable<String> get pictureIds => [
     if (picture != null) picture!.id,
@@ -424,6 +442,7 @@ class LyricItem {
       kind == 'sermon' ||
       usesSlides ||
       usesPictures ||
+      usesVideos ||
       tags.isNotEmpty ||
       archived ||
       sections.isNotEmpty ||
@@ -534,6 +553,11 @@ class LyricItem {
       kind == 'picture' ? 'Choose a picture.' : 'Only a picture has one.',
     );
     picture?.validate();
+    require(
+      video == null || kind == 'picture',
+      'Only a picture of the Library can be a video.',
+    );
+    video?.validate();
     if (kind == 'sermon') {
       require(deck.isNotEmpty, 'A sermon needs at least one slide.');
     } else {
@@ -605,12 +629,15 @@ class LyricItem {
     _ when isDeck => deckScreenSlides(this, mode),
     // A picture full screen. A screen that does not know pictures, or has
     // not got the file, draws its name as an announcement's title.
+    // A video is its first frame there too, and plays where the screen
+    // can play it.
     'picture' => [
       LyricSlide(
-        label: 'Picture',
+        label: video == null ? 'Picture' : 'Video',
         kind: 'announcement',
         title: lyricShownLine(title.trim()),
         pic: picture,
+        vid: video,
       ),
     ],
     'announcement' => [
@@ -642,6 +669,8 @@ class LyricItem {
       'announcement' when deck.isNotEmpty =>
         auto ? '$count · moves on every $seconds s' : count,
       'announcement' => detail.isNotEmpty ? detail : 'Announcement',
+      'picture' when video != null =>
+        'Video · ${video!.length} · ${video!.checked}',
       'picture' => 'Picture · ${picture?.shape ?? 'picture'}',
       _ => by.isEmpty ? count : '$by · $count',
     };
@@ -720,6 +749,8 @@ class LyricItem {
     bool? loop,
     int? seconds,
     SlidePicture? picture,
+    SlideVideo? video,
+    bool clearVideo = false,
   }) => LyricItem(
     id: id ?? this.id,
     kind: kind,
@@ -745,6 +776,7 @@ class LyricItem {
     loop: loop ?? this.loop,
     seconds: seconds ?? this.seconds,
     picture: picture ?? this.picture,
+    video: clearVideo ? null : video ?? this.video,
   );
 
   /// Whether [other] holds the same thing, whatever its id and save time:
@@ -801,6 +833,7 @@ class LyricItem {
     if (loop) 'loop': true,
     if (seconds != deckSecondsDefault) 'seconds': seconds,
     if (picture != null) 'picture': picture!.toJson(),
+    if (video != null) 'video': video!.toJson(),
   };
 
   factory LyricItem.fromJson(Json j) {
@@ -860,6 +893,7 @@ class LyricItem {
       loop: j['loop'] as bool? ?? false,
       seconds: j['seconds'] as int? ?? deckSecondsDefault,
       picture: SlidePicture.tryRead(j['picture']),
+      video: SlideVideo.tryRead(j['video']),
     );
     item.validate();
     return item;
@@ -1329,6 +1363,11 @@ class LyricsLook {
   /// The Standby picture's name, as the Standby section says it (the
   /// picked file's name).
   final String standbyPictureName;
+
+  /// The Standby video, when the file chosen for it is a video: its first
+  /// frame is [standbyPicture], which the screens that cannot play it
+  /// show. It plays on a loop, with no sound, until a slide goes up.
+  final SlideVideo? standbyVideo;
   const LyricsLook({
     this.background = 'mountain_dusk',
     this.dim = 70,
@@ -1345,12 +1384,17 @@ class LyricsLook {
     this.toStage = false,
     this.standbyPicture,
     this.standbyPictureName = '',
+    this.standbyVideo,
   });
 
   /// Whether it uses a picture, which a version of the app from before
   /// pictures would lose.
   bool get usesPictures =>
       standbyPicture != null || standby == 'picture' || panic == 'picture';
+
+  /// Whether the Standby screen is a video, which a version of the app
+  /// from before videos would lose.
+  bool get usesVideos => standbyVideo != null;
 
   bool get darkInk => lyricDarkInkBackgrounds.contains(background);
   bool get moving => motion == 'gentle';
@@ -1372,6 +1416,8 @@ class LyricsLook {
     SlidePicture? standbyPicture,
     String? standbyPictureName,
     bool clearStandbyPicture = false,
+    SlideVideo? standbyVideo,
+    bool clearStandbyVideo = false,
   }) => LyricsLook(
     background: background ?? this.background,
     dim: dim ?? this.dim,
@@ -1392,6 +1438,9 @@ class LyricsLook {
     standbyPictureName: clearStandbyPicture
         ? ''
         : standbyPictureName ?? this.standbyPictureName,
+    standbyVideo: clearStandbyPicture || clearStandbyVideo
+        ? null
+        : standbyVideo ?? this.standbyVideo,
   );
 
   Json toJson() => {
@@ -1413,6 +1462,9 @@ class LyricsLook {
     if (standbyPicture != null) 'standbyPicture': standbyPicture!.toJson(),
     if (standbyPicture != null && standbyPictureName.isNotEmpty)
       'standbyPictureName': standbyPictureName,
+    // A video only with its first frame, which every other screen shows.
+    if (standbyPicture != null && standbyVideo != null)
+      'standbyVideo': standbyVideo!.toJson(),
   };
 
   /// Reads a saved look; anything missing or unknown is the default.
@@ -1468,6 +1520,9 @@ class LyricsLook {
         '',
         (v) => v.length <= lyricTitleLimit && !v.contains('\n'),
       ),
+      standbyVideo: SlidePicture.tryRead(j['standbyPicture']) == null
+          ? null
+          : SlideVideo.tryRead(j['standbyVideo']),
     );
   }
 }
@@ -1624,6 +1679,18 @@ class LyricsLibrary {
   bool get usesPictures =>
       look.usesPictures || items.any((i) => i.usesPictures);
 
+  /// Whether it plays videos (a video of the Library, or the Standby
+  /// video), which a version of the app from before them would lose.
+  bool get usesVideos => look.usesVideos || items.any((i) => i.usesVideos);
+
+  /// Every video it plays, by id: the files kept on this device. A backup
+  /// carries only their first frames (in [pictureIds]).
+  Set<String> get videoIds => {
+    if (look.standbyVideo != null) look.standbyVideo!.id,
+    for (final i in items)
+      if (i.video != null) i.video!.id,
+  };
+
   /// Every picture it shows, by id: what a backup carries.
   Set<String> get pictureIds => {
     if (look.standbyPicture != null) look.standbyPicture!.id,
@@ -1774,6 +1841,8 @@ Json standbyAsSlide(Json standby) {
     // The Standby picture, drawn full screen where the screen has it, and
     // Welcome where it has not.
     if (standby['pic'] is Map) 'pic': standby['pic'],
+    // The Standby video, on the screens that play it.
+    if (standby['pic'] is Map && standby['vid'] is Map) 'vid': standby['vid'],
     'dim': standby['dim'],
     'size': standby['size'],
     'align': standby['align'],
