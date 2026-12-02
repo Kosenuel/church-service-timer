@@ -10,6 +10,7 @@ import 'dart:math' as math;
 
 import 'package:church_service_timer/domain/core.dart';
 import 'package:church_service_timer/domain/lyrics.dart';
+import 'package:church_service_timer/domain/slide_picture.dart';
 
 /// The layouts a slide can have, in the order the editor offers them.
 const deckLayouts = {
@@ -202,6 +203,11 @@ class DeckSlide {
   /// The choices for this slide only.
   final DeckLook look;
 
+  /// Picture with caption: the picture, or null until one is chosen (the
+  /// editor then shows a stand-in, and the screens the caption alone).
+  /// Kept when the layout changes, as words are.
+  final SlidePicture? picture;
+
   const DeckSlide({
     required this.layout,
     this.heading = '',
@@ -216,6 +222,7 @@ class DeckSlide {
     this.passage,
     this.reveal = false,
     this.look = const DeckLook(),
+    this.picture,
   });
 
   /// A Bible passage slide of [passage], a Bible verses item.
@@ -237,6 +244,8 @@ class DeckSlide {
     bool clearPassage = false,
     bool? reveal,
     DeckLook? look,
+    SlidePicture? picture,
+    bool clearPicture = false,
   }) => DeckSlide(
     layout: layout ?? this.layout,
     heading: heading ?? this.heading,
@@ -251,6 +260,7 @@ class DeckSlide {
     passage: clearPassage ? null : passage ?? this.passage,
     reveal: reveal ?? this.reveal,
     look: look ?? this.look,
+    picture: clearPicture ? null : picture ?? this.picture,
   );
 
   /// The fields each layout shows, as the editor lists them.
@@ -335,6 +345,7 @@ class DeckSlide {
     'quote' => text.trim().isEmpty && who.trim().isEmpty,
     'details' => [heading, date, time, place].every((s) => s.trim().isEmpty),
     'text' => [heading, text, sub].every((s) => s.trim().isEmpty),
+    'picture' => picture == null && heading.trim().isEmpty,
     _ => heading.trim().isEmpty && sub.trim().isEmpty,
   };
 
@@ -398,6 +409,7 @@ class DeckSlide {
       );
       p.validate();
     }
+    picture?.validate();
   }
 
   Json toJson() => {
@@ -414,6 +426,7 @@ class DeckSlide {
     if (passage != null) 'passage': passage!.toJson()..remove('updated'),
     if (reveal) 'reveal': true,
     if (!look.isEmpty) 'look': look.toJson(),
+    if (picture != null) 'picture': picture!.toJson(),
   };
 
   factory DeckSlide.fromJson(Json j) {
@@ -440,6 +453,7 @@ class DeckSlide {
           : null,
       reveal: j['reveal'] as bool? ?? false,
       look: DeckLook.fromJson(j['look']),
+      picture: SlidePicture.tryRead(j['picture']),
     );
   }
 
@@ -457,6 +471,7 @@ class DeckSlide {
       other.ref == ref &&
       other.reveal == reveal &&
       other.look == look &&
+      other.picture == picture &&
       other.points.length == points.length &&
       [
         for (var i = 0; i < points.length; i++) other.points[i] == points[i],
@@ -873,6 +888,7 @@ List<List<LyricSlide>> deckScreenGroups(LyricItem item, String mode) {
             steps: steps,
             corner: corner,
             id: '$i.${part.index}',
+            name: item.title,
           ),
         );
       }
@@ -901,6 +917,7 @@ LyricSlide _deckSlide(
   required int steps,
   required String corner,
   required String id,
+  String name = '',
 }) {
   String line(String t) => lyricShownLine(t.trim());
   final heading = deckPartHeading(s, part.index);
@@ -932,6 +949,13 @@ LyricSlide _deckSlide(
       text: '${part.first ? '“' : ''}${part.text}${part.last ? '”' : ' …'}',
       detail: part.last ? line(s.who) : '',
     ),
+    // A picture with no caption: its name, so an older screen, or one
+    // that has not got the file, still says what is meant to be there.
+    'picture' when line(s.heading).isEmpty && s.picture != null => (
+      title: line(name),
+      text: '',
+      detail: '',
+    ),
     _ => (title: '', text: line(s.heading), detail: ''),
   };
   return LyricSlide(
@@ -946,6 +970,7 @@ LyricSlide _deckSlide(
     step: step,
     steps: steps,
     lead: steps > 1 && step > 0 ? points[step - 1] : '',
+    pic: s.layout == 'picture' ? s.picture : null,
     deck: {
       'layout': s.layout,
       'part': id,

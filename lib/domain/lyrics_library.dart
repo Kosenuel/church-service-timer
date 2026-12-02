@@ -5,10 +5,12 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/core.dart';
 import 'package:church_service_timer/domain/lyrics.dart';
 import 'package:church_service_timer/domain/plan_templates.dart';
+import 'package:church_service_timer/domain/slide_picture.dart';
 
 // ---- What the list shows ----------------------------------------------------
 
@@ -227,6 +229,12 @@ class LyricHistory {
 
   bool get isEmpty => versions.isEmpty;
 
+  /// The pictures its earlier versions show, so their files are kept.
+  Set<String> get pictureIds => {
+    for (final list in versions.values)
+      for (final i in list) ...i.pictureIds,
+  };
+
   /// The earlier versions of [id], newest first.
   List<LyricItem> of(String id) => versions[id] ?? const [];
 
@@ -299,25 +307,30 @@ class LyricHistory {
 // ---- The library file ----------------------------------------------------------
 
 /// The `type` of a library file, and the newest version this app reads.
-/// A file is version 3 only when it holds service templates (the whole
+/// A file is version 4 only when it shows pictures (0.41), and carries
+/// their files. A file is version 3 only when it holds service templates (the whole
 /// library exported, since 0.41), and version 2 only when it holds slides
 /// made in the slide editor (a sermon that is not a set, an announcement of
 /// slides), which an earlier version would lose: it refuses the file
 /// instead. Every other file stays version 1.
 const libraryFileType = 'church-service-timer-library';
-const libraryFileVersion = 3;
+const libraryFileVersion = 4;
 
 /// The library file for [items]: one JSON file another computer imports.
 /// It holds the items as they are (tags, sections, dates, sermons), not
 /// when they were last used or their earlier versions, and not the screen
 /// look. With the whole library it also holds the service [templates].
+/// The [pictures] the items show (id to base64) travel with them.
 String exportLibraryFile(
   List<LyricItem> items,
   int wall, {
   List<PlanTemplate> templates = const [],
+  Map<String, String> pictures = const {},
 }) => const JsonEncoder.withIndent('  ').convert({
   'type': libraryFileType,
-  'schemaVersion': templates.isNotEmpty
+  'schemaVersion': items.any((i) => i.usesPictures)
+      ? 4
+      : templates.isNotEmpty
       ? 3
       : items.any((i) => i.usesSlides)
       ? 2
@@ -331,7 +344,21 @@ String exportLibraryFile(
     'templates': [
       for (final t in templates) t.copyWith(isDefault: false).toJson(),
     ],
+  if (_carried(items, pictures) case final carried when carried.isNotEmpty)
+    'pictures': carried,
 });
+
+/// The ones of [pictures] that [items] show.
+Map<String, String> _carried(
+  List<LyricItem> items,
+  Map<String, String> pictures,
+) {
+  final names = {for (final i in items) ...i.pictureIds};
+  return {
+    for (final e in pictures.entries)
+      if (names.contains(e.key)) e.key: e.value,
+  };
+}
 
 /// The name a library file is offered under: the day, and how many items
 /// when it is not the whole library.
@@ -352,7 +379,12 @@ bool isLibraryFile(String raw) {
 
 /// The items of a library file, and how many could not be read. Refuses a
 /// file that is not one, or is from a newer version of the app.
-({List<LyricItem> items, int skipped, List<PlanTemplate> templates})
+({
+  List<LyricItem> items,
+  int skipped,
+  List<PlanTemplate> templates,
+  Map<String, Uint8List> pictures,
+})
 readLibraryFile(String raw) {
   Object? j;
   try {
@@ -396,7 +428,12 @@ readLibraryFile(String raw) {
           : 'Nothing in this library file could be read.',
     );
   }
-  return (items: items, skipped: skipped, templates: templates);
+  return (
+    items: items,
+    skipped: skipped,
+    templates: templates,
+    pictures: readSlidePictures(j['pictures']),
+  );
 }
 
 /// [incoming] templates (from a library file) as this library takes them:

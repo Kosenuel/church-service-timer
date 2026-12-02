@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/domain.dart';
 
@@ -165,6 +166,11 @@ class AppState {
   /// Stored songs, Bible verses and announcements, and how their slides
   /// look and where they go. In backups (except Your picture).
   LyricsLibrary lyrics;
+
+  /// The picture files a restored backup carried (id to the kept copy),
+  /// for the restore to put in the app's data folder. Never saved: the
+  /// pictures themselves are files, not saved state.
+  Map<String, Uint8List> restoredPictures = const {};
 
   /// The groups of stage screens, their scenes and which group each
   /// screen of this device is in (see docs/SCREENS-PANEL-DESIGN.md). Null
@@ -346,6 +352,7 @@ class AppState {
         20,
         21,
         22,
+        23,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -598,8 +605,12 @@ class AppState {
     // slides), which a version from before it would lose. 22 while the
     // library holds service templates or Today's plan uses a slot, a stage
     // note, who leads or a segment (0.41), which the slide editor's version
-    // would drop.
-    'version': lyrics.usesTemplates || (todaysPlan?.usesNew ?? false)
+    // would drop. 23 while it shows pictures (a picture item, a Picture
+    // with caption slide with its picture, the Standby picture), which
+    // the templates' version would lose.
+    'version': lyrics.usesPictures
+        ? 23
+        : lyrics.usesTemplates || (todaysPlan?.usesNew ?? false)
         ? 22
         : lyrics.usesSlides
         ? 21

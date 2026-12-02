@@ -18,6 +18,7 @@ String planKindName(String kind) => switch (kind) {
   'scripture' => 'Bible reading',
   'announcement' => 'Announcement',
   'sermon' => 'Sermon',
+  'picture' => 'Picture',
   _ => 'Song',
 };
 
