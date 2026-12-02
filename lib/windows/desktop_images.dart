@@ -25,9 +25,18 @@ bool _isSupportedImage(Uint8List b) {
 }
 
 /// Checks and decodes the picked image, upright, at most 2400 px on its
-/// longer side.
-Future<ui.Image> _decodeUpright(Uint8List raw) async {
-  require(raw.length <= 5000000, 'Choose an image no larger than 5 MB.');
+/// longer side (decoded at that size by the codec, never in full). A
+/// picture for a slide may be a larger file ([maxBytes], [maxPixels]).
+Future<ui.Image> _decodeUpright(
+  Uint8List raw, {
+  int maxBytes = 5000000,
+  int maxPixels = 40000000,
+  void Function(int width, int height)? source,
+}) async {
+  require(
+    raw.length <= maxBytes,
+    'Choose an image no larger than ${maxBytes ~/ 1000000} MB.',
+  );
   require(_isSupportedImage(raw), 'Choose a JPEG, PNG or WebP image.');
   final buffer = await ui.ImmutableBuffer.fromUint8List(raw);
   final ui.ImageDescriptor descriptor;
@@ -40,9 +49,10 @@ Future<ui.Image> _decodeUpright(Uint8List raw) async {
   try {
     final w = descriptor.width, h = descriptor.height;
     require(
-      w > 0 && h > 0 && w * h <= 40000000,
-      'Choose an image up to 40 megapixels.',
+      w > 0 && h > 0 && w * h <= maxPixels,
+      'Choose an image up to ${maxPixels ~/ 1000000} megapixels.',
     );
+    source?.call(w, h);
     var sample = 1;
     while (math.max(w, h) / sample > 2400) {
       sample *= 2;
@@ -131,14 +141,42 @@ Uint8List _jpeg((Uint8List rgba, int width, int height) job) => img.encodeJpg(
 /// when the picture has transparency (so a logo on a clear background is
 /// not turned black) and JPEG otherwise, as base64. The square crop is
 /// done in the app.
-Future<String> churchPhotoFrom(Uint8List raw) async {
-  final image = await _decodeUpright(raw);
+Future<String> churchPhotoFrom(Uint8List raw) async =>
+    _copyOf(await _decodeUpright(raw), 1600);
+
+/// A picture for a slide or the Standby screen: at most
+/// [slidePictureLongest] px on its longer side, JPEG (PNG with
+/// transparency), with the size of the file it came from for the warning
+/// about heavy files. See [DevicePort.pickSlidePicture].
+Future<Json> slidePictureFrom(Uint8List raw, String name) async {
+  var sourceWidth = 0, sourceHeight = 0;
+  final image = await _decodeUpright(
+    raw,
+    maxBytes: slidePictureSourceBytes,
+    maxPixels: slidePictureSourcePixels,
+    source: (w, h) {
+      sourceWidth = w;
+      sourceHeight = h;
+    },
+  );
+  return {
+    'data': await _copyOf(image, slidePictureLongest),
+    'name': name,
+    'sourceWidth': sourceWidth,
+    'sourceHeight': sourceHeight,
+    'sourceBytes': raw.length,
+  };
+}
+
+/// [image] at most [most] px on its longer side, as base64 PNG when it has
+/// transparency and JPEG otherwise. [image] is disposed of.
+Future<String> _copyOf(ui.Image image, int most) async {
   ui.Image? scaled;
   try {
     final longest = math.max(image.width, image.height);
     var output = image;
-    if (longest > 1600) {
-      final factor = 1600 / longest;
+    if (longest > most) {
+      final factor = most / longest;
       final w = math.max(1, (image.width * factor).toInt());
       final h = math.max(1, (image.height * factor).toInt());
       output = scaled = await _draw(

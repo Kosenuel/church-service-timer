@@ -467,10 +467,27 @@ extension SettingsViews on HomeState {
       final sealed = choice.includePasswords
           ? await sealBackupSecrets(secrets, choice.passphrase)
           : null;
+      // The pictures slides and the Standby screen show go in the backup,
+      // as many as fit in it.
+      final made = exportBackupWithPictures(
+        c.state,
+        c.now,
+        savedPasswords: sealed,
+        pictures: await c.lyrics.pictures.base64For(c.state.lyrics.pictureIds),
+      );
       await c.port.exportFile(
         'Church-Service-Timer-backup-${c.now.wall}.json',
-        exportBackup(c.state, c.now, savedPasswords: sealed),
+        made.backup,
       );
+      if (made.leftOut > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${plural(made.leftOut, 'picture')} did not fit in the backup (it holds 16 MB) and ${made.leftOut == 1 ? 'was' : 'were'} left out. Export the Library to keep ${made.leftOut == 1 ? 'it' : 'them'} too.',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) await showError('Backup could not be exported: $e');
     }

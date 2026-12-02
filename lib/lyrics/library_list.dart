@@ -967,6 +967,10 @@ class LibraryActions {
           all,
           app.now.wall,
           templates: items == null ? app.state.lyrics.templates : const [],
+          // The pictures the items show travel with them.
+          pictures: await l.pictures.base64For({
+            for (final i in all) ...i.pictureIds,
+          }),
         ),
       );
     } catch (e) {
@@ -986,7 +990,12 @@ class LibraryActions {
       return false;
     }
     if (file == null || !context.mounted) return false;
-    final ({List<LyricItem> items, int skipped, List<PlanTemplate> templates})
+    final ({
+      List<LyricItem> items,
+      int skipped,
+      List<PlanTemplate> templates,
+      Map<String, Uint8List> pictures,
+    })
     read;
     try {
       read = readLibraryFile('${file['content'] ?? ''}');
@@ -994,6 +1003,10 @@ class LibraryActions {
       _say(e.message);
       return false;
     }
+    // The pictures the file carries are kept first, so the items that show
+    // them do as soon as they are added.
+    if (read.pictures.isNotEmpty) await l.pictures.adopt(read.pictures);
+    if (!context.mounted) return false;
     final library = app.state.lyrics;
     final clashes = libraryClashes(library, read.items);
     var choice = LibraryClash.keepBoth;

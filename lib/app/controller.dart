@@ -735,6 +735,7 @@ class AppController extends ChangeNotifier {
     });
     pairing.snapshotFor = pairedSnapshot;
     pairing.decorateSnapshot = decoratePairedSnapshot;
+    pairing.pictureFor = lyrics.pictures.pairCopy;
     pairing.onMessageSeen = receiveMessageSeen;
     pairing.onStageRequest = (peer, kind) =>
         stageRequests.receive(peer.id, peer.name, kind);

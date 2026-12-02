@@ -407,6 +407,60 @@ class WindowsPort extends DevicePort with LocalNetworkPairing {
   Future<String?> lyricPicturePath() async => _path('lyric-picture.jpg');
 
   @override
+  Future<Json?> pickSlidePicture() async {
+    final path = await dialogs.open(
+      label: 'Pictures (JPEG, PNG, WebP)',
+      extensions: const ['jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (path == null) return null;
+    final file = File(path);
+    require(
+      await file.length() <= slidePictureSourceBytes,
+      'Choose a picture no larger than ${slidePictureSourceBytes ~/ 1000000} MB.',
+    );
+    final name = file.uri.pathSegments.last.replaceFirst(
+      RegExp(r'\.[A-Za-z0-9]{1,5}$'),
+      '',
+    );
+    return slidePictureFrom(await file.readAsBytes(), name);
+  }
+
+  String get _pictureDir => _path('slide-pictures');
+
+  String _picture(String name) => '$_pictureDir${Platform.pathSeparator}$name';
+
+  @override
+  Future<void> savePictureFile(String name, Uint8List bytes) async {
+    await Directory(_pictureDir).create(recursive: true);
+    await writeWhole(_picture(name), bytes);
+  }
+
+  @override
+  Future<Uint8List?> loadPictureFile(String name) async {
+    final f = File(_picture(name));
+    return await f.exists() ? f.readAsBytes() : null;
+  }
+
+  @override
+  Future<void> deletePictureFile(String name) async {
+    final f = File(_picture(name));
+    if (await f.exists()) await f.delete();
+  }
+
+  @override
+  Future<List<String>> pictureFiles() async {
+    final dir = Directory(_pictureDir);
+    if (!await dir.exists()) return [];
+    return [
+      for (final e in dir.listSync())
+        if (e is File && !e.path.endsWith('.part')) e.uri.pathSegments.last,
+    ];
+  }
+
+  @override
+  Future<String?> pictureFolder() async => _pictureDir;
+
+  @override
   Future<Map<String, dynamic>?> pickTextFile() async {
     final path = await dialogs.open(
       label: 'Song words (TXT)',
