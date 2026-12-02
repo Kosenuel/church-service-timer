@@ -52,6 +52,8 @@ import 'package:church_service_timer/live/host_full_screen.dart';
 import 'package:church_service_timer/reports/report_library_views.dart';
 import 'package:church_service_timer/reports/reports_desktop.dart';
 import 'package:church_service_timer/lyrics/lyrics_page.dart';
+import 'package:church_service_timer/lyrics/video_player_port.dart';
+import 'package:church_service_timer/lyrics/video_stage.dart';
 import 'package:church_service_timer/screens/screens_entry.dart';
 import 'package:church_service_timer/screens/screens_panel.dart';
 import 'package:church_service_timer/shared/home_pages.dart';
@@ -125,6 +127,8 @@ void main(List<String> arguments) {
   } else {
     port = AndroidPort();
   }
+  // The screens that play videos use the platform's own player.
+  StageVideo.opener = openPlatformVideo;
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'Tinos',

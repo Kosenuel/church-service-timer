@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:church_service_timer/app/platform.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/video_stage.dart';
 import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/device_words.dart';
@@ -600,7 +601,13 @@ class _HostFullScreenViewState extends State<HostFullScreenView> {
                         return ColoredBox(
                           color: stageBackdropOf(data),
                           child: SafeArea(
-                            child: StageSurface(data: data, stale: false),
+                            // A video plays here unless this computer's
+                            // second screen is open, which plays it: the
+                            // computer decodes it once.
+                            child: StageVideoPlayback(
+                              enabled: !(c.port.stageOutput?.connected ?? false),
+                              child: StageSurface(data: data, stale: false),
+                            ),
                           ),
                         );
                       },

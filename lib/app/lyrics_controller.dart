@@ -10,6 +10,7 @@ import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
+import 'package:church_service_timer/lyrics/slide_videos.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 
 /// The kinds of screen a slide is drawn for, which differ in how they get
@@ -188,6 +189,9 @@ class LyricsController {
 
   /// The picture files of slides and the Standby picture on this device.
   late final pictures = SlidePictureStore(app.port);
+
+  /// The video files of slides and the Standby video on this device.
+  late final videos = SlideVideoStore(app.port, pictures);
 
   LyricsLibrary get library => app.state.lyrics;
   LyricsLook get look => library.look;
@@ -424,6 +428,8 @@ class LyricsController {
 
   void _changed() {
     _syncAuto();
+    // A video put up starts now; one taken down is forgotten.
+    videoRun;
     app.notifyChanged();
     unawaited(app.pairing.publish());
     // Lyrics on a screen are the job the screen is held awake for.
@@ -698,6 +704,119 @@ class LyricsController {
     return save(i.copyWith(deck: deck));
   }
 
+  // ---- A video on the screens ----------------------------------------------
+
+  /// What plays now: the item and its video, or the Standby video; and
+  /// where it is in its playing. Memory only, as what is showing is.
+  String? _runKey;
+  VideoRun? _run;
+
+  /// The clock a video's playing is counted by: the computer's own, to the
+  /// millisecond, which is the clock the second screen (another copy of the
+  /// app on this computer) counts by too. Not [AppController.now], which is
+  /// read once a tick: a video put up would start a moment in. Tests set
+  /// it.
+  int Function() videoClock = () => DateTime.now().millisecondsSinceEpoch;
+
+  /// The video the screens play now, as [_runKey] names it, with whether
+  /// it is the Standby video (which loops with no sound).
+  ({String key, SlideVideo video, bool standby})? get _playing {
+    final v = shownVideo;
+    if (v != null) return (key: '$_itemId|${v.id}', video: v, standby: false);
+    if (standingBy && standbyKind == 'picture') {
+      final s = look.standbyVideo;
+      if (s != null && look.standbyPicture != null) {
+        return (key: 'standby|${s.id}', video: s, standby: true);
+      }
+    }
+    return null;
+  }
+
+  /// Where the video on the screens is in its playing; a video just put up
+  /// starts from the beginning, playing. Null with no video up.
+  VideoRun? get videoRun {
+    final p = _playing;
+    if (p?.key != _runKey) {
+      _runKey = p?.key;
+      _run = p == null ? null : VideoRun.start(videoClock());
+    }
+    return _run;
+  }
+
+  /// The video of the slide on the screens (not while Black hides it): what
+  /// Play, Pause, Restart and the time left work on.
+  SlideVideo? get shownVideo => _black ? null : slide?.vid;
+
+  /// Where the video on the screens is, in milliseconds, and whether a
+  /// video played once has ended (it shows its last frame).
+  int get videoAt {
+    final v = shownVideo, run = videoRun;
+    if (v == null || run == null) return 0;
+    return run.position(videoClock(), v.ms, loop: v.loop);
+  }
+
+  bool get videoEnded {
+    final v = shownVideo, run = videoRun;
+    if (v == null || run == null) return false;
+    return run.ended(videoClock(), v.ms, loop: v.loop);
+  }
+
+  /// Whether the video on the screens is playing (not paused or ended).
+  bool get videoPlaying =>
+      shownVideo != null && (videoRun?.playing ?? false) && !videoEnded;
+
+  void _setRun(VideoRun Function(VideoRun run, SlideVideo v, int now) change) {
+    final v = shownVideo, run = videoRun;
+    if (v == null || run == null) return;
+    final next = change(run, v, videoClock());
+    if (next == run) return;
+    _run = next;
+    _changed();
+  }
+
+  /// Play: from where it was paused, or from the start once it has ended.
+  void playVideo() =>
+      _setRun((r, v, now) => r.play(now, v.ms, loop: v.loop));
+  void pauseVideo() =>
+      _setRun((r, v, now) => r.pause(now, v.ms, loop: v.loop));
+  void restartVideo() => _setRun((r, v, now) => r.restart(now));
+
+  /// Play or Pause, as the pane's first button does.
+  void toggleVideo() => videoPlaying ? pauseVideo() : playVideo();
+
+  /// Changes how the video on the screens plays (Loop or Play once, Sound),
+  /// saved with its item, so the screens change at once without starting
+  /// it again.
+  Future<bool> setShownVideo(SlideVideo next) async {
+    final i = item, v = shownVideo, run = videoRun;
+    if (i == null || v == null || i.video == null) return false;
+    if (library.byId(i.id) == null) return false;
+    // Turning Loop on or off keeps the place: the time already played is
+    // not counted again.
+    if (run != null && next.loop != v.loop) {
+      _run = run.rebase(videoClock(), v.ms, loop: v.loop);
+    }
+    return save(i.copyWith(video: next));
+  }
+
+  /// The `vid` field of [video] for this computer's screens that play it:
+  /// where its file is, and where it is in its playing. Null where the file
+  /// is not on this device (a library restored from another device's
+  /// backup): the screens then show its first frame.
+  Json? _vidFor(SlideVideo video, {required bool standby}) {
+    final path = videos.path(video.id);
+    final run = videoRun;
+    if (path == null || run == null || _runKey == null) return null;
+    return {
+      'id': video.id,
+      'path': path,
+      'ms': video.ms,
+      if (standby || video.loop) 'loop': true,
+      if (!standby && video.sound) 'sound': true,
+      ...run.toJson(),
+    };
+  }
+
   /// The section of the output pane that is open under the strip of
   /// settings (`screens`, `background`, `look`, `standby`, or `panic` for
   /// the Panic chooser), or null. One at a time; Esc closes it. Not saved.
@@ -853,6 +972,10 @@ class LyricsController {
       // This computer's second screen reads the picture's files by path.
       if (!_black && target == LyricTarget.second && slide?.pic != null)
         'pic': _picFor(slide!.pic!, target),
+      // And plays a video from its file; every other screen draws its
+      // first frame, which is the picture.
+      if (target == LyricTarget.second && shownVideo != null)
+        'vid': ?_vidFor(shownVideo!, standby: false),
       'dim': look.dim,
       'size': look.size,
       'align': (_black ? null : slide?.align) ?? look.align,
@@ -900,6 +1023,12 @@ class LyricsController {
       // version from before pictures shows Welcome, never an empty screen.
       'kind': kind == 'picture' ? 'welcome' : kind,
       if (picture != null) 'pic': _picFor(picture, target),
+      // The Standby video, on a loop with no sound, on this computer's
+      // screens that play it.
+      if (picture != null &&
+          target == LyricTarget.second &&
+          look.standbyVideo != null)
+        'vid': ?_vidFor(look.standbyVideo!, standby: true),
       'church': app.state.churchName.trim(),
       if (kind == 'sermon') 'sermon': sermonLine,
       if (kind == 'clock')
@@ -1168,6 +1297,11 @@ class LyricsController {
       keep: app.corrupt
           ? null
           : {...library.pictureIds, ...app.state.lyricHistory.pictureIds},
+    );
+    await videos.load(
+      keep: app.corrupt
+          ? null
+          : {...library.videoIds, ...app.state.lyricHistory.videoIds},
     );
     try {
       final bytes = await app.port.loadLyricPicture();
