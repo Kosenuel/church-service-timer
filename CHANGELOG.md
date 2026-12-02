@@ -39,6 +39,23 @@ Newest first. Each release links to its full guide in `docs/history/`. Dates are
 - **A backup with sermons needs this version or later.** Once you save a sermon, or an announcement of slides, this phone or PC's saved data, its backups and Library files are marked as newer: an older version of the app refuses them and changes nothing. Sets you already had, and announcements of one plain slide, do not mark anything newer.
 - **The Screens page now starts with three groups: Church Auditorium, Stage Screens and Web Screens.** After you update, your **Stage** group is called **Stage Screens** (phones and tablets still join it when you pair them), and a new **Web Screens** group is added after it. Web screens, meaning browsers that are open or that remember a group, move out of Church Auditorium into Web Screens, and a browser opened from the plain web address joins Web Screens from now on (**New web screens** in Screens points at it). A web link for a particular group still puts the browser in that group. Web Screens starts showing what Church Auditorium shows, with **Shows cues** off. Groups you added yourself keep their names and follow after the three, and a group you had already renamed keeps your name. If you deleted Stage, it is not brought back, and web screens you had already moved to a group of your own stay there. Your scenes, programs and quick message groups carry on working. A scene saved before this leaves Web Screens as it is; save it again to include it. Browsers that are already open need a reload to join Web Screens. This changes the saved settings, so an earlier version of the app will not open them, and the Slides page now reads **2 groups** where it said **Church Auditorium**, because web screens are a group of their own.
 
+## 0.41.0-beta.1, 2/December/2026
+
+A first test version of 0.41. Please try these on the PC and phone:
+
+- **Sermons and the slide editor.** On the Slides page, open the **Sermons** tab and press **+ Sermon**. Add a few slides with different layouts, switch on **Show the points one at a time** on a Bullets slide, and send it to the screens. Check your old sets are there as sermons and still look right.
+- **Announcements with several slides.** Open an announcement, add a second slide, and try **Move on by itself**.
+- **Service templates.** In Today's plan's menu, **Save this plan as a template…**, then clear the plan and start from it. Fill a slot with **Choose**.
+- **Stage notes and the live note.** Give a plan row a **Stage note…**, and type a line in the live note box under the buttons. Look at a screen set to **Slides and timer**.
+- **Print or share the plan.** Try **Print**, **Save as PDF** and **Share as text**. Printing has not been tried on a real PC or phone yet.
+- **Pictures.** Press **+ Picture**, choose a photo, try **Fit** and **Fill**, and send it to the screens. Choose a picture for **Standby**. Choosing a file on a real PC has not been tried yet; say if it feels slow or the second screen does not show it.
+- **The scrolling notice.** Open the **Notice** bar on the Slides page or on Live, type a line and press **Show**. Check it scrolls smoothly along the bottom of the screens, and that **Stop now** stops it.
+- **Screens page.** The groups now start as Church Auditorium, Stage Screens and Web Screens.
+
+Once you use these, this version's saved data and backups are not opened by 0.40. Keep a backup made in 0.40 if you may want to go back.
+
+The full notes for these are under **Unreleased** above and move into 0.41.0.
+
 ## 0.40.0, 1/December/2026
 
 - **Choose what Panic shows.** Press and hold the **Panic** button (about half a second, with a finger or the mouse), or right-click it, and **Panic shows** opens without changing the screens: **Automatic** (the logo if you have one, else the sermon title, else Welcome, as before), **Logo**, **Sermon title**, **Welcome**, **Clock** or **Black**. A short press still shows the panic screen at once. The same choice is in **Standby** under **Panic (P) shows**, and the **P** key and Commands use it. If the choice cannot be shown (Logo with no logo, Sermon title with none typed) Panic shows what Automatic would, never an empty screen, and the note says so. It is kept and backed up like the Standby choice; a backup from before reads as Automatic.
