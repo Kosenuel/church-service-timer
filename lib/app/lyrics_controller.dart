@@ -9,6 +9,7 @@ import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/scripture_memory.dart';
+import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 
 /// The kinds of screen a slide is drawn for, which differ in how they get
@@ -185,6 +186,9 @@ class LyricsController {
   /// Where Your picture is kept on this device, for the second screen.
   String? picturePath;
 
+  /// The picture files of slides and the Standby picture on this device.
+  late final pictures = SlidePictureStore(app.port);
+
   LyricsLibrary get library => app.state.lyrics;
   LyricsLook get look => library.look;
 
@@ -271,6 +275,8 @@ class LyricsController {
   String standbyShown(String choice) => switch (choice) {
     'logo' when !hasLogo => hasSermonTitle ? 'sermon' : 'welcome',
     'sermon' when !hasSermonTitle => 'welcome',
+    // Picture with no picture chosen falls back as Automatic does.
+    'picture' when !hasStandbyPicture => panicAutomatic,
     _ => choice,
   };
 
@@ -293,6 +299,7 @@ class LyricsController {
   String panicShown(String choice) => switch (choice) {
     'logo' when hasLogo => 'logo',
     'sermon' when hasSermonTitle => 'sermon',
+    'picture' when hasStandbyPicture => 'picture',
     'welcome' || 'clock' || 'black' => choice,
     _ => panicAutomatic,
   };
@@ -304,6 +311,9 @@ class LyricsController {
   /// Whether Panic's [choice] can be shown as it is.
   bool panicAvailable(String choice) =>
       choice == 'auto' || panicShown(choice) == choice;
+
+  /// Whether a Standby picture is chosen.
+  bool get hasStandbyPicture => look.standbyPicture != null;
 
   /// Whether the Standby row's [choice] can be used: Logo needs a logo in
   /// the Church profile.
@@ -668,6 +678,26 @@ class LyricsController {
     _changed();
   });
 
+  /// The picture on the screens, when a picture of the Library or a
+  /// Picture with caption slide is up (not while Black hides it): what the
+  /// pane's Shape on the screens changes.
+  SlidePicture? get shownPicture => _black ? null : slide?.pic;
+
+  /// Changes how the picture on the screens meets a screen of another
+  /// shape, saved with its item (a picture, or the slide of a sermon or an
+  /// announcement that shows it), so the screens change at once.
+  Future<bool> setShownPicture(SlidePicture next) async {
+    final i = item, s = slide;
+    if (i == null || s?.pic == null || library.byId(i.id) == null) return false;
+    if (i.kind == 'picture') return save(i.copyWith(picture: next));
+    final part = s!.deck?['part'];
+    final at = part is String ? int.tryParse(part.split('.').first) : null;
+    if (at == null || at < 0 || at >= i.deck.length) return false;
+    final deck = [...i.deck];
+    deck[at] = deck[at].copyWith(picture: next);
+    return save(i.copyWith(deck: deck));
+  }
+
   /// The section of the output pane that is open under the strip of
   /// settings (`screens`, `background`, `look`, `standby`, or `panic` for
   /// the Panic chooser), or null. One at a time; Esc closes it. Not saved.
@@ -820,6 +850,9 @@ class LyricsController {
           picturePath != null &&
           (_black || slide?.bg == null))
         'picture': picturePath,
+      // This computer's second screen reads the picture's files by path.
+      if (!_black && target == LyricTarget.second && slide?.pic != null)
+        'pic': _picFor(slide!.pic!, target),
       'dim': look.dim,
       'size': look.size,
       'align': (_black ? null : slide?.align) ?? look.align,
@@ -834,6 +867,13 @@ class LyricsController {
       },
     };
   }
+
+  /// The `pic` field of [pic] for [target]: the second screen (another
+  /// copy of the app on this computer) is also told where the files are.
+  Json _picFor(SlidePicture pic, LyricTarget target) => {
+    ...pic.toJson(),
+    if (target == LyricTarget.second) ...pictures.paths(pic.id),
+  };
 
   /// The most of the church logo's picture data a paired screen is sent in
   /// each picture (the pairing message holds half a megabyte): a bigger
@@ -853,9 +893,13 @@ class LyricsController {
     if (kind == 'countdown') return null;
     final bg = backgroundFor(target);
     final logo = app.state.churchLogo;
+    final picture = kind == 'picture' ? look.standbyPicture : null;
     return {
       'v': 1,
-      'kind': kind,
+      // The Standby picture goes as Welcome with the picture: a screen of a
+      // version from before pictures shows Welcome, never an empty screen.
+      'kind': kind == 'picture' ? 'welcome' : kind,
+      if (picture != null) 'pic': _picFor(picture, target),
       'church': app.state.churchName.trim(),
       if (kind == 'sermon') 'sermon': sermonLine,
       if (kind == 'clock')
@@ -917,7 +961,9 @@ class LyricsController {
           if (notes.item.isNotEmpty) 'item': notes.item,
           if (notes.slide.isNotEmpty) 'slide': notes.slide,
         },
-      ...slide.toJson()..remove('deck'),
+      ...slide.toJson()
+        ..remove('deck')
+        ..remove('pic'),
       // The time of day, for the monitor's time while no service runs.
       'clock': stageClockText(app.now.wall, app.state.clockFormat),
       // What comes next: on points shown one at a time, the point that
@@ -1115,6 +1161,14 @@ class LyricsController {
 
   /// Reads Your picture from this device, if one was kept.
   Future<void> loadPicture() async {
+    // The picture files: where they are, and those nothing shows any more
+    // removed (not after a saved state that could not be read, which may
+    // name them still).
+    await pictures.load(
+      keep: app.corrupt
+          ? null
+          : {...library.pictureIds, ...app.state.lyricHistory.pictureIds},
+    );
     try {
       final bytes = await app.port.loadLyricPicture();
       pictureBytes = LyricPictureSource.bytes = bytes;

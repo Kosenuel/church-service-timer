@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/pairing/pairing_pin.dart';
 import 'package:church_service_timer/shared/best_effort.dart';
 
@@ -152,7 +153,20 @@ Stream<String> pairLines(Socket socket) async* {
 /// lists it: 'confidence' for Slides and timer. A screen from before this
 /// lists nothing and is sent the countdown in its place.
 const confidenceMonitorFeature = 'confidence';
-const pairFeatures = [confidenceMonitorFeature];
+
+/// 'pictures': the screen keeps a picture it is sent once in a `picture`
+/// message and draws the `pic` field of a slide or a standby (0.41). A
+/// screen from before it is never sent the files and draws the words.
+const picturesFeature = 'pictures';
+const pairFeatures = [confidenceMonitorFeature, picturesFeature];
+
+/// The pictures (ids) a snapshot shows: a slide's and a standby's `pic`.
+Set<String> snapshotPictureIds(Json data) => {
+  for (final key in const ['lyrics', 'standby'])
+    if (data[key] case final Map field)
+      if (field['pic'] case final Map pic)
+        if (slidePictureIdValid(pic['id'])) pic['id'] as String,
+};
 
 class PairPeer {
   final String id, name, role;
@@ -167,6 +181,9 @@ class PairPeer {
   bool viewingStage;
   int lastAck = 0, lastAckId = 0;
   final Map<int, Json> pendingSnapshots = {};
+
+  /// The pictures sent to it on this connection, so each goes once.
+  final Set<String> picturesSent = {};
   Json? acknowledgedSnapshot;
   int lastSeen = DateTime.now().millisecondsSinceEpoch;
   PairPeer(this.id, this.name, this.role, this.wire)
@@ -240,6 +257,11 @@ class PairHub extends ChangeNotifier {
   Json? snapshot;
   Json Function(bool privateNotes)? snapshotFor;
   Json Function(PairPeer peer, Json data)? decorateSnapshot;
+
+  /// A picture a slide or the Standby screen shows, as a paired screen is
+  /// sent it (`{data, soft}`, base64, small enough for one message), or
+  /// null when it is not here.
+  Future<Json?> Function(String id)? pictureFor;
   void Function(PairPeer peer, String messageId)? onMessageSeen;
 
   /// A stage screen asked the operator for something (one of a fixed set).
@@ -313,6 +335,22 @@ class PairHub extends ChangeNotifier {
       }
     }
     return sent;
+  }
+
+  /// Keeps a picture the host sent, for the slide or standby that shows
+  /// it. One that is not a picture is ignored.
+  void receivePicture(Json msg) {
+    final id = msg['id'], data = msg['data'], soft = msg['soft'];
+    if (!slidePictureIdValid(id) || data is! String) return;
+    try {
+      SlidePictureImages.receive(
+        id as String,
+        base64Decode(data),
+        soft is String ? base64Decode(soft) : null,
+      );
+    } catch (_) {
+      // The words show in its place.
+    }
   }
 
   void _receiveProgram(Json msg) {
@@ -736,6 +774,20 @@ class PairHub extends ChangeNotifier {
     unawaited(publish());
   }
 
+  /// Sends [peer] the pictures [data] shows that it has not been sent on
+  /// this connection, before the snapshot itself: once each, and only to a
+  /// screen that keeps pictures ([picturesFeature]). A screen of an older
+  /// version is never sent the files and draws the words.
+  Future<void> sendPictures(PairPeer peer, Json data) async {
+    if (!peer.features.contains(picturesFeature)) return;
+    for (final id in snapshotPictureIds(data)) {
+      if (!peer.picturesSent.add(id)) continue;
+      final copy = await pictureFor?.call(id);
+      if (copy == null) continue;
+      await peer.wire.send({'type': 'picture', 'id': id, ...copy});
+    }
+  }
+
   Future<void> publish() async {
     if (!hosting || _busy) return;
     _busy = true;
@@ -772,6 +824,7 @@ class PairHub extends ChangeNotifier {
             data['displayText'] = '';
             data.remove('quickMessage');
           }
+          await sendPictures(peer, data);
           peer.pendingSnapshots[snapshotId] = data;
           while (peer.pendingSnapshots.length > 12) {
             peer.pendingSnapshots.remove(peer.pendingSnapshots.keys.first);
@@ -1033,6 +1086,7 @@ class PairHub extends ChangeNotifier {
           _rememberHost(msg, invitation);
         }
         if (msg['type'] == 'program') _receiveProgram(msg);
+        if (msg['type'] == 'picture') receivePicture(msg);
         if (msg['type'] == 'result')
           requestResult =
               msg['message'] as String? ??

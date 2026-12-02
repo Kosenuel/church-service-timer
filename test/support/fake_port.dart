@@ -45,6 +45,11 @@ class FakePort extends DevicePort {
 
   @override
   Future<Map<String, dynamic>?> pickFile() async => null;
+
+  /// What the picture picker hands back: null as if no file was chosen.
+  Json? slidePicture;
+  @override
+  Future<Json?> pickSlidePicture() async => slidePicture;
   @override
   Future<void> exportFile(String filename, String content) async {}
 }
