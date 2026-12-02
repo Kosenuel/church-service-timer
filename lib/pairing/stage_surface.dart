@@ -8,6 +8,7 @@ import 'package:church_service_timer/lyrics/standby_stage.dart';
 import 'package:church_service_timer/pairing/confidence_monitor.dart';
 import 'package:church_service_timer/pairing/countdown_face.dart';
 import 'package:church_service_timer/pairing/flip_clock.dart';
+import 'package:church_service_timer/pairing/notice_band.dart';
 import 'package:church_service_timer/pairing/stage_colors.dart';
 
 /// The face every stage screen is drawn in: Roboto, which the app carries,
@@ -15,27 +16,83 @@ import 'package:church_service_timer/pairing/stage_colors.dart';
 /// Android and in the previews.
 const stageFontFamily = 'Roboto';
 
-class StageSurface extends StatelessWidget {
+class StageSurface extends StatefulWidget {
   final Json data;
   final bool stale;
   const StageSurface({super.key, required this.data, required this.stale});
   @override
+  State<StageSurface> createState() => _StageSurfaceState();
+}
+
+class _StageSurfaceState extends State<StageSurface> {
+  Json get data => widget.data;
+  bool get stale => widget.stale;
+
+  /// Keeps the notice's band running when a cue comes or goes and the band
+  /// moves to another place in the picture.
+  final _noticeKey = GlobalKey();
+
+  @override
   Widget build(BuildContext context) => DefaultTextStyle.merge(
     style: const TextStyle(fontFamily: stageFontFamily),
-    child: Builder(builder: picture),
+    child: LayoutBuilder(
+      builder: (context, space) => picture(context, _noticeFor(space.biggest)),
+    ),
   );
+
+  /// The scrolling notice this screen is told to run, with the room it
+  /// takes, or null: none sent (or an older host), the screen is not being
+  /// kept up to date, or there is no size to lay it out in. It shows over
+  /// Black too ([noticeShowsOnBlack]).
+  NoticeSlot? _noticeFor(Size space) {
+    final notice = stale ? null : StageNotice.of(data);
+    if (notice == null ||
+        !space.width.isFinite ||
+        !space.height.isFinite ||
+        space.isEmpty) {
+      return null;
+    }
+    return NoticeSlot(
+      noticeBandHeight(space.width, space.height),
+      NoticeBand(key: _noticeKey, notice: notice),
+    );
+  }
+
+  /// [stage] with the notice at the bottom and the stage above it: for a
+  /// picture that has no cue band of its own to sit above.
+  Widget _plain(Widget stage, NoticeSlot? notice) => notice == null
+      ? stage
+      : Stack(
+          fit: StackFit.expand,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(bottom: notice.height),
+              child: stage,
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: notice.height,
+              child: notice.band,
+            ),
+          ],
+        );
 
   /// [stage], a slide or a standby screen, with a cue over it where the
   /// group shows cues: a banner across one edge, whose words make room for
-  /// it, so both can be read.
-  Widget _overSlide(Json sent, Widget stage) {
-    if (!stageCueOverSlide(sent)) return stage;
-    final top = stageSlideCueEdge(sent) == 'top';
+  /// it, so both can be read. The notice, when one runs, is just above a
+  /// cue at the bottom, and the words make room for both.
+  Widget _overSlide(Json sent, Widget stage, NoticeSlot? notice) {
+    final cue = stageCueOverSlide(sent);
+    if (!cue && notice == null) return stage;
+    final top = cue && stageSlideCueEdge(sent) == 'top';
     return StageBannerFrame(
       key: const ValueKey('slide-cue'),
-      banner: stageSlideCueText(sent),
+      banner: cue ? stageSlideCueText(sent) : null,
       top: top,
       stale: stale,
+      notice: notice,
       builder: (context, band, top) => Padding(
         padding: EdgeInsets.only(top: top ? band : 0, bottom: top ? 0 : band),
         child: stage,
@@ -43,7 +100,7 @@ class StageSurface extends StatelessWidget {
     );
   }
 
-  Widget picture(BuildContext context) {
+  Widget picture(BuildContext context, NoticeSlot? notice) {
     var sent = this.data;
     if (sent['stageSharing'] == false)
       return const ColoredBox(
@@ -61,7 +118,7 @@ class StageSurface extends StatelessWidget {
       );
     // Lyrics from the Lyrics page, where this screen is ticked for them.
     if (stageLyrics(sent) case final lyrics?) {
-      return _overSlide(sent, LyricStage(data: lyrics, stale: stale));
+      return _overSlide(sent, LyricStage(data: lyrics, stale: stale), notice);
     }
     // After Clear or Panic on the Slides page: the standby screen. Clock
     // and Countdown are worked out here into the snapshot the screen
@@ -69,17 +126,26 @@ class StageSurface extends StatelessWidget {
     // slide's background. A host from before Standby sends no field.
     sent = stageResolveStandby(sent);
     if (stageStandby(sent) case final standby?) {
-      return _overSlide(sent, StandbyStage(data: standby, stale: stale));
+      return _overSlide(
+        sent,
+        StandbyStage(data: standby, stale: stale),
+        notice,
+      );
     }
     // Slides and timer: the slide's words beside the countdown.
     if (stageConfidence(sent) != null)
-      return ConfidenceMonitor(data: sent, stale: stale);
-    if (sent['blank'] == true) return const ColoredBox(color: Colors.black);
+      return _plain(ConfidenceMonitor(data: sent, stale: stale), notice);
+    if (sent['blank'] == true) {
+      return _plain(const ColoredBox(color: Colors.black), notice);
+    }
     if (sent['quickMessage'] is Map)
-      return RichStageMessage(
-        message: QuickMessage.fromJson(
-          Map<String, dynamic>.from(sent['quickMessage']),
+      return _plain(
+        RichStageMessage(
+          message: QuickMessage.fromJson(
+            Map<String, dynamic>.from(sent['quickMessage']),
+          ),
         ),
+        notice,
       );
     final layout = stageLayoutValue(sent['stageLayout']);
     // On the last segment, in a Quick timer or with no program, 'Up next
@@ -97,6 +163,7 @@ class StageSurface extends StatelessWidget {
         banner: position == null ? null : stageBannerText(data),
         top: position == 'top',
         stale: stale,
+        notice: notice,
         builder: (context, band, top) => StageCountdown(
           data: under,
           layout: layout,
@@ -133,6 +200,7 @@ class StageSurface extends StatelessWidget {
       banner: position == null ? null : stageBannerText(data),
       top: position == 'top',
       stale: stale,
+      notice: notice,
       builder: (context, band, top) => Padding(
         // Clear of the rule, above and below alike, so the cue stays
         // centred.
@@ -181,7 +249,9 @@ class StageSurface extends StatelessWidget {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 0,
+                  // The cue fills the screen above the notice, so its rule
+                  // is along the top of the notice, not under it.
+                  bottom: notice?.height ?? 0,
                   height: rule,
                   child: ColoredBox(
                     key: const ValueKey('stage-card-rule'),
@@ -303,6 +373,11 @@ class StageBannerFrame extends StatefulWidget {
   /// The snapshot of the banner's text, or null when no banner shows.
   final Json? banner;
   final bool top, stale;
+
+  /// The scrolling notice, when one runs: along the bottom edge, just above
+  /// a cue band that is there, and [builder] is told to make room for
+  /// both.
+  final NoticeSlot? notice;
   final Widget Function(BuildContext context, double band, bool top) builder;
   const StageBannerFrame({
     super.key,
@@ -310,6 +385,7 @@ class StageBannerFrame extends StatefulWidget {
     required this.top,
     required this.stale,
     required this.builder,
+    this.notice,
   });
 
   /// The band's height on a screen [height] tall: a fifth of it.
@@ -359,10 +435,31 @@ class _StageBannerFrameState extends State<StageBannerFrame> {
           builder: (context, shown, _) {
             final band = _shown;
             final height = shown == 0 || band == null ? 0.0 : full * shown;
+            // The notice keeps the bottom edge unless a cue is there: a cue
+            // band at the bottom stays on the very edge, and the notice
+            // runs just above it. A cue at the top leaves the bottom to the
+            // notice.
+            final notice = widget.notice;
+            final room = notice?.height ?? 0.0;
+            final cueBelow = !_top && height > 0 ? height : 0.0;
+            final Widget picture = _top
+                ? Padding(
+                    padding: EdgeInsets.only(bottom: room),
+                    child: widget.builder(context, height, true),
+                  )
+                : widget.builder(context, height + room, false);
             return Stack(
               fit: StackFit.passthrough,
               children: [
-                widget.builder(context, height, _top),
+                picture,
+                if (notice != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: cueBelow,
+                    height: room,
+                    child: notice.band,
+                  ),
                 if (height > 0)
                   Positioned(
                     left: 0,

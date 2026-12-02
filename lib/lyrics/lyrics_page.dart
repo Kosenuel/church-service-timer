@@ -11,6 +11,7 @@ import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/screens_now_parts.dart';
+import 'package:church_service_timer/screens/notice_bar.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/scripture_search_ui.dart';
 import 'package:church_service_timer/lyrics/slides_parts.dart';
@@ -1401,6 +1402,7 @@ class _LyricsPanelState extends State<LyricsPanel>
                       data: {
                         ...c.stageWindowSnapshot()
                           ..remove('lyrics')
+                          ..remove('notice')
                           ..remove('standby'),
                         'standby': ?standby,
                       },
@@ -1612,6 +1614,11 @@ class _LyricsPanelState extends State<LyricsPanel>
           onBack: l.goBack,
         ),
       ],
+      // The scrolling notice: one row until it is opened. Above the strip of
+      // settings, so that a section opened below stays the last thing in the
+      // pane, as it was.
+      SizedBox(height: _short ? 6 : 8),
+      NoticeBar(controller: c, enabled: enabled),
       SizedBox(height: _short ? 8 : 12),
       ..._settings(),
     ];

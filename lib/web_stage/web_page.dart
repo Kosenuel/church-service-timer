@@ -37,9 +37,9 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
 .tag { font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
 .big { font-size: clamp(48px, 16vw, 120px); font-weight: 600; font-variant-numeric: tabular-nums; line-height:1.05; }
 .over { color: var(--bad); }
-#stage { position:fixed; inset:0; overflow:hidden; background:#000; display:none; align-items:center; justify-content:center; text-align:center; padding:4vw; }
+#stage { position:fixed; inset:0; overflow:hidden; background:#000; display:none; align-items:center; justify-content:center; text-align:center; padding:4vw; padding-bottom:calc(4vw + var(--nb, 0px)); }
 #stage .text { color:#fff; font-weight:500; white-space:pre-wrap; word-break:break-word; line-height:1; margin:0 auto; font-variant-numeric: tabular-nums; }
-#stage .lane { position:absolute; inset:0; overflow:hidden; }
+#stage .lane { position:absolute; inset:0; bottom:var(--nb, 0px); overflow:hidden; }
 #stage .run { position:absolute; left:0; top:50%; white-space:pre; line-height:1.1; will-change:transform; }
 #stage .text.wrapped { white-space:normal; word-break:normal; overflow-wrap:normal; line-height:1.1; width:92vw; }
 #stage .colon { transition: opacity .1s; }
@@ -75,7 +75,7 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
   #stage.fx-screenFlash, #stage .band.fx-screenFlash, #stage.fx-screenFlash.coloured .text { animation:none; }
   #stage.fx-screenFlash, #stage .band.fx-screenFlash { box-shadow:inset 0 0 0 1.2vh var(--fx); }
 }
-#stage .rule { position:absolute; left:0; right:0; bottom:0; height:max(4px, 1.667vh); display:none; }
+#stage .rule { position:absolute; left:0; right:0; bottom:var(--nb, 0px); height:max(4px, 1.667vh); display:none; }
 #stage .note { position:absolute; bottom:3vh; left:0; right:0; color:#777; font-size:2.2vh; }
 /* The countdown's bands, tag and progress line, in the theme's colours. */
 #cd { position:absolute; inset:0; display:none; pointer-events:none; font-family:Roboto, system-ui, "Segoe UI", sans-serif; }
@@ -98,12 +98,23 @@ li .t { margin-left:auto; color: var(--muted); font-variant-numeric: tabular-num
 #stage .msg { width:100%; max-width:1280px; margin:0 auto; padding:0 4vw; box-sizing:border-box; }
 #stage .msg h2 { font-size:8vh; font-weight:700; line-height:1.15; margin:0 0 3vh; }
 #stage .msg p { font-size:6vh; line-height:1.2; margin:0; white-space:pre-wrap; word-break:break-word; }
-#lyr { position:fixed; inset:0; overflow:hidden; background:#000; display:none; z-index:3; container-type:inline-size; }
+#lyr { position:fixed; inset:0; bottom:var(--nb, 0px); overflow:hidden; background:#000; display:none; z-index:3; container-type:inline-size; }
+/* The scrolling notice along the bottom, over whatever shows: a gold edge, a
+   NOTICE tab, the text running right to left at the same share of the screen
+   a second as the app's screens. --nb is its height while it runs, and the
+   pictures above leave that room. */
+#notice { position:fixed; left:0; right:0; bottom:0; height:10vmin; display:none; z-index:5; box-sizing:border-box; background:rgba(10,13,10,.9); border-top:max(1.5px, .4vmin) solid #f3c56b; font-family:Roboto, system-ui, "Segoe UI", sans-serif; }
+#notice .nt { flex:none; width:22vmin; background:#f3c56b; color:#1b2408; font-size:3.2vmin; font-weight:700; letter-spacing:.12em; display:flex; align-items:center; justify-content:center; white-space:nowrap; overflow:hidden; }
+#notice .nm { position:relative; flex:1; overflow:hidden; }
+#notice .nr { position:absolute; left:0; top:50%; white-space:nowrap; color:#fff; font-size:5vmin; font-weight:500; line-height:1.3; margin-top:-.65em; will-change:transform; transform:translateX(var(--from, 100vw)); }
+#notice .nr.still { transform:none; left:3vmin; right:3vmin; text-align:center; overflow:hidden; text-overflow:ellipsis; }
+@keyframes nscroll { from { transform:translateX(var(--from, 100vw)); } to { transform:translateX(-100%); } }
+body.stale #notice { display:none !important; }
 /* A cue over a slide: a band across one edge, the words above it. */
 #scue { position:fixed; left:0; right:0; height:20vh; display:none; z-index:4; align-items:center; justify-content:center; padding:2vh 6vw; box-sizing:border-box; font-family:Roboto, system-ui, "Segoe UI", sans-serif; }
 #scueText { text-align:center; line-height:1.1; font-weight:500; overflow-wrap:normal; }
 /* Slides and timer: the slide's words beside the time, on the theme. */
-#cm { position:fixed; inset:0; display:none; z-index:3; font-family:Roboto, system-ui, "Segoe UI", sans-serif; }
+#cm { position:fixed; inset:0; bottom:var(--nb, 0px); display:none; z-index:3; font-family:Roboto, system-ui, "Segoe UI", sans-serif; }
 #cm.up { flex-direction:column; }
 #cm .cmw { flex:62; min-width:0; min-height:0; position:relative; }
 #cm.up .cmw { flex:58; }
@@ -206,6 +217,7 @@ body.stale #app { opacity:.6; }
 <div id="app" class="wrap"></div>
 <div id="stage"><div id="flip"></div><div class="text" id="stageText"></div><div class="band" id="stageBand"></div><div class="cuebar" id="stageBar"><i></i></div><div class="rule" id="stageRule"></div><div id="cd"><div class="cdband" id="cdNow"></div><div class="cdband" id="cdNext"></div><div id="cdOnly"></div><div id="cdTag"></div><div id="cdProg"><i></i></div></div><div class="note" id="stageNote"></div></div>
 <div id="scue"><div id="scueText"></div></div>
+<div id="notice" role="status"><b class="nt">NOTICE</b><div class="nm"><span class="nr" id="noticeRun"></span></div></div>
 <div id="cm"><div class="cmw"><div class="cmwin" id="cmWords"><div class="cml" id="cmLabel"></div><div class="cmt" id="cmText"></div></div></div><div class="cms" id="cmSide"><div class="cme" id="cmHead"></div><div class="cmd" id="cmTime"></div><div class="cmr" id="cmRule"></div><div class="cmn" id="cmNext"></div></div></div>
 <div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="chip" id="lyrChip"></div></div>
 <div id="lost" role="alert"><span class="dot"></span><span id="lostText">Connection to the host device lost · reconnecting…</span></div>
@@ -248,7 +260,7 @@ function clear(node) { while (node.firstChild) node.removeChild(node.firstChild)
 async function loadInfo() { try { info = (await api('/api/info')).body; } catch (_) {} }
 
 function showJoin(message) {
-  stop(); stopMotion(); renderLyrics(null); renderMonitor(null); renderSlideCue(null); token = null; save(); setLost(false); $('req').style.display = 'none';
+  stop(); stopMotion(); renderNotice(null); renderLyrics(null); renderMonitor(null); renderSlideCue(null); token = null; save(); setLost(false); $('req').style.display = 'none';
   $('stage').style.display = 'none'; clear($('tools'));
   const app = $('app'); clear(app); app.style.display = 'block';
   app.append(el('div', 'tag', 'Church Service Timer'), el('h1', '', info.church || 'Welcome'));
@@ -434,12 +446,17 @@ function setLost(lost) {
   setLost.buzzed = lost;
 }
 
+// The scrolling notice (see renderNotice): its band's height in px while it
+// runs, else 0, and the screen's height without it.
+let noticeOn = false;
+function noticePx() { return noticeOn ? Math.min(window.innerWidth, window.innerHeight) * .1 : 0; }
+function innerH() { return window.innerHeight - noticePx(); }
 // [room] is the share of the screen's height the text may use: less while
 // a banner cue takes a band at the top or bottom.
 function fit(node, text, room) {
   const lines = text.split('\n'); const longest = Math.max(1, ...lines.map((l) => l.length));
   const byWidth = (window.innerWidth * 0.92) / (longest * 0.58);
-  const byHeight = (window.innerHeight * 0.8 * (room || 1)) / (lines.length * 1.02);
+  const byHeight = (innerH() * 0.8 * (room || 1)) / (lines.length * 1.02);
   node.style.fontSize = Math.max(16, Math.min(byWidth, byHeight)) + 'px';
 }
 
@@ -465,7 +482,7 @@ function render(s) {
   syncAwake();
   showRequests(s);
   if (s.role === 'stage') return renderStage(s);
-  renderLyrics(null); renderMonitor(null); renderSlideCue(null); stopMotion(); renderBand(null);
+  renderNotice(null); renderLyrics(null); renderMonitor(null); renderSlideCue(null); stopMotion(); renderBand(null);
   $('stage').style.display = 'none';
   const app = $('app'); app.style.display = 'block'; clear(app);
   const head = el('div', 'bar');
@@ -552,7 +569,7 @@ function startScroll(name, run, text, w, speed) {
 function stopScroll(name, forget) { const l = lanes[name]; if (l) cancelAnimationFrame(l.raf); if (forget) delete lanes[name]; }
 function startMotion(text, value, s, key) {
   const stage = $('stage');
-  const h = window.innerHeight, w = window.innerWidth;
+  const h = innerH(), w = window.innerWidth;
   const m = { key, elapsed: 0, last: performance.now(), raf: 0 };
   if (s.effect === 'scroll') {
     const lane = el('div', 'lane'); const run = el('span', 'run', value.replace(/\n/g, ' '));
@@ -937,14 +954,16 @@ function renderCountdown(s, cd, w, h, high, low) {
   }
   tag.style.height = tagH + 'px'; tag.style.bottom = bandBottom + botM + (nextH ? nextH + gap : 0) + 'px';
   padBottom += tagH;
-  stage.style.paddingTop = padTop + 'px'; stage.style.paddingBottom = padBottom + 'px';
-  return { only: false, room: Math.max(.2, (h - padTop - padBottom) / h), ink, dim: moment === 'paused' };
+  stage.style.paddingTop = padTop + 'px'; stage.style.paddingBottom = padBottom + noticePx() + 'px';
+  return { only: false, room: Math.max(.2, (h - padTop - padBottom - noticePx()) / h), ink, dim: moment === 'paused' };
 }
 
 function renderStage(s) {
   $('app').style.display = 'none';
   // A slide covers the countdown, which keeps running underneath, and so
   // does the confidence monitor.
+  // The notice first: the pictures below leave room for its band.
+  renderNotice(s);
   renderLyrics(s);
   renderMonitor(s);
   renderSlideCue(s);
@@ -960,7 +979,7 @@ function renderStage(s) {
   note.style.bottom = low ? '23vh' : '';
   $('cd').style.display = 'none'; stage.classList.remove('cdpulse'); stage.style.boxShadow = '';
   const value = s.displayText || '';
-  const h = window.innerHeight, w = window.innerWidth;
+  const h = innerH(), w = window.innerWidth;
   // "Wrap long text": wrapped onto up to 3 lines, as large as fits.
   const wrap = s.wrap === true && value.trim() !== '';
   // A few words at a time, when the text is too wide for the LED sign.
@@ -998,7 +1017,7 @@ function renderStage(s) {
   if (s.clock && !s.message && !card) {
     const bandH = s.banner ? 20 : 0;
     stage.style.paddingTop = s.banner && s.banner.position === 'top' ? bandH + 'vh' : '';
-    stage.style.paddingBottom = s.banner && s.banner.position !== 'top' ? bandH + 'vh' : '';
+    stage.style.paddingBottom = 'calc(' + (s.banner && s.banner.position !== 'top' ? bandH : 0) + 'vh + var(--nb, 0px))';
     const theme = renderFlip(s, w, h * (1 - bandH / 100));
     stage.style.background = theme.background;
     clear(text); note.textContent = ''; text.style.display = 'none';
@@ -1167,7 +1186,9 @@ function renderLyrics(s) {
   if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords', 'lyrLogo'].forEach((i) => { $(i).style.display = 'none'; }); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
   ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords'].forEach((i) => { $(i).style.display = ''; });
   chip.style.display = l.chip ? 'block' : 'none'; chip.textContent = l.chip || ''; chip.classList.toggle('over', l.chipOver === true);
-  const w = window.innerWidth, h = window.innerHeight;
+  // The layer ends above the scrolling notice; the cue band is a fifth of the
+  // whole screen.
+  const w = window.innerWidth, h = innerH(), full = window.innerHeight;
   // A cue band over the slide (see renderSlideCue): the words keep clear.
   const cueEdge = s.slideCue ? s.slideCue.position : '';
   const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.shadow, l.logo, l.logoKey, cueEdge, w, h].join('|');
@@ -1187,8 +1208,8 @@ function renderLyrics(s) {
   // clear of it, as the app draws it.
   const chipClear = l.kind === 'scripture' && l.chip ? Math.max(0, w * .08 - padY) : 0;
   box.style.left = box.style.right = padX + 'px'; box.style.top = padY + chipClear + 'px'; box.style.bottom = padY + 'px';
-  if (cueEdge === 'top') box.style.top = h * .2 + padY + chipClear + 'px';
-  if (cueEdge === 'bottom') box.style.bottom = h * .2 + padY + 'px';
+  if (cueEdge === 'top') box.style.top = full * .2 + padY + chipClear + 'px';
+  if (cueEdge === 'bottom') box.style.bottom = full * .2 + padY + 'px';
   // The standby screen's logo, over the background with the church name
   // under it (the words); as the app draws it.
   const logo = $('lyrLogo'); let logoWords = 0;
@@ -1223,8 +1244,56 @@ function renderLyrics(s) {
   });
   const basis = Math.min(w, h * 16 / 9);
   if (l.logo === true) lyFit(box, h * .07, Math.max(1, logoWords));
-  else lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - chipClear - (cueEdge ? h * .2 : 0));
+  else lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - chipClear - (cueEdge ? full * .2 : 0));
   return true;
+}
+// The scrolling notice, for a group that was sent one: a band across the
+// bottom, over whatever shows, the text running right to left at a speed that
+// is the same share of the screen's width every second as on the app's
+// screens. The host starts and stops it; the page only runs what it is told
+// (the id changes for Show again, the field going is Stop now). With reduced
+// motion it shows a few words at a time, still. Over a cue band at the bottom
+// it runs just above that band.
+const NOTICE_SPEED = { slow: .11, normal: .16, fast: .23 }, NOTICE_STEP = { slow: 3.4, normal: 2.5, fast: 1.8 };
+let noticeKey = '', noticeSteps = null;
+function noticeChunks(t) {
+  const out = []; let c = '';
+  for (const w of String(t).split(/\s+/)) { if (!w) continue; if (c && (c + ' ' + w).length > 34) { out.push(c); c = w; } else c = c ? c + ' ' + w : w; }
+  if (c) out.push(c);
+  return out;
+}
+function renderNotice(s) {
+  const band = $('notice'), n = s && s.role === 'stage' && s.sharing && s.notice && typeof s.notice.text === 'string' && s.notice.text.trim() ? s.notice : null;
+  const root = document.documentElement;
+  if (!n) {
+    if (noticeOn || band.style.display !== 'none') { band.style.display = 'none'; noticeOn = false; root.style.removeProperty('--nb'); const r = $('noticeRun'); r.style.animation = 'none'; clear(r); }
+    if (noticeSteps) { clearInterval(noticeSteps); noticeSteps = null; } noticeKey = '';
+    return;
+  }
+  noticeOn = true; root.style.setProperty('--nb', '10vmin');
+  // Just above a cue band along the bottom edge, when one shows.
+  const cue = !s.message && !s.confidence && s.lyrics && s.slideCue ? s.slideCue.position : !s.message && !s.lyrics && !s.confidence && s.banner ? s.banner.position : null;
+  band.style.bottom = cue && cue !== 'top' ? '20vh' : '0';
+  band.style.display = 'flex';
+  const speed = NOTICE_SPEED[n.speed] ? n.speed : 'normal';
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const w = window.innerWidth, h = window.innerHeight, run = $('noticeRun');
+  const key = [n.id, n.text, speed, calm, w, h].join('|');
+  if (key === noticeKey) return;
+  noticeKey = key;
+  if (noticeSteps) { clearInterval(noticeSteps); noticeSteps = null; }
+  if (calm) {
+    run.style.animation = 'none'; run.classList.add('still');
+    const chunks = noticeChunks(n.text); let at = 0;
+    run.textContent = chunks[0] || n.text;
+    if (chunks.length > 1) noticeSteps = setInterval(() => { at = (at + 1) % chunks.length; run.textContent = chunks[at]; }, NOTICE_STEP[speed] * 1000);
+    return;
+  }
+  run.classList.remove('still'); run.textContent = n.text; run.style.animation = 'none';
+  const track = w - Math.min(w, h) * .22, text = run.scrollWidth;
+  const seconds = (track + text) / (w * NOTICE_SPEED[speed]);
+  run.style.setProperty('--from', track + 'px'); void run.offsetWidth;
+  run.style.animation = 'nscroll ' + seconds + 's linear infinite';
 }
 // A cue over a slide, for a group that shows cues: a band across the top
 // or bottom in the cue's colour, the slide's words making room above it.
@@ -1245,7 +1314,7 @@ function renderSlideCue(s) {
 function renderMonitor(s) {
   const cm = $('cm'), m = s && s.sharing && !s.message ? s.confidence : null;
   if (!m) { if (cm.style.display !== 'none') { cm.style.display = 'none'; cm.dataset.key = ''; } return false; }
-  const w = window.innerWidth, h = window.innerHeight, up = h > w * 1.1;
+  const w = window.innerWidth, h = innerH(), up = h > w * 1.1;
   const t = s.theme || { background: '#000000', surface: '#141414', accent: '#ffffff', muted: '#b3b3b3', text: '#ffffff' };
   cm.style.display = 'flex'; cm.classList.toggle('up', up); cm.style.background = t.background;
   cm.classList.toggle('stale', document.body.classList.contains('stale'));

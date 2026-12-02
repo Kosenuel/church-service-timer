@@ -463,6 +463,9 @@ class LyricsController {
   /// The panic key: whatever is on the screens, slide, Black or standby,
   /// goes at once to the safe screen ([panicKind]).
   void panic() => _recorded(() {
+    // Panic takes a scrolling notice off the screens too; Clear, Black and
+    // Next leave it running.
+    app.notice.stop();
     final kind = panicKind;
     _itemId = null;
     _index = null;

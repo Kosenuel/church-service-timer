@@ -557,6 +557,30 @@ class ScreensPageState extends State<ScreensPage> {
               style: TextStyle(color: colors.muted, fontSize: 12),
             ),
           ),
+          // Whether the scrolling notice runs here, separate from cues: a
+          // notice is for everyone in the building. On to begin with, and
+          // scenes leave it alone.
+          SwitchListTile(
+            key: ValueKey('group-${group.id}-notices'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: group.notices,
+            onChanged: locked
+                ? null
+                : (on) => run(
+                    () => screens.setNotices(group.id, on),
+                    on
+                        ? '${group.name} now shows notices.'
+                        : '${group.name} no longer shows notices.',
+                  ),
+            title: const Text('Shows notices'),
+            subtitle: Text(
+              group.notices
+                  ? 'A notice typed on Slides or Live scrolls along the bottom'
+                  : 'Notices never appear here unless you tick this group',
+              style: TextStyle(color: colors.muted, fontSize: 12),
+            ),
+          ),
           const SizedBox(height: 4),
           Wrap(
             spacing: 6,

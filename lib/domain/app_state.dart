@@ -172,6 +172,11 @@ class AppState {
   /// Groups and scenes are in backups when there are scenes; which screen
   /// is in which group stays on this device.
   ScreenSetup? screens;
+
+  /// The saved scrolling notices and the last choice of how many times and
+  /// how fast. In backups. Data from before notices has none and reads as
+  /// the starting notices, so no version change was needed.
+  NoticeSettings notices;
   AppState(
     this.templates,
     this.defaults,
@@ -211,6 +216,7 @@ class AppState {
     this.lyricHistory = const LyricHistory(),
     this.lyrics = const LyricsLibrary(),
     this.screens,
+    NoticeSettings? notices,
     this.outputDestination,
     List<QuickMessage>? quickMessages,
     this.appearance = const AppearancePreferences(),
@@ -226,6 +232,7 @@ class AppState {
     Map<String, Json>? importMappings,
     Json? webStage,
   }) : webStage = webStage ?? {},
+       notices = notices ?? NoticeSettings(),
        autoUpdate = autoUpdate ?? AutoUpdateSettings(),
        dismissedHints = dismissedHints ?? {},
        slidesOpen = slidesOpen ?? {},
@@ -450,6 +457,7 @@ class AppState {
       lyrics: LyricsLibrary.fromJson(j['lyrics']),
       // Missing in saved data from before groups: migrated at start.
       screens: ScreenSetup.tryRead(j['screens']),
+      notices: NoticeSettings.fromJson(j['notices']),
       reports: (j['reports'] as List? ?? [])
           .map((e) => ServiceReport.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
@@ -646,6 +654,7 @@ class AppState {
                 jsonEncode(const LyricsLook().toJson())))
       'lyrics': lyrics.toJson(),
     if (screens != null) 'screens': screens!.toJson(),
+    if (!notices.isDefault) 'notices': notices.toJson(),
     'settingsLock': settingsLock?.toJson(),
     'clickerControls': clickerControls,
     'fullScreenLayout': fullScreenLayout,

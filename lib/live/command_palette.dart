@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
+import 'package:church_service_timer/screens/notice_bar.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/live/host_full_screen.dart';
 import 'package:church_service_timer/main.dart';
@@ -434,6 +435,25 @@ extension CommandPalette on HomeState {
             final there = page == lyricsPage;
             if (!there) await goToPage(lyricsPage);
             ScriptureSearchFocus.request(pageShowing: there);
+          },
+        ),
+      // A scrolling notice over the screens: opens the Notice bar and puts the
+      // keyboard in its text box, on Slides (where it is not a page of its
+      // own) or on Live, whichever is showing.
+      if (!controlsLocked && c.pairing.localControl)
+        PaletteCommand(
+          id: 'show-notice',
+          label: 'Show a notice',
+          detail: 'A line that scrolls along the bottom of the screens',
+          icon: Icons.campaign_outlined,
+          group: 'This window',
+          words:
+              'notice announcement message scroll lower third ticker lost child car',
+          run: () async {
+            // Live is page 0.
+            final there = page == lyricsPage || page == 0;
+            if (!there) await goToPage(lyricsPage);
+            NoticeFocus.request(pageShowing: there);
           },
         ),
       if (c.lyrics.showing && !controlsLocked)

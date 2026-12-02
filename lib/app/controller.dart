@@ -28,6 +28,7 @@ import 'package:church_service_timer/app/practice_controller.dart';
 import 'package:church_service_timer/app/quick_message_controller.dart';
 import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/app/screens_controller.dart';
+import 'package:church_service_timer/app/notice_controller.dart';
 import 'package:church_service_timer/app/stage_request_controller.dart';
 import 'package:church_service_timer/app/paired_command_bridge.dart';
 import 'package:church_service_timer/app/phone_warning_scheduler.dart';
@@ -172,6 +173,9 @@ class AppController extends ChangeNotifier {
 
   /// Groups of stage screens, what each shows, and scenes (Screens panel).
   late final screens = ScreensController(this);
+
+  /// The scrolling notice along the bottom of the screens.
+  late final notice = NoticeController(this);
   late final practice = PracticeController(this);
   late final stageRequests = StageRequestController(this);
   late final pairedCommands = PairedCommandBridge(this);
@@ -1673,6 +1677,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    notice.dispose();
     autoUpdate.dispose();
     metricsTracker.frameTimings(false);
     web.stop();

@@ -169,6 +169,7 @@ class ScreensController {
     data.remove('lyrics');
     data.remove('confidence');
     data.remove('standby');
+    data.remove('notice');
     // A group whose screens do not show cues gets the picture as it would
     // be without the cue, and no quick message: an older screen draws
     // what it is sent, so it never sees one either.
@@ -184,6 +185,13 @@ class ScreensController {
       data
         ..remove('messageId')
         ..remove('messageSeen');
+    }
+    // The scrolling notice, for the groups it was sent to. Older screens
+    // ignore the field. Not for a phone following the rundown.
+    if (slides) {
+      if (app.notice.fieldFor(group) case final notice?) {
+        data['notice'] = notice;
+      }
     }
     if (!slides) return data;
     final Json? slide = switch (group.show) {
@@ -224,6 +232,10 @@ class ScreensController {
     unawaited(app.pairing.publish());
     unawaited(app.syncScreenAwake());
   }
+
+  /// Whether [group]'s screens show the scrolling notice.
+  Future<bool> setNotices(String group, bool on) =>
+      _commit((s) => s.withNotices(group, on));
 
   /// Whether [group]'s screens show cues and quick messages.
   Future<bool> setCues(String group, bool on) =>

@@ -96,12 +96,19 @@ class ScreenGroup {
   /// screen facing the congregation). It says who looks at the screens,
   /// not what the moment needs, so scenes leave it alone.
   final bool cues;
+
+  /// "Shows notices": the screens show the scrolling notice along the
+  /// bottom. On for every group to begin with, a group made later too:
+  /// a notice is for everyone in the building. Separate from [cues],
+  /// and scenes leave it alone for the same reason.
+  final bool notices;
   const ScreenGroup(
     this.id,
     this.name,
     this.show, {
     this.fallback = 'timer',
     this.cues = false,
+    this.notices = true,
   });
 
   /// The countdown layout the group's screens use now: its choice, or for
@@ -114,11 +121,26 @@ class ScreenGroup {
     next,
     fallback: stageLayouts.containsKey(next) ? next : fallback,
     cues: cues,
+    notices: notices,
   );
-  ScreenGroup renamed(String next) =>
-      ScreenGroup(id, next, show, fallback: fallback, cues: cues);
-  ScreenGroup withCues(bool on) =>
-      ScreenGroup(id, name, show, fallback: fallback, cues: on);
+  ScreenGroup renamed(String next) => ScreenGroup(
+    id,
+    next,
+    show,
+    fallback: fallback,
+    cues: cues,
+    notices: notices,
+  );
+  ScreenGroup withCues(bool on) => ScreenGroup(
+    id,
+    name,
+    show,
+    fallback: fallback,
+    cues: on,
+    notices: notices,
+  );
+  ScreenGroup withNotices(bool on) =>
+      ScreenGroup(id, name, show, fallback: fallback, cues: cues, notices: on);
 
   Json toJson() => {
     'id': id,
@@ -126,6 +148,7 @@ class ScreenGroup {
     'show': show,
     'fallback': fallback,
     'cues': cues,
+    'notices': notices,
   };
 
   static ScreenGroup? tryRead(dynamic j) {
@@ -144,6 +167,8 @@ class ScreenGroup {
             ? show
             : stageLayoutValue(j['fallback']),
         cues: j['cues'] == true,
+        // Saved before notices: on.
+        notices: j['notices'] != false,
       );
     } on RuleError {
       return null;
@@ -290,6 +315,14 @@ class ScreenSetup {
     final g = _group(group);
     return _with(
       groups: [for (final x in groups) x.id == g.id ? x.withCues(on) : x],
+    );
+  }
+
+  /// Whether [group]'s screens show the scrolling notice.
+  ScreenSetup withNotices(String group, bool on) {
+    final g = _group(group);
+    return _with(
+      groups: [for (final x in groups) x.id == g.id ? x.withNotices(on) : x],
     );
   }
 

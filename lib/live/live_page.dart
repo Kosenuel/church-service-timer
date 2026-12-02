@@ -22,6 +22,7 @@ import 'package:church_service_timer/live/desktop_live.dart';
 import 'package:church_service_timer/live/keys_live.dart';
 import 'package:church_service_timer/live/mission_control_live.dart';
 import 'package:church_service_timer/live/quick_timer_sheet.dart';
+import 'package:church_service_timer/live/live_notice.dart';
 import 'package:church_service_timer/live/second_screen_control.dart';
 import 'package:church_service_timer/live/service_check.dart';
 import 'package:church_service_timer/live/update_available_notice.dart';
@@ -1386,6 +1387,7 @@ extension LivePage on HomeState {
                 const SizedBox(height: 14),
                 mobileStagePreview(),
                 ...secondScreenPreviewBeneath(),
+                ...liveNoticeBar(),
                 const SizedBox(height: 12),
                 stageSharingControls(),
                 ...secondScreenControl(),
@@ -1406,6 +1408,7 @@ extension LivePage on HomeState {
                 const SizedBox(height: 14),
                 previewOrSecondScreen(displayPreview()),
                 ...secondScreenPreviewBeneath(),
+                ...liveNoticeBar(),
                 if (s.outputBlank)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
@@ -2045,6 +2048,7 @@ extension LivePage on HomeState {
                       ),
                     ),
                     ...secondScreenPreviewBeneath(maxWidth: 320),
+                    ...liveNoticeBar(),
                     const SizedBox(height: 8),
                     if (c.destination == 'mobile')
                       stageSharingControls()
