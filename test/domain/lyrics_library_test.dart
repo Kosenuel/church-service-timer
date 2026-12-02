@@ -36,6 +36,19 @@ LyricItem notice(String id, {String from = '', String until = ''}) => LyricItem(
   until: until,
 );
 
+/// A set as 0.40 kept one: since 0.41 a sermon of Bible passage slides,
+/// saved as the set it was.
+LyricItem setOf(String id, String title, List<LyricItem> passages) =>
+    LyricItem(
+      id: id,
+      kind: 'sermon',
+      title: title,
+      deck: [
+        for (var i = 0; i < passages.length; i++)
+          DeckSlide.verse(passages[i].copyWith(id: 'p$i')),
+      ],
+    );
+
 const john = [
   LyricVerse(3, 16, 'For God so loved the world'),
   LyricVerse(3, 17, 'For God sent not his Son'),
@@ -271,12 +284,7 @@ void main() {
         song('c', 'Old Rugged Cross', tags: ['hymn'], archived: true),
         notice('n', until: '2026-11-08'),
         notice('m', until: '2026-12-31'),
-        LyricItem(
-          id: 'set',
-          kind: 'set',
-          title: '17 Nov sermon',
-          passages: [passage('John 3:16-17', john)],
-        ),
+        setOf('set', '17 Nov sermon', [passage('John 3:16-17', john)]),
       ],
       lastUsed: const {'b': 100, 'a': 50},
     );
@@ -301,7 +309,9 @@ void main() {
         'm',
         'a',
       ]);
-      expect(ids(const LibraryQuery(today: today, kind: 'scripture')), ['set']);
+      // A set is a sermon now, on the Sermons tab.
+      expect(ids(const LibraryQuery(today: today, kind: 'sermon')), ['set']);
+      expect(ids(const LibraryQuery(today: today, kind: 'scripture')), isEmpty);
       expect(ids(const LibraryQuery(today: today, tags: {'HYMN'})), ['b']);
       expect(
         ids(const LibraryQuery(today: today, tags: {'hymn'}, showHidden: true)),
@@ -318,28 +328,31 @@ void main() {
 
   group('sets of passages', () {
     test('are their passages one after the other, sent as Bible slides', () {
-      final set = LyricItem(
-        id: 'set',
-        kind: 'set',
-        title: 'Sunday sermon',
-        passages: [
-          passage('John 3:16-17', john),
-          passage('Romans 8:28', romans),
-        ],
-      );
+      final set = setOf('set', 'Sunday sermon', [
+        passage('John 3:16-17', john),
+        passage('Romans 8:28', romans),
+      ]);
       set.validate();
       final slides = set.slidesFor('1');
       expect(slides, hasLength(3));
       expect(slides.first.passage, contains('John 3:16-17'));
       expect(slides.last.passage, contains('Romans 8:28'));
-      expect(set.summary, '2 passages · 2 slides');
+      expect(slides.every((s) => s.kind == 'scripture'), isTrue);
+      expect(set.summary, '2 slides');
+      // Saved as the set it was, and read back as a sermon.
+      expect(set.toJson()['kind'], 'set');
       final back = LyricItem.fromJson(jsonDecode(jsonEncode(set.toJson())));
-      expect(back.passages.map((p) => p.title), [
+      expect(back.deck.map((d) => d.passage!.title), [
         'John 3:16-17',
         'Romans 8:28',
       ]);
       expect(
-        () => LyricItem(id: 'e', kind: 'set', title: 'Empty').validate(),
+        () => LyricItem.fromJson({
+          'id': 'e',
+          'kind': 'set',
+          'title': 'Empty',
+          'passages': const [],
+        }),
         throwsA(isA<RuleError>()),
       );
     });
@@ -401,7 +414,7 @@ void main() {
 
     test('a file from a newer app, or not a library, is refused', () {
       final j = jsonDecode(exportLibraryFile(here.items, epoch.wall)) as Json;
-      j['schemaVersion'] = 2;
+      j['schemaVersion'] = libraryFileVersion + 1;
       expect(() => readLibraryFile(jsonEncode(j)), throwsA(isA<RuleError>()));
       expect(
         () => readLibraryFile(exportBackup(AppState.fresh(epoch), epoch)),
@@ -487,12 +500,7 @@ void main() {
             sections: const [LyricSection('Verse 1', 'x')],
           ),
           notice('a', until: '2026-12-01'),
-          LyricItem(
-            id: 'a',
-            kind: 'set',
-            title: 'T',
-            passages: [passage('John 3:16-17', john)],
-          ),
+          setOf('a', 'T', [passage('John 3:16-17', john)]),
         ]) {
           final a = AppState.fresh(epoch)
             ..lyrics = LyricsLibrary(items: [item]);

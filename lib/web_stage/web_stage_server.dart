@@ -902,6 +902,11 @@ Json webLyrics(Map l) {
         'shown': text('shown', 80),
       },
       if (l['beyond'] == true) 'beyond': true,
+      // A slide made in the slide editor: how its layout draws it, and a
+      // sermon's speaker small at the top left. Left out by an older host,
+      // and the page then draws the words as an announcement.
+      if (text('corner', 80).isNotEmpty) 'corner': text('corner', 80),
+      if (l['deck'] case final Map d) 'deck': webDeck(d),
       // The church logo on a standby screen, fetched by the page from
       // `/lyrics/logo`; the key makes a new logo a new address.
       if (l['logo'] == true) ...{
@@ -920,7 +925,9 @@ Json webLyrics(Map l) {
         : 'black',
     'dim': ((l['dim'] as num?)?.round() ?? 70).clamp(0, 90),
     'size': const {'s', 'm', 'l'}.contains(l['size']) ? l['size'] : 'm',
-    'align': l['align'] == 'left' ? 'left' : 'center',
+    'align': const {'left', 'right'}.contains(l['align'])
+        ? l['align']
+        : 'center',
     'motion': l['motion'] != false,
     // A picture with no word on it (an older host) has the shadow.
     'shadow': l['shadow'] != false,
@@ -929,6 +936,41 @@ Json webLyrics(Map l) {
       'chip': chip,
       'chipOver': l['chipOver'] == true,
     },
+  };
+}
+
+/// A slide editor layout as the web page gets it: only known fields,
+/// checked and cut to length.
+Json webDeck(Map d) {
+  String text(String key, int most) {
+    final v = d[key];
+    return v is String ? (v.length > most ? v.substring(0, most) : v) : '';
+  }
+
+  final points = [
+    for (final p in (d['points'] is List ? d['points'] as List : const []).take(
+      deckPointsLimit,
+    ))
+      if (p is String)
+        p.length > deckPointLength ? p.substring(0, deckPointLength) : p,
+  ];
+  return {
+    'layout': deckLayouts.containsKey(d['layout']) ? d['layout'] : 'text',
+    'part': text('part', 20),
+    for (final k in const ['heading', 'sub', 'date', 'time', 'place', 'who'])
+      if (text(k, deckLineLength + 20).isNotEmpty)
+        k: text(k, deckLineLength + 20),
+    if (text('caption', deckLineLength).isNotEmpty)
+      'caption': text('caption', deckLineLength),
+    if (text('text', deckTextLength).isNotEmpty)
+      'text': text('text', deckTextLength),
+    if (points.isNotEmpty) 'points': points,
+    if (d['shown'] case final int shown when shown >= 0) 'shown': shown,
+    if (d['mark'] == true) 'mark': true,
+    if (d['more'] == true) 'more': true,
+    'size': deckSizes.containsKey(d['size']) ? d['size'] : 'normal',
+    'ink': deckHeadingColours.containsKey(d['ink']) ? d['ink'] : 'gold',
+    'upDown': deckUpDown.containsKey(d['upDown']) ? d['upDown'] : 'middle',
   };
 }
 

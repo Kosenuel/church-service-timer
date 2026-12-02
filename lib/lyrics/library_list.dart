@@ -184,10 +184,7 @@ class LibraryBrowse extends ChangeNotifier {
 
 // ---- A row ------------------------------------------------------------------
 
-IconData libraryKindIcon(String kind) => switch (kind) {
-  'set' => Icons.collections_bookmark_outlined,
-  _ => planKindIcon(kind),
-};
+IconData libraryKindIcon(String kind) => planKindIcon(kind);
 
 /// One row of the Library: the kind's icon, the title, a line saying what
 /// it is and when it was last used, and its tags; with the plus button for
@@ -359,8 +356,8 @@ class LibraryRow extends StatelessWidget {
   }
 }
 
-/// The button on a Library row that puts it on the end of today's plan: a
-/// set puts its passages there, in order.
+/// The button on a Library row that puts it on the end of today's plan; a
+/// sermon goes there whole, as a song does.
 class LibraryPlanButton extends StatelessWidget {
   final AppController controller;
   final LyricItem item;
@@ -375,30 +372,20 @@ class LibraryPlanButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final plan = TodaysPlan.of(controller);
-    final set = item.kind == 'set';
-    final inPlan = !set && plan.hasLibrary(item.id);
+    final inPlan = plan.hasLibrary(item.id);
     return IconButton(
       key: ValueKey('lyrics-item-plan-${item.id}'),
-      tooltip: inPlan
-          ? 'In today’s plan'
-          : set
-          ? 'Add its passages to today’s plan'
-          : 'Add to today’s plan',
+      tooltip: inPlan ? 'In today’s plan' : 'Add to today’s plan',
       visualDensity: VisualDensity.compact,
       icon: Icon(inPlan ? Icons.playlist_add_check : Icons.playlist_add),
       color: inPlan ? appColors(context).accent : null,
       onPressed: enabled && !inPlan
           ? () {
               final added = addToPlan(controller, [item]);
-              if (added.isEmpty) {
-                planSay(context, 'Those passages are in today’s plan already.');
-                return;
-              }
+              if (added.isEmpty) return;
               planSay(
                 context,
-                set
-                    ? 'Added ${_count(added.length, 'passage')} of “${item.title}” to today’s plan.'
-                    : 'Added “${item.title}” to today’s plan.',
+                'Added “${item.title}” to today’s plan.',
                 undo: () {
                   for (final n in added) {
                     plan.remove(n);
@@ -413,24 +400,14 @@ class LibraryPlanButton extends StatelessWidget {
 
 String _count(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
 
-/// Puts [items] on the end of today's plan in order (a set's passages one
-/// by one), each once. Returns the plan numbers added, for Undo.
+/// Puts [items] on the end of today's plan in order, each once. Returns
+/// the plan numbers added, for Undo.
 List<int> addToPlan(AppController app, List<LyricItem> items) {
   final plan = TodaysPlan.of(app);
-  final added = <int>[];
-  for (final i in items) {
-    if (i.kind == 'set') {
-      for (final p in i.passages) {
-        if (p.verses.isEmpty || plan.hasPassage(p.title, p.version)) continue;
-        added.add(
-          plan.addReady(BibleReading(p.title, p.version, p.verses)).number,
-        );
-      }
-    } else if (plan.addLibrary(i) case final e?) {
-      added.add(e.number);
-    }
-  }
-  return added;
+  return [
+    for (final i in items)
+      if (plan.addLibrary(i) case final e?) e.number,
+  ];
 }
 
 // ---- The tools over the list -------------------------------------------------
@@ -652,8 +629,8 @@ class LibraryPill extends StatelessWidget {
 }
 
 /// What can be done to the ticked rows, each with Undo: Duplicate,
-/// Archive (or Unarchive), Delete, Add tag, Add to plan, Save as a set (for
-/// Bible verses) and Export.
+/// Archive (or Unarchive), Delete, Add tag, Add to plan, Save as a sermon
+/// (for Bible verses and sermons) and Export.
 class LibraryBulkBar extends StatelessWidget {
   final int count;
   final bool enabled, allArchived, canSet;
@@ -713,7 +690,7 @@ class LibraryBulkBar extends StatelessWidget {
                 allArchived ? 'unarchive' : 'archive',
                 allArchived ? 'Unarchive' : 'Archive',
               ),
-              if (canSet) button('set', 'Save as a set'),
+              if (canSet) button('sermon', 'Save as a sermon…'),
               button('export', 'Export'),
               button('delete', 'Delete', danger: true),
             ],
@@ -915,56 +892,66 @@ class LibraryActions {
     return true;
   }
 
-  /// A set of the Bible passages among [items] (a set's own passages
-  /// included), in order, under a name asked for.
-  Future<LyricItem?> saveSet(
-    List<LyricItem> passages, {
+  /// A sermon of [slides], in order, under a title asked for: Save as a
+  /// sermon in the plan's menu (each Bible passage a slide), Make a sermon
+  /// from the preacher's references, and the ticked rows of the Library.
+  /// Returns the sermon saved, or null.
+  Future<LyricItem?> saveSermon(
+    List<DeckSlide> slides, {
     String? suggested,
   }) async {
-    if (passages.isEmpty) {
+    if (slides.isEmpty) {
       _say('Choose some Bible verses first.');
       return null;
     }
-    if (passages.length > lyricSetLimit) {
-      _say('A set holds $lyricSetLimit passages. Choose fewer.');
+    if (slides.length > deckSlidesLimit) {
+      _say('A sermon holds $deckSlidesLimit slides. Choose fewer.');
       return null;
     }
+    final passages = slides.where((s) => s.layout == 'verse').length;
     final name = await showLibraryNameDialog(
       context,
-      title: 'Save as a set',
-      label: 'Name of the set',
+      title: 'Save as a sermon',
+      label: 'Sermon title',
       initial: suggested ?? '${planDayName(planDay(app.now.wall))} sermon',
-      action: 'Save the set',
-      note:
-          '${_count(passages.length, 'passage')}, in order. The set is kept under Bible verses; adding it to the plan adds its passages.',
+      action: 'Save the sermon',
+      note: passages == slides.length
+          ? '${_count(passages, 'Bible passage')}, each a slide, in order. The sermon is kept under Sermons, where you can add more slides.'
+          : '${_count(slides.length, 'slide')}, in order. The sermon is kept under Sermons.',
     );
     if (name == null) return null;
-    final set = LyricItem(
+    var n = 0;
+    final sermon = LyricItem(
       id: newLyricId(),
-      kind: 'set',
+      kind: 'sermon',
       title: name,
-      passages: [
-        for (var n = 0; n < passages.length; n++)
-          LyricItem(
-            id: 'p$n',
-            kind: 'scripture',
-            title: passages[n].title,
-            version: passages[n].version,
-            verses: passages[n].verses,
-            words: passages[n].words,
-          ),
+      deck: [
+        for (final s in slides)
+          if (s.passage case final p?)
+            s.copyWith(
+              passage: LyricItem(
+                id: 'p${n++}',
+                kind: 'scripture',
+                title: p.title,
+                version: p.version,
+                verses: p.verses,
+                words: p.words,
+              ),
+            )
+          else
+            s,
       ],
       updated: app.now.wall,
     );
-    final what = 'Saved the set “$name”. Find it under Bible verses.';
-    final undo = LibraryUndo(what, (now) => now.without(set.id));
-    final ok = await l.changeLibrary((now) => now.saved(set), undo: undo);
+    final what = 'Saved the sermon “$name”. Find it under Sermons.';
+    final undo = LibraryUndo(what, (now) => now.without(sermon.id));
+    final ok = await l.changeLibrary((now) => now.saved(sermon), undo: undo);
     if (!ok) {
       _failed();
       return null;
     }
     _say(what, undo);
-    return set;
+    return sermon;
   }
 
   /// Exports [items] (the whole library when null) to one file.

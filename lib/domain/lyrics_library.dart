@@ -17,8 +17,7 @@ const librarySorts = {'used': 'Last used', 'name': 'Name'};
 
 /// What the Library list is asked to show.
 class LibraryQuery {
-  /// A tab: `song`, `scripture` (Bible verses and sets), `announcement` or
-  /// `all`.
+  /// A tab: `song`, `scripture`, `announcement`, `sermon` or `all`.
   final String kind;
 
   /// What is typed in the search box; while it is not empty every kind is
@@ -68,12 +67,9 @@ class LibraryQuery {
   );
 }
 
-/// Whether [item] belongs on the tab [kind]: a set of passages sits with the
-/// Bible verses.
+/// Whether [item] belongs on the tab [kind].
 bool libraryTabHas(String kind, LyricItem item) =>
-    kind == 'all' ||
-    item.kind == kind ||
-    (kind == 'scripture' && item.kind == 'set');
+    kind == 'all' || item.kind == kind;
 
 /// The items the Library list shows for [q], in its order. One pass over
 /// the items, with each item's search text and its pairs of letters worked
@@ -301,17 +297,22 @@ class LyricHistory {
 
 // ---- The library file ----------------------------------------------------------
 
-/// The `type` of a library file, and the versions this app reads.
+/// The `type` of a library file, and the newest version this app reads.
+/// A file is version 2 only when it holds slides made in the slide editor
+/// (a sermon that is not a set, an announcement of slides), which an
+/// earlier version would lose: it refuses the file instead. Every other
+/// file stays version 1.
 const libraryFileType = 'church-service-timer-library';
-const libraryFileVersion = 1;
+const libraryFileVersion = 2;
 
 /// The library file for [items]: one JSON file another computer imports.
-/// It holds the items as they are (tags, sections, dates, sets), not when
-/// they were last used or their earlier versions, and not the screen look.
+/// It holds the items as they are (tags, sections, dates, sermons), not
+/// when they were last used or their earlier versions, and not the screen
+/// look.
 String exportLibraryFile(List<LyricItem> items, int wall) =>
     const JsonEncoder.withIndent('  ').convert({
       'type': libraryFileType,
-      'schemaVersion': libraryFileVersion,
+      'schemaVersion': items.any((i) => i.usesSlides) ? 2 : 1,
       'createdUtc': DateTime.fromMillisecondsSinceEpoch(
         wall,
         isUtc: true,

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/deck_stage.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/pairing/stage_colors.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
@@ -407,6 +408,10 @@ class LyricStage extends StatelessWidget {
         : ((data['dim'] as num?)?.toDouble() ?? 70).clamp(0, 90) / 100;
     final moving = data['motion'] != false && !reduceAppMotion(context);
     final chip = data['chip'] is String ? data['chip'] as String : null;
+    // A slide made in the slide editor: drawn by its layout, and kept as one
+    // picture through its points shown one at a time, which appear in place.
+    final deck = stageDeck(data);
+    final corner = data['corner'] is String ? data['corner'] as String : '';
     return LayoutBuilder(
       builder: (context, space) {
         final size = space.biggest;
@@ -434,14 +439,25 @@ class LyricStage extends StatelessWidget {
                   : const Duration(milliseconds: 260),
               child: KeyedSubtree(
                 key: ValueKey(
-                  '${data['key']}|${data['text']}|${data['title']}|${data['shown']}',
+                  deck != null
+                      ? '${'${data['key']}'.split(':').first}|${deck['part']}|${deck['heading']}|${deck['points']}|${deck['text']}|${deck['size']}|${deck['upDown']}|${data['align']}'
+                      : '${data['key']}|${data['text']}|${data['title']}|${data['shown']}',
                 ),
                 child: Opacity(
                   opacity: stale ? .4 : 1,
-                  child: _words(size, ink),
+                  child: deck != null
+                      ? DeckWords(
+                          deck: deck,
+                          size: size,
+                          ink: ink,
+                          across: '${data['align'] ?? 'center'}',
+                        )
+                      : _words(size, ink),
                 ),
               ),
             ),
+            if (corner.isNotEmpty)
+              DeckCorner(name: corner, size: size, ink: ink),
             if (chip != null)
               Positioned(
                 right: size.width * .024,
@@ -546,8 +562,12 @@ class LyricStage extends StatelessWidget {
         : 0.0;
     final room = Size(base.width, math.max(1, base.height - clear));
     final most = lyricMostSize(size, data['size']);
-    final left = data['align'] == 'left';
-    final align = left ? TextAlign.left : TextAlign.center;
+    final left = data['align'] == 'left', right = data['align'] == 'right';
+    final align = left
+        ? TextAlign.left
+        : right
+        ? TextAlign.right
+        : TextAlign.center;
     const lineHeight = 1.22;
     final fit = fitLyricBlocks(
       blocks,
@@ -556,14 +576,22 @@ class LyricStage extends StatelessWidget {
       lineHeight: lineHeight,
       align: align,
     );
-    final cross = left ? CrossAxisAlignment.start : CrossAxisAlignment.center;
+    final cross = left
+        ? CrossAxisAlignment.start
+        : right
+        ? CrossAxisAlignment.end
+        : CrossAxisAlignment.center;
     return Padding(
       padding: EdgeInsets.fromLTRB(padX, padY + clear, padX, padY),
       child: FittedBox(
         // Never needed when the fit is right; a last guard against any
         // overflow at all.
         fit: BoxFit.scaleDown,
-        alignment: left ? Alignment.centerLeft : Alignment.center,
+        alignment: left
+            ? Alignment.centerLeft
+            : right
+            ? Alignment.centerRight
+            : Alignment.center,
         child: SizedBox(
           width: room.width,
           child: Column(

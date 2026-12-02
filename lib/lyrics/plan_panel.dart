@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
-import 'package:church_service_timer/lyrics/lyric_editors.dart';
+import 'package:church_service_timer/lyrics/slide_editor.dart';
 import 'package:church_service_timer/lyrics/plan_paste.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/app_menu.dart';
@@ -39,12 +39,14 @@ void planSay(
 IconData planKindIcon(String kind) => switch (kind) {
   'scripture' => Icons.menu_book_outlined,
   'announcement' => Icons.campaign_outlined,
+  'sermon' => Icons.record_voice_over_outlined,
   _ => Icons.music_note_outlined,
 };
 
 String _kindWords(String kind) => switch (kind) {
   'scripture' => 'Bible passage',
   'announcement' => 'Announcement',
+  'sermon' => 'Sermon',
   _ => 'Song',
 };
 
@@ -53,7 +55,7 @@ String _kindWords(String kind) => switch (kind) {
 /// computer). A row's menu holds what is done less often: for a Bible
 /// passage the next verse, the whole chapter and Save to Library, for the
 /// rest Edit, and for all Remove. The panel's own menu, at the top right,
-/// holds Paste the preacher's references, Save as a set and Clear the plan;
+/// holds Paste the preacher's references, Save as a sermon and Clear the plan;
 /// an empty plan keeps a Paste button in view for someone new to it.
 class TodaysPlanPanel extends StatelessWidget {
   final AppController controller;
@@ -98,27 +100,27 @@ class TodaysPlanPanel extends StatelessWidget {
   Future<void> _paste(BuildContext context) =>
       showPlanPasteDialog(context, controller);
 
-  /// The plan's Bible passages, in order, as a set's passages are: those
-  /// found by search, saved ones from the Library and the passages of a
-  /// set. Pasted text from another translation has no verses to keep and
-  /// is left out.
-  static List<LyricItem> planPassages(TodaysPlan plan) => [
+  /// The plan's Bible passages, in order, each a Bible passage slide of a
+  /// sermon: those found by search, saved ones from the Library and the
+  /// Bible passage slides of a sermon in the plan. Pasted text from another
+  /// translation has no verses to keep and is left out.
+  static List<DeckSlide> planPassages(TodaysPlan plan) => [
     for (final e in plan.items)
       if (!e.inLibrary)
-        e.passage
+        DeckSlide.verse(e.passage)
       else if (plan.libraryItem(e) case final i?)
-        if (i.kind == 'set')
-          ...i.passages
+        if (i.kind == 'sermon')
+          ...i.deck.where((s) => s.layout == 'verse')
         else if (i.kind == 'scripture' && i.verses.isNotEmpty)
-          i,
+          DeckSlide.verse(i),
   ];
 
-  Future<void> _saveSet(BuildContext context, TodaysPlan plan) async {
-    await LibraryActions(context, controller).saveSet(planPassages(plan));
+  Future<void> _saveSermon(BuildContext context, TodaysPlan plan) async {
+    await LibraryActions(context, controller).saveSermon(planPassages(plan));
   }
 
-  /// The panel's menu: Paste the preacher's references, Save as a set (while
-  /// the plan has a Bible passage to keep) and Clear the plan.
+  /// The panel's menu: Paste the preacher's references, Save as a sermon
+  /// (while the plan has a Bible passage to keep) and Clear the plan.
   Widget _planMenu(BuildContext context, TodaysPlan plan) {
     return PopupMenuButton<String>(
       key: const ValueKey('plan-menu'),
@@ -136,8 +138,8 @@ class TodaysPlanPanel extends StatelessWidget {
         switch (v) {
           case 'paste':
             unawaited(_paste(context));
-          case 'set':
-            unawaited(_saveSet(context, plan));
+          case 'sermon':
+            unawaited(_saveSermon(context, plan));
           case 'clear':
             _clear(context, plan);
         }
@@ -150,9 +152,9 @@ class TodaysPlanPanel extends StatelessWidget {
         ),
         if (planPassages(plan).isNotEmpty)
           const AppMenuAction(
-            'set',
-            'Save as a set',
-            key: ValueKey('plan-save-set'),
+            'sermon',
+            'Save as a sermon…',
+            key: ValueKey('plan-save-sermon'),
           ),
         const AppMenuAction(
           'clear',
@@ -387,15 +389,7 @@ class PlanRow extends StatelessWidget {
 
   /// Opens the Library item's editor, as Edit on the Slides page does.
   Future<void> _edit(BuildContext context, LyricItem item) async {
-    final saved = await Navigator.of(context).push<LyricItem>(
-      MaterialPageRoute(
-        builder: (_) => LyricEditorPage(
-          controller: controller,
-          item: item,
-          kind: item.kind,
-        ),
-      ),
-    );
+    final saved = await openLyricEditor(context, controller, item: item);
     if (saved != null) {
       controller.lyrics.selectedId = saved.id;
       controller.notifyChanged();
@@ -406,7 +400,12 @@ class PlanRow extends StatelessWidget {
   /// suggestion from the listener, why it is there instead.
   String _detail(LyricItem? item) {
     final mode = controller.lyrics.look.versesPerSlide;
-    if (entry.inLibrary) return item?.summaryFor(mode) ?? '';
+    if (entry.inLibrary) {
+      // A sermon says what it is: "Sermon · Pastor Samuel · 9 slides".
+      return item?.kind == 'sermon'
+          ? 'Sermon · ${item!.summaryFor(mode)}'
+          : item?.summaryFor(mode) ?? '';
+    }
     return entry.preview;
   }
 

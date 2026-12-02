@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:church_service_timer/app/controller.dart';
+import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/desktop_live.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
@@ -13,6 +14,7 @@ import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/screens_now_parts.dart';
 import 'package:church_service_timer/lyrics/scripture_search.dart';
 import 'package:church_service_timer/lyrics/scripture_search_ui.dart';
+import 'package:church_service_timer/lyrics/slide_editor.dart';
 import 'package:church_service_timer/lyrics/slides_parts.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/main.dart';
@@ -209,11 +211,12 @@ class _LyricsPanelState extends State<LyricsPanel>
   final _search = TextEditingController();
 
   /// The Library's tabs, in the order they show.
-  static const _tabs = ['song', 'scripture', 'announcement', 'all'];
+  static const _tabs = ['song', 'scripture', 'announcement', 'sermon', 'all'];
   static const _tabNames = {
     'song': 'Songs',
     'scripture': 'Bible verses',
     'announcement': 'Announcements',
+    'sermon': 'Sermons',
     'all': 'All',
   };
 
@@ -357,15 +360,12 @@ class _LyricsPanelState extends State<LyricsPanel>
     String kind = 'song',
     bool pasted = false,
   ]) async {
-    final saved = await Navigator.of(context).push<LyricItem>(
-      MaterialPageRoute(
-        builder: (_) => LyricEditorPage(
-          controller: c,
-          item: item,
-          kind: item?.kind ?? kind,
-          pasted: pasted,
-        ),
-      ),
+    final saved = await openLyricEditor(
+      context,
+      c,
+      item: item,
+      kind: kind,
+      pasted: pasted,
     );
     if (saved != null && mounted)
       setState(() => c.lyrics.selectedId = saved.id);
@@ -699,7 +699,7 @@ class _LyricsPanelState extends State<LyricsPanel>
             canSet: ticked.any(
               (i) =>
                   (i.kind == 'scripture' && i.verses.isNotEmpty) ||
-                  i.kind == 'set',
+                  i.kind == 'sermon',
             ),
             onAction: (a) => unawaited(_bulk(a, ticked)),
           ),
@@ -719,13 +719,13 @@ class _LyricsPanelState extends State<LyricsPanel>
       'delete' => await a.delete(items),
       'tag' => await a.addTag(items),
       'plan' => a.toPlan(items),
-      'set' =>
-        await a.saveSet([
+      'sermon' =>
+        await a.saveSermon([
               for (final i in items)
-                if (i.kind == 'set')
-                  ...i.passages
+                if (i.kind == 'sermon')
+                  ...i.deck
                 else if (i.kind == 'scripture' && i.verses.isNotEmpty)
-                  i,
+                  DeckSlide.verse(i),
             ]) !=
             null,
       'export' => await () async {
@@ -736,7 +736,7 @@ class _LyricsPanelState extends State<LyricsPanel>
     };
     // Done with these rows: a new change starts from a clean slate. A tag
     // or the plan leaves them ticked, for another change to the same rows.
-    if (done && const {'duplicate', 'delete', 'set'}.contains(action)) {
+    if (done && const {'duplicate', 'delete', 'sermon'}.contains(action)) {
       browse.stopSelecting();
     }
   }
@@ -1023,14 +1023,18 @@ class _LyricsPanelState extends State<LyricsPanel>
         'scripture' =>
           'No Bible verses saved yet. Search the Bible above and send or save a passage; it stays here for every service.',
         'announcement' => 'No announcements yet. Add one with + Announcement.',
+        'sermon' =>
+          'No sermons yet. Add one with + Sermon, or make one from today’s plan with Save as a sermon.',
         _ =>
-          'Nothing stored yet. Add a song or an announcement, or find Bible verses in the search box; they stay here for every service.',
+          'Nothing stored yet. Add a song, an announcement or a sermon, or find Bible verses in the search box; they stay here for every service.',
       };
     }
     return switch (_kind) {
       'song' => 'No songs yet. Add one with + Song.',
       'scripture' =>
         'No Bible verses saved yet. Search the Bible above and save a passage from today’s plan, or paste one from another translation.',
+      'sermon' =>
+        'No sermons yet. Add one with + Sermon, or make one from today’s plan with Save as a sermon.',
       _ => 'No announcements yet. Add one with + Announcement.',
     };
   }
@@ -1108,8 +1112,9 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
-  /// + Song and + Announcement in one quiet row. King James passages are
-  /// found and saved from the search box, so there is no button for them.
+  /// + Song, + Announcement and + Sermon in one quiet row. King James
+  /// passages are found and saved from the search box, so there is no
+  /// button for them.
   Widget _addRow() => SlidesAddRow(
     buttons: [
       SlidesAdd(
@@ -1125,6 +1130,13 @@ class _LyricsPanelState extends State<LyricsPanel>
         '+ Notice',
         'Add an announcement',
         enabled ? () => _edit(null, 'announcement') : null,
+      ),
+      SlidesAdd(
+        'lyrics-add-sermon',
+        '+ Sermon',
+        '+ Sermon',
+        'Add a sermon',
+        enabled ? () => _edit(null, 'sermon') : null,
       ),
     ],
   );
@@ -1328,8 +1340,15 @@ class _LyricsPanelState extends State<LyricsPanel>
     }
     final l = c.lyrics;
     final slides = l.slidesOf(item);
-    final live = l.item?.id == item.id ? l.index : null;
-    final next = live == null ? 0 : live + 1;
+    // One card per slide: the steps of points shown one at a time are one
+    // slide, drawn with all its points; a tap starts it from its heading.
+    final starts = LyricsController.slideStarts(slides);
+    final at = l.item?.id == item.id ? l.index : null;
+    final live = at == null ? null : LyricsController.slideStart(slides, at);
+    final after = at == null ? 0 : at + 1;
+    final next = after < slides.length
+        ? LyricsController.slideStart(slides, after)
+        : null;
     // Showing a verse beyond the passage, there is no next slide to mark.
     final beyond = l.beyond && l.item?.id == item.id;
     return LayoutBuilder(
@@ -1337,22 +1356,30 @@ class _LyricsPanelState extends State<LyricsPanel>
         final count = columns ?? math.max(1, (space.maxWidth / 170).floor());
         const gap = 8.0;
         final width = (space.maxWidth - gap * (count - 1)) / count;
-        Widget card(int i) => LyricSlideCard(
-          key: ValueKey('lyrics-slide-$i'),
-          slide: slides[i],
-          number: i + 1,
-          live: i == live,
-          next: i == next && !(l.black && live == null) && !beyond,
-          onTap: enabled
-              ? () {
-                  _takeKeys();
-                  l.show(item.id, i);
-                }
-              : null,
-        );
+        Widget card(int n) {
+          final i = starts[n];
+          final whole = n + 1 < starts.length
+              ? starts[n + 1] - 1
+              : slides.length - 1;
+          return LyricSlideCard(
+            key: ValueKey('lyrics-slide-$i'),
+            slide: slides[whole],
+            number: n + 1,
+            live: i == live,
+            next:
+                i == next && i != live && !(l.black && live == null) && !beyond,
+            onTap: enabled
+                ? () {
+                    _takeKeys();
+                    l.show(item.id, i);
+                  }
+                : null,
+          );
+        }
+
         return LyricSlideRows(
           key: const ValueKey('lyrics-slides'),
-          count: slides.length,
+          count: starts.length,
           columns: count,
           width: width,
           gap: gap,
@@ -1468,9 +1495,11 @@ class _LyricsPanelState extends State<LyricsPanel>
     // A Bible slide says what was asked for and what is showing, as the
     // screens' footer does.
     final scripture = slide != null && slide.passage.isNotEmpty;
+    // Counted in slides: the steps of points shown one at a time are one.
+    final starts = LyricsController.slideStarts(slides);
     final position =
-        !l.black && item != null && index != null && slides.length > 1
-        ? '${index + 1} of ${slides.length}'
+        !l.black && item != null && index != null && starts.length > 1
+        ? '${starts.indexOf(LyricsController.slideStart(slides, index)) + 1} of ${starts.length}'
         : '';
     // Cleared or panicked, with a standby screen drawn (Countdown is the
     // timer as it always was).
@@ -1506,18 +1535,28 @@ class _LyricsPanelState extends State<LyricsPanel>
     final item = l.item ?? selected;
     final slides = item == null ? const <LyricSlide>[] : l.slidesOf(item);
     final live = l.slide != null && !l.black;
+    // One mark a slide: the steps of points shown one at a time are one.
+    final starts = LyricsController.slideStarts(slides);
+    final lit = live && l.index != null && l.item?.id == item?.id
+        ? starts.indexOf(LyricsController.slideStart(slides, l.index!))
+        : null;
+    String name(int i) {
+      final s = slides[i];
+      final label = s.steps > 1
+          ? s.label.replaceFirst(RegExp(r' · points to come$'), '')
+          : s.label;
+      return label.isEmpty ? 'Slide ${i + 1}' : label;
+    }
+
     return SlideMarks(
-      names: [
-        for (var i = 0; i < slides.length; i++)
-          slides[i].label.isEmpty ? 'Slide ${i + 1}' : slides[i].label,
-      ],
-      lit: live ? l.index : null,
+      names: [for (final i in starts) name(i)],
+      lit: live ? lit : null,
       allPast: live && l.beyond,
       onGo: item == null || !enabled
           ? null
           : (n) {
               _takeKeys();
-              l.show(item.id, n);
+              l.show(item.id, starts[n]);
             },
     );
   }
@@ -1685,6 +1724,11 @@ class _LyricsPanelState extends State<LyricsPanel>
             ? 'Next slide of ${n.item.title}'
             : n.item.title;
       }
+    }
+    // An announcement that moves on by itself says when.
+    if (l.autoLeft case final left?) {
+      detail =
+          'Next slide by itself in $left s${l.autoLoops ? ' · starts again after the last' : ''}';
     }
     return SlidesNextBox(
       field: field,
@@ -2022,24 +2066,33 @@ class _LyricsPanelState extends State<LyricsPanel>
           ),
         ],
         const SizedBox(height: 10),
-        TextField(
-          key: const ValueKey('lyrics-sermon-title'),
-          controller: _sermon,
-          enabled: enabled,
-          maxLength: standbyTitleLimit,
-          maxLengthEnforcement: MaxLengthEnforcement.enforced,
-          buildCounter:
-              (_, {required currentLength, required isFocused, maxLength}) =>
-                  null,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Sermon title',
-            helperText: 'One line, for this Sunday only. It is not saved.',
-            helperMaxLines: 2,
-            isDense: true,
+        // A sermon in today's plan gives the line; the box is for a church
+        // that keeps no sermons.
+        if (l.planSermon != null)
+          Text(
+            'Sermon title shows “${l.sermonLine}”, from the sermon in today’s plan.',
+            key: const ValueKey('lyrics-sermon-from-plan'),
+            style: muted,
+          )
+        else
+          TextField(
+            key: const ValueKey('lyrics-sermon-title'),
+            controller: _sermon,
+            enabled: enabled,
+            maxLength: standbyTitleLimit,
+            maxLengthEnforcement: MaxLengthEnforcement.enforced,
+            buildCounter:
+                (_, {required currentLength, required isFocused, maxLength}) =>
+                    null,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Sermon title',
+              helperText: 'One line, for this Sunday only. It is not saved.',
+              helperMaxLines: 2,
+              isDense: true,
+            ),
+            onChanged: l.setSermonTitle,
           ),
-          onChanged: l.setSermonTitle,
-        ),
         const SizedBox(height: 10),
         Text('Panic (P) shows', style: muted),
         const SizedBox(height: 6),

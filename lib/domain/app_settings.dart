@@ -413,6 +413,8 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
+    // Version 16 only when the library holds slides made in the slide
+    // editor (a sermon that is not a set, an announcement of slides).
     // Version 15 only when the library holds tags, archived items, song
     // sections, announcement dates or sets, which an earlier version would
     // lose: it refuses the backup instead. Version 14 only when the default end screen or a program's is the
@@ -421,7 +423,9 @@ String exportBackup(
     // by choice has to say it is not older. Version 13 only with scenes, 12 only with stored songs, 11 only with saved looks, 10 only with a church logo, 9 only with program history or a
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
-    'schemaVersion': state.lyrics.usesNewShape
+    'schemaVersion': state.lyrics.usesSlides
+        ? 16
+        : state.lyrics.usesNewShape
         ? 15
         : stockEnd
         ? 14
@@ -484,6 +488,7 @@ AppState importBackup(String raw, Stamp now) {
             13,
             14,
             15,
+            16,
           }.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );
