@@ -6,6 +6,7 @@ import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/desktop_live.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
+import 'package:church_service_timer/lyrics/library_tabs.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
@@ -285,6 +286,10 @@ class _LyricsPanelState extends State<LyricsPanel>
   final _listScroll = ScrollController();
   final _rowContexts = <String, BuildContext>{};
 
+  /// The top part of the Library list (box, tabs, tools), in the column and
+  /// in the phone's sheet: a swipe on the list starts under it.
+  final _headKey = GlobalKey(), _sheetHeadKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -322,7 +327,23 @@ class _LyricsPanelState extends State<LyricsPanel>
     super.dispose();
   }
 
+  /// Ctrl+Tab and Ctrl+Shift+Tab: the next and previous Library tab, round
+  /// to the other end. Not while searching, when the tabs are away.
+  KeyEventResult _tabKey(KeyEvent event) {
+    final keys = HardwareKeyboard.instance;
+    if (event is KeyUpEvent ||
+        event.logicalKey != LogicalKeyboardKey.tab ||
+        !keys.isControlPressed ||
+        _search.text.trim().isNotEmpty) {
+      return KeyEventResult.ignored;
+    }
+    final by = keys.isShiftPressed ? -1 : 1;
+    _tab.index = (_tab.index + by) % _tabs.length;
+    return KeyEventResult.handled;
+  }
+
   KeyEventResult _keys(FocusNode node, KeyEvent event) {
+    if (_tabKey(event) == KeyEventResult.handled) return KeyEventResult.handled;
     final focus = FocusManager.instance.primaryFocus?.context;
     final typing =
         focus != null &&
@@ -831,27 +852,46 @@ class _LyricsPanelState extends State<LyricsPanel>
         ),
       ];
     }
-    final scroll = CustomScrollView(
-      key: const ValueKey('lyrics-column-stored'),
-      controller: both ? _listScroll : null,
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            padding.left,
-            padding.top,
-            padding.right,
-            0,
-          ),
-          sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: head,
+    final headKey = both ? _headKey : _sheetHeadKey;
+    // On a touch screen a swipe along the list moves to the next or
+    // previous tab; the rows follow the finger, the box, tabs and tools
+    // stay where they are.
+    final scroll = LibrarySwipe(
+      enabled: !searching,
+      listTop: () {
+        final box = headKey.currentContext?.findRenderObject();
+        return box is RenderBox && box.attached
+            ? box.localToGlobal(Offset(0, box.size.height)).dy
+            : 0;
+      },
+      canMove: (by) => _tab.index + by >= 0 && _tab.index + by < _tabs.length,
+      onMove: (by) => _tab.index += by,
+      builder: (context, shift) => CustomScrollView(
+        key: const ValueKey('lyrics-column-stored'),
+        controller: both ? _listScroll : null,
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              padding.left,
+              padding.top,
+              padding.right,
+              0,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                key: headKey,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: head,
+              ),
             ),
           ),
-        ),
-        ...rows,
-        SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
-      ],
+          SliverShift(
+            shift: shift,
+            sliver: SliverMainAxisGroup(slivers: rows),
+          ),
+          SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
+        ],
+      ),
     );
     if (!both) return scroll;
     // The list is one stop for Tab: with it on the keyboard the arrow keys
@@ -1060,7 +1100,8 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   /// Songs, Bible verses, Announcements and All, by their full names.
   /// Where they do not all fit (a phone, large text) the row scrolls
-  /// sideways and keeps the chosen tab in view.
+  /// sideways, with an arrow at an end that has tabs out of view, and keeps
+  /// the chosen tab whole in view.
   Widget _libraryTabs() {
     final colors = appColors(context);
     const style = TextStyle(
@@ -1091,45 +1132,22 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
-  Widget _tabBar(AppPalette colors, double pad) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: colors.border)),
-        ),
-        child: TabBar(
-          key: const ValueKey('lyrics-tabs'),
-          controller: _tab,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          dividerHeight: 0,
-          labelPadding: EdgeInsets.symmetric(horizontal: pad),
-          padding: EdgeInsets.zero,
-          labelColor: colors.text,
-          unselectedLabelColor: colors.muted,
-          indicatorColor: colors.accent,
-          indicatorSize: TabBarIndicatorSize.label,
-          labelStyle: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-          unselectedLabelStyle: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-          ),
-          tabs: [
-            for (final t in _tabs)
-              Tab(
-                key: ValueKey('lyrics-tab-$t'),
-                height: 40,
-                child: Text(_tabNames[t]!, maxLines: 1, softWrap: false),
-              ),
-          ],
-        ),
+  Widget _tabBar(AppPalette colors, double pad) => Padding(
+    padding: const EdgeInsets.only(top: 6, bottom: 8),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.border)),
       ),
-    );
-  }
+      child: LibraryTabRow(
+        key: const ValueKey('lyrics-tabs'),
+        names: [for (final t in _tabs) _tabNames[t]!],
+        selected: _tab.index,
+        pad: pad,
+        tabKey: (i) => ValueKey('lyrics-tab-${_tabs[i]}'),
+        onSelect: (i) => _tab.index = i,
+      ),
+    ),
+  );
 
   /// + Song, + Announcement and + Sermon in one quiet row. King James
   /// passages are found and saved from the search box, so there is no
