@@ -490,6 +490,7 @@ class _LyricsPanelState extends State<LyricsPanel>
   Widget _dropArea(Widget child) => widget.desktop
       ? MediaDropArea(
           keyPrefix: 'slides-drop',
+          busy: () => _dropping,
           describe: (paths) => slidesDropWords(paths, locked: widget.locked),
           onDrop: (paths) => unawaited(_dropped(paths)),
           child: child,

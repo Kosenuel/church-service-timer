@@ -88,12 +88,17 @@ class MediaDropArea extends StatefulWidget {
 
   /// Keys of its parts start with this.
   final String keyPrefix;
+
+  /// Whether it still takes drops while something is open over it (its
+  /// own window counting the files being added), to say it is busy.
+  final bool Function()? busy;
   const MediaDropArea({
     super.key,
     required this.child,
     required this.describe,
     required this.onDrop,
     this.keyPrefix = 'media-drop',
+    this.busy,
   });
 
   @override
@@ -102,7 +107,10 @@ class MediaDropArea extends StatefulWidget {
 
 class _MediaDropAreaState extends State<MediaDropArea> {
   late final _taker = WindowDropTaker(
-    inFront: () => mounted && (ModalRoute.of(context)?.isCurrent ?? true),
+    inFront: () =>
+        mounted &&
+        ((ModalRoute.of(context)?.isCurrent ?? true) ||
+            (widget.busy?.call() ?? false)),
     take: (paths) => widget.onDrop(paths),
   );
 
