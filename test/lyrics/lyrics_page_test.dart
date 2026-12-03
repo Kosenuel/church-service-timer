@@ -479,6 +479,7 @@ void main() {
       find.byKey(const ValueKey('lyrics-editor-title')),
       'Nothing yet',
     );
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('lyrics-editor-save')));
     await settle(t);
     expect(find.text('Type or paste the words.'), findsOneWidget);

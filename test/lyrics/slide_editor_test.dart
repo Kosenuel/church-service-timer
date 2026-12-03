@@ -252,6 +252,12 @@ void main() {
   ) async {
     final c = await openEditor(t, null);
     expect(find.text('SLIDE 1 OF 1 · TITLE'), findsOneWidget);
+    // Nothing to save yet: the button is grey until something is typed.
+    await t.enterText(
+      find.byKey(const ValueKey('slide-editor-speaker')),
+      'Pastor Ruth',
+    );
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('slide-editor-save')));
     await settle(t);
     expect(find.text('Enter the sermon title.'), findsWidgets);
@@ -439,7 +445,7 @@ void main() {
     await t.tap(find.byType(BackButton));
     await settle(t);
     expect(find.byKey(const ValueKey('slide-editor-leave')), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('slide-editor-leave-yes')));
+    await t.tap(find.byKey(const ValueKey('slide-editor-leave-discard')));
     await settle(t);
     expect(find.byType(SlideEditorPage), findsNothing);
     expect(c.state.lyrics.byId('camp')!.deck, hasLength(3));

@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:church_service_timer/app/controller.dart';
-import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
+import 'package:church_service_timer/lyrics/editor_save.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
@@ -101,13 +101,23 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   String? _understood;
   bool _saving = false;
 
+  /// The item as the editor opened, to tell what has changed since.
+  late final LyricItem _opened;
+
   String get kind => widget.kind;
 
   @override
   void initState() {
     super.initState();
     if (kind == 'song') _loadSections(widget.item);
+    _opened = _draft;
+    // The Save button follows what is typed, in any box.
+    for (final t in [_title, _words, _by, _tags, _version]) {
+      t.addListener(_typed);
+    }
   }
+
+  void _typed() => setState(() {});
 
   /// The song's sections as the editor shows them: its own, or for a song
   /// saved as plain words, those words read into sections.
@@ -150,7 +160,9 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   @override
   void dispose() {
     for (final t in [_title, _words, _by, _tags, _version]) {
-      t.dispose();
+      t
+        ..removeListener(_typed)
+        ..dispose();
     }
     for (final s in _sections) {
       s.dispose();
@@ -209,6 +221,20 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
       sections: sections,
       order: inTurn ? const [] : order,
     );
+  }
+
+  /// Whether there is anything to save: something changed since it opened,
+  /// or a new item that can be saved as it is.
+  bool get _unsaved {
+    final now = _draft;
+    if (!now.sameAs(_opened)) return true;
+    if (widget.item != null) return false;
+    try {
+      now.validate();
+      return true;
+    } on RuleError {
+      return false;
+    }
   }
 
   /// Puts an earlier version in the editor, to look at and save.
@@ -417,86 +443,80 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
             'scripture' => 'Edit Bible verses',
             _ => 'Edit song',
           };
-    return Scaffold(
-      appBar: AppBar(
-        flexibleSpace: finishBar(context),
-        title: Text(title),
-        actions: [
-          if (widget.item != null)
-            IconButton(
-              key: const ValueKey('lyrics-editor-delete'),
-              tooltip: 'Delete',
-              onPressed: _saving ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
-            ),
-          const SizedBox(width: 4),
-          // Save is always in reach, however long the song; on a phone a
-          // round button, so the title keeps its room.
-          if (MediaQuery.sizeOf(context).width < 600)
-            IconButton.filled(
-              key: const ValueKey('lyrics-editor-save'),
-              tooltip: _saveWords,
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.check),
-            )
-          else
-            FilledButton.icon(
-              key: const ValueKey('lyrics-editor-save'),
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.check, size: 20),
-              label: Text(_saveWords),
-            ),
-          const SizedBox(width: 12),
-        ],
-      ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, space) {
-            final wide = space.maxWidth >= 840;
-            // Words sit on cards, so the finish shows and they stay legible.
-            final form = AppPanel(child: _form());
-            final preview = AppPanel(child: _preview());
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1200),
-                  child: wide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: form),
-                            const SizedBox(width: 20),
-                            Expanded(child: preview),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [form, const SizedBox(height: 20), preview],
-                        ),
-                ),
+    final unsaved = _unsaved;
+    return EditorSavePage(
+      unsaved: unsaved,
+      saving: _saving,
+      onSave: _save,
+      keyPrefix: 'lyrics-editor',
+      what: _what,
+      child: Scaffold(
+        appBar: editorAppBar(
+          context,
+          title: title,
+          actions: [
+            if (widget.item != null)
+              IconButton(
+                key: const ValueKey('lyrics-editor-delete'),
+                tooltip: 'Delete',
+                onPressed: _saving ? null : _delete,
+                icon: const Icon(Icons.delete_outline),
               ),
-            );
-          },
+          ],
+          save: EditorSaveButton(
+            buttonKey: const ValueKey('lyrics-editor-save'),
+            unsaved: unsaved,
+            fresh: widget.item == null,
+            saving: _saving,
+            onSave: _save,
+            what: _what,
+          ),
+        ),
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, space) {
+              final wide = space.maxWidth >= 840;
+              // Words sit on cards, so the finish shows and they stay legible.
+              final form = AppPanel(child: _form());
+              final preview = AppPanel(child: _preview());
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1200),
+                    child: wide
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: form),
+                              const SizedBox(width: 20),
+                              Expanded(child: preview),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              form,
+                              const SizedBox(height: 20),
+                              preview,
+                            ],
+                          ),
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
-  String get _saveWords => switch (kind) {
-    'scripture' => 'Save verses',
-    _ => 'Save song',
-  };
+  /// What is being saved, as the Save button and the leaving question say.
+  String get _what => kind == 'scripture' ? 'Bible passage' : 'song';
 
   Widget _form() {
     final colors = appColors(context);
     final muted = TextStyle(fontSize: 12, color: colors.muted);
-    final save = FilledButton.icon(
-      key: const ValueKey('lyrics-editor-save-foot'),
-      onPressed: _saving ? null : _save,
-      icon: const Icon(Icons.check, size: 20),
-      label: Text(_saveWords),
-    );
     final problem = _problem == null
         ? const SizedBox.shrink()
         : Padding(
@@ -521,8 +541,6 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
         ),
       ],
       problem,
-      const SizedBox(height: 16),
-      Align(alignment: Alignment.centerLeft, child: save),
       ..._earlierVersions(muted),
     ];
     if (kind == 'scripture') return _scriptureForm(foot, muted);

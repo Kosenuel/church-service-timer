@@ -1359,7 +1359,7 @@ Esc stops. A Bible passage is looked up as it is typed, with the search
 box's reader (`Bible.read`), in the King James Version, and cut by the
 app's Verses per slide. Picture with caption has **Choose a picture…**
 (see Pictures as slides); with none chosen the editor shows a stand-in and
-the screens the caption alone. Leaving with changes asks first.
+the screens the caption alone. Leaving with changes asks first (see The Save button).
 
 ### Sets become sermons
 
@@ -2010,3 +2010,64 @@ Phase 2 (not this branch):
   is in `LyricsController`. A segment's list would be a list of ids kept
   in the program, read against the library (an id no longer in the
   library is skipped). No UI or saved field for it yet.
+
+## The Save button and the Library tabs (0.41)
+
+### The Save button (`lib/lyrics/editor_save.dart`)
+
+The song, slide (sermon and announcement) and picture or video editors share
+one top-bar button, `EditorSaveButton`, and one page wrapper,
+`EditorSavePage`; none draws its own. The button is a normal-height pill
+level with Undo and the menu (a pill in Flat; in a finish it takes that
+finish's own button shape, from the filled-button theme). While nothing has
+changed it is outlined, cannot be pressed, and a muted "Saved" stands to its
+left ("Not saved yet" for a new item with nothing in it); once something has
+changed it is the bright button with a gold dot and "Unsaved changes". On a
+phone, or below 760 wide or with text scaled past 1.5, the note is only its
+dot (labelled "Unsaved changes" for a screen reader) and the button is the
+round tick, grey until something changes.
+
+"Something has changed" is not a flag set by typing: each editor keeps the
+item as it opened (`_opened`) and compares what it would save now
+(`LyricItem.sameAs`, which ignores the id and save time). Typing a title
+back, or Undo to the start, makes the button grey again; a click in a box
+changes nothing. A new item counts as unsaved as soon as anything is typed,
+and from the start when it is valid as it is (a new picture or video, which
+begins with its file's name). Nothing is tracked in a sticky flag.
+
+Ctrl+S (Command+S on a Mac) saves from anywhere on the page, a text box
+included, and does nothing while the button is grey. Leaving with changes
+(Back, the arrow, Android Back) asks "Save the changes to this song?" with
+**Keep editing**, **Discard** and **Save**; Save that fails (a title is
+missing) stays in the editor with the problem shown. The song editor had no
+such question before; the slide and picture editors asked only Keep editing
+or Leave. The song editor's second Save at the foot of its form is gone: the
+bar is always in view.
+
+### The Library tabs (`lib/lyrics/library_tabs.dart`)
+
+`LibraryTabRow` replaces the Material tab bar so the row can be driven. It
+scrolls sideways when the names do not fit. Where a mouse is connected
+(`MouseTracker.mouseIsConnected`; a phone has its swipe instead), an end with
+tabs out of view has a small round arrow on a fade of the panel's colour
+(`finishLook.panel`, so it matches every finish); the chosen tab is scrolled
+fully into view, clear of an arrow, when the page opens and when another tab
+is chosen (it had been cut off as "ible verses"). The mouse wheel over the
+row scrolls it sideways; at an end, or when every tab fits, the wheel goes to
+the list under it. **Ctrl+Tab** and **Ctrl+Shift+Tab** move to the next and
+previous tab, round the ends, while the search box is empty.
+
+`LibrarySwipe` lets a finger or pen swipe along the list to the next or
+previous tab. The mouse never does (it selects and scrolls; the PC has the
+arrows, wheel and Ctrl+Tab). The drag must start on the list, under the box,
+tabs and tools; vertical drags still scroll, and a row's tap, its menu, a
+long press and select mode work as before. The rows follow the finger (only
+painting moves, through `SliverShift`; the head stays), then slide off and
+the next tab's slide in (easeOutCubic, about 180 and 220 ms); at the first
+or last tab they follow a quarter of the finger and spring back. A swipe
+needs 30% of the width or a flick over 700 px/s. While searching, the tabs
+are away and the swipe is off. With Reduced motion nothing slides: the tab
+just changes. Only the tab on screen builds its rows, so a long list stays
+lazy. On the PC, inside the app's own page swipe (`TabSwipeDetector`), the
+list's swipe is deeper and wins over the list; at the first and last tab
+it holds, so the page does not change under the finger.
