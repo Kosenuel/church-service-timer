@@ -370,6 +370,7 @@ class AppState {
         24,
         25,
         26,
+        27,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -632,7 +633,11 @@ class AppState {
     // which the notices' version would show as still pictures and lose.
     // 26 while the words of verses are in the bottom band (0.41), which the
     // videos' version would draw across the screen and lose on saving.
-    'version': lyrics.look.usesBand
+    // 27 while a picture is turned or cropped (0.41), which the band's
+    // version would show whole and lose on saving.
+    'version': lyrics.usesCrops
+        ? 27
+        : lyrics.look.usesBand
         ? 26
         : lyrics.usesVideos
         ? 25

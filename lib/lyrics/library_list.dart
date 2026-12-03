@@ -1026,7 +1026,16 @@ class LibraryActions {
     }
     // The pictures the file carries are kept first, so the items that show
     // them do as soon as they are added.
-    if (read.pictures.isNotEmpty) await l.pictures.adopt(read.pictures);
+    if (read.pictures.isNotEmpty) {
+      await l.pictures.adopt(read.pictures);
+      // A turned or cropped one travels as it was added: the copy of the
+      // part that shows is made here, once.
+      await l.pictures.makeShownAll([
+        for (final i in read.items)
+          for (final p in i.pictures)
+            if (p.cropped) p,
+      ]);
+    }
     if (!context.mounted) return false;
     final library = app.state.lyrics;
     final clashes = libraryClashes(library, read.items);
