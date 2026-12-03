@@ -92,9 +92,9 @@ void main() {
   }
 
   Future<void> saveProfile(WidgetTester t) async {
-    await t.ensureVisible(find.text('Save church profile'));
+    await t.ensureVisible(find.byKey(const ValueKey('save-church-profile')));
     await t.runAsync(() async {
-      await t.tap(find.text('Save church profile'));
+      await t.tap(find.byKey(const ValueKey('save-church-profile')));
       await Future<void>.delayed(const Duration(milliseconds: 150));
     });
     await t.pumpAndSettle();
@@ -227,7 +227,10 @@ void main() {
       expect(cropped, isNotEmpty);
       expect(churchBannerValue(cropped), cropped);
       expect(c.state.churchBanner, '');
+      // Leaving asks; Discard keeps nothing.
       await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Discard'));
       await t.pumpAndSettle();
       expect(c.state.churchBanner, '');
       await t.tap(find.text('Church profile'));
@@ -393,7 +396,7 @@ void main() {
       expect(t.takeException(), isNull);
       await t.tap(find.text('Church profile'));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('Save church profile'));
+      expect(find.byKey(const ValueKey('save-church-profile')), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pageBack();
       await t.pumpAndSettle();
