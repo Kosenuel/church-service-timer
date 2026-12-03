@@ -373,7 +373,9 @@ String exportBackup(
     ..remove('savedLooks')
     ..remove('lyrics')
     ..remove('screens')
-    ..remove('notices');
+    ..remove('notices')
+    ..remove('ccliLicence')
+    ..remove('showCopyright');
   // The logo only when one is set, so plain backups stay readable by
   // earlier versions.
   if (state.churchLogo.isNotEmpty) data['churchLogo'] = state.churchLogo;
@@ -411,6 +413,12 @@ String exportBackup(
   // versions. A backup with them, or with a group whose Shows notices
   // switch is off, is marked as newer (19): an earlier version refuses it.
   if (!state.notices.isDefault) data['notices'] = state.notices.toJson();
+  // The church's CCLI licence number and the copyright switch, only while
+  // they are in use, so plain backups stay readable by earlier versions. A
+  // backup with them, or with a song's CCLI number or copyright, is marked
+  // as newer (25): an earlier version refuses it rather than lose them.
+  if (state.ccliLicence.isNotEmpty) data['ccliLicence'] = state.ccliLicence;
+  if (state.showCopyright) data['showCopyright'] = true;
   final carriesNotices = state.usesNotices;
   // Earlier program versions, keyed by name because IDs stay on the phone.
   final history = <String, dynamic>{
@@ -438,6 +446,9 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
+    // Version 25 only while a song has a CCLI number or a copyright line,
+    // the church has a CCLI licence number or the copyright switch is on
+    // (22 to 24 are the versions built beside it).
     // Version 21 only while the words of verses are in the bottom band.
     // Version 20 only when the library plays videos (0.41); the videos
     // themselves never travel, only their first frames. A backup with
@@ -456,7 +467,9 @@ String exportBackup(
     // by choice has to say it is not older. Version 13 only with scenes, 12 only with stored songs, 11 only with saved looks, 10 only with a church logo, 9 only with program history or a
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
-    'schemaVersion': state.lyrics.look.usesBand
+    'schemaVersion': state.usesSongImport
+        ? 25
+        : state.lyrics.look.usesBand
         ? 21
         : state.lyrics.usesVideos
         ? 20
@@ -561,6 +574,10 @@ AppState importBackup(String raw, Stamp now) {
             19,
             20,
             21,
+            22,
+            23,
+            24,
+            25,
           }.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );
@@ -589,6 +606,8 @@ AppState importBackup(String raw, Stamp now) {
       if (envelope['schemaVersion'] >= 13) 'screens',
       if (envelope['schemaVersion'] >= 18) 'pictures',
       if (envelope['schemaVersion'] >= 19) 'notices',
+      if (envelope['schemaVersion'] >= 25) 'ccliLicence',
+      if (envelope['schemaVersion'] >= 25) 'showCopyright',
     }, 'Backup data');
     final history = data.remove('programHistory');
     final pictures = readSlidePictures(data.remove('pictures'));
@@ -598,6 +617,8 @@ AppState importBackup(String raw, Stamp now) {
     final lyrics = LyricsLibrary.fromJson(data.remove('lyrics'));
     final rawScreens = data.remove('screens');
     final rawNotices = data.remove('notices');
+    final licence = ccliLicenceValue(data.remove('ccliLicence'));
+    final showCopyright = data.remove('showCopyright') == true;
     // A backup from before 0.41 starts with Church Auditorium and Stage:
     // it gets the same change as saved data (see withStartingGroups).
     final readScreens = ScreenSetup.tryRead(rawScreens);
@@ -655,6 +676,8 @@ AppState importBackup(String raw, Stamp now) {
     restored.screens = screens;
     restored.restoredPictures = pictures;
     restored.notices = NoticeSettings.fromJson(rawNotices);
+    restored.ccliLicence = licence;
+    restored.showCopyright = showCopyright;
     for (final e in versions.entries) {
       final program = restored.templates.where((t) => t.name == e.key);
       require(program.isNotEmpty, 'Backup history names a missing program.');

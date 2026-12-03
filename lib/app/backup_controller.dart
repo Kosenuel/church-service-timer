@@ -56,6 +56,13 @@ class BackupController {
       draft.churchName = restored.churchName;
       draft.churchBanner = restored.churchBanner;
       draft.churchLogo = restored.churchLogo;
+      // The CCLI licence number and the copyright switch come back with a
+      // backup that has them; one from before them leaves this device's as
+      // they are.
+      if (restored.ccliLicence.isNotEmpty || restored.showCopyright) {
+        draft.ccliLicence = restored.ccliLicence;
+        draft.showCopyright = restored.showCopyright;
+      }
       draft.themeId = restored.themeId;
       draft.savedLooks = restored.savedLooks;
       // Stored songs come back with the backup; a backup from before

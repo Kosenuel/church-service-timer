@@ -76,6 +76,12 @@ const lyricTagLength = 24;
 
 /// A song's sections and its order of play, and a set's passages.
 const lyricSectionsLimit = 40;
+
+/// A song's CCLI song number: digits, at most this many.
+const lyricCcliDigits = 12;
+
+/// A song's copyright line, in characters.
+const lyricCopyrightLimit = 200;
 const lyricSectionNameLength = 30;
 const lyricOrderLimit = 100;
 const lyricSetLimit = 30;
@@ -285,9 +291,16 @@ class LyricItem {
   /// slides of that many lines.
   final int linesPerSlide;
 
-  /// A song's optional credit line, shown in the list only; a sermon's
-  /// speaker.
+  /// A song's writers as one optional credit line, shown in the list (and in
+  /// the copyright line under its first slide when Church profile shows
+  /// it); a sermon's speaker.
   final String by;
+
+  /// A song's CCLI song number (digits only) and its copyright line, both
+  /// optional. Kept from an import or typed in the editor; shown in the
+  /// Library and the editor, and on the first slide of the song only when
+  /// Church profile says to show them (see [copyrightLine]).
+  final String ccli, copyright;
 
   /// For verses: the translation, `KJV` for looked-up verses, or what the
   /// operator typed for pasted text.
@@ -362,6 +375,8 @@ class LyricItem {
     this.words = '',
     this.linesPerSlide = 0,
     this.by = '',
+    this.ccli = '',
+    this.copyright = '',
     this.version = '',
     this.verses = const [],
     this.detail = '',
@@ -438,6 +453,11 @@ class LyricItem {
   /// The section names in the order they play.
   List<String> get playOrder =>
       order.isNotEmpty ? order : [for (final s in sections) s.name];
+
+  /// Whether it has a CCLI song number or a copyright line, which a version
+  /// of the app from before them would lose on saving. Saved state and
+  /// backups are then marked as newer (30 and 25), and a Library file 8.
+  bool get usesSongDetails => ccli.isNotEmpty || copyright.isNotEmpty;
 
   /// Whether it holds anything an earlier version of the app does not
   /// know, so would lose if it saved the library again.
@@ -585,6 +605,19 @@ class LyricItem {
       'Keep the credit to one short line.',
     );
     require(
+      ccli.isEmpty || kind == 'song',
+      'Only a song has a CCLI number or a copyright line.',
+    );
+    require(
+      ccli.isEmpty || RegExp('^\\d{1,$lyricCcliDigits}\$').hasMatch(ccli),
+      'A CCLI song number is digits only, at most $lyricCcliDigits.',
+    );
+    require(
+      copyright.runes.length <= lyricCopyrightLimit &&
+          !copyright.contains('\n'),
+      'Keep the copyright to one line of $lyricCopyrightLimit characters.',
+    );
+    require(
       version.runes.length <= 24 && !version.contains('\n'),
       'Keep the translation name short.',
     );
@@ -705,6 +738,8 @@ class LyricItem {
   late final String searchText = [
     title,
     by,
+    ccli,
+    copyright,
     words,
     for (final s in sections) ...[s.name, s.words],
     for (final v in verses) v.text,
@@ -751,6 +786,8 @@ class LyricItem {
     String? words,
     int? linesPerSlide,
     String? by,
+    String? ccli,
+    String? copyright,
     String? version,
     List<LyricVerse>? verses,
     String? detail,
@@ -779,6 +816,8 @@ class LyricItem {
     words: words ?? this.words,
     linesPerSlide: linesPerSlide ?? this.linesPerSlide,
     by: by ?? this.by,
+    ccli: ccli ?? this.ccli,
+    copyright: copyright ?? this.copyright,
     version: version ?? this.version,
     verses: verses ?? this.verses,
     detail: detail ?? this.detail,
@@ -833,6 +872,8 @@ class LyricItem {
     if (words.isNotEmpty) 'words': words,
     if (linesPerSlide != 0) 'linesPerSlide': linesPerSlide,
     if (by.isNotEmpty) 'by': by,
+    if (ccli.isNotEmpty) 'ccli': ccli,
+    if (copyright.isNotEmpty) 'copyright': copyright,
     if (version.isNotEmpty) 'version': version,
     if (verses.isNotEmpty) 'verses': [for (final v in verses) v.toJson()],
     if (detail.isNotEmpty) 'detail': detail,
@@ -888,6 +929,8 @@ class LyricItem {
       words: j['words'] as String? ?? '',
       linesPerSlide: j['linesPerSlide'] as int? ?? 0,
       by: j['by'] as String? ?? '',
+      ccli: j['ccli'] as String? ?? '',
+      copyright: j['copyright'] as String? ?? '',
       version: j['version'] as String? ?? '',
       verses: [
         for (final v in j['verses'] as List? ?? const [])
@@ -1758,6 +1801,10 @@ class LyricsLibrary {
   /// the app from before them would lose.
   bool get usesPictures =>
       look.usesPictures || items.any((i) => i.usesPictures);
+
+  /// Whether a song has a CCLI number or a copyright line (see
+  /// [LyricItem.usesSongDetails]).
+  bool get usesSongDetails => items.any((i) => i.usesSongDetails);
 
   /// Whether it plays videos (a video of the Library, or the Standby
   /// video), which a version of the app from before them would lose.
