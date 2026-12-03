@@ -1680,8 +1680,9 @@ as for 22, 17 and 3. Without pictures everything is written as before.
 
 ### Not in this
 
-Dragging a picture onto the window, cropping or rotating in the app, and
-more than one Standby picture. Video is the next section.
+More than one Standby picture. Dropping a file on the window and rotate
+and crop came after (see "Rotate and crop" and "Dropping files on the
+window" below). Video is the next section.
 
 ## Videos as slides (0.41)
 
@@ -1822,8 +1823,31 @@ The pane, under the status line ("Sunrise · Video", and "no sound" or
 soft sides · plays once** opens Fit or Fill, **Repeat** (Loop, Play once)
 and **Sound** (On, Off), each saved with the item; **Pause**/**Play**,
 **Restart**, and "0:03 of 0:24" with "0:21 left", read once a second while
-it plays. The mockup's position slider and "When it ends: Go to Standby,
-Next in plan" are not here: the owner chose the last frame.
+it plays. Between them, the position slider (below). "When it ends: Go
+to Standby, Next in plan" is not here: the owner chose the last frame.
+
+### Moving to a place
+
+The mockup's position slider sits under Pause/Play and Restart, over the
+time (`VideoTransport`; the held-value slider is `HeldSlider`, which
+`PercentSlider` is made of too). Dragged, it shows the place it is held at
+("0:12 of 0:24 · Jumps there when let go") and **nothing is sent until it
+is let go**; then `LyricsController.seekVideo` moves the host's count
+(`VideoRun.seek`: playing on from there if it was playing, still there if
+it was paused or had ended; past the end is the end, its last frame, and a
+loop goes round). The `vid` field's `at` and `t` change once, as on Pause
+and Play, and each screen that plays it seeks its own player: the second
+screen (another copy of the app) included. The arrow keys, once it has the
+keyboard (Tab; a click leaves the arrow keys to the slides), step 5
+seconds, each step sent. The knob and the time move once a second while it
+plays, as the time did: no per-frame Dart work.
+
+`StageVideoView` now puts a player moved to the end, or paused at the end,
+on its last frame (a moment before the end) and still, where before it
+would play on; and a screen that opens after the operator has paused or
+moved the video (`at` past the start) is put exactly there, even within
+the first 1.5 s. Paired phones and web screens show the first frame, as
+before.
 
 ### Backups, Library files and another device
 
@@ -1853,6 +1877,123 @@ files made box by box in the tests. A video filmed upright is turned by
 the Android player itself; on Windows, a player that reports the sides
 swapped is turned a quarter in the view, but one turned upside down is
 not.
+
+## Rotate and crop (0.41)
+
+In the picture editor of a picture of the Library (not a video), **Crop
+and rotate** above Shape on the screens: the whole picture as it is
+turned, the part that shows outlined in the accent colour with grips at
+its corners and the middles of its edges and the rest dimmed (lines of
+thirds while it is dragged); **Rotate** Left and Right, a quarter turn at
+a time; **Crop** Free, 16:9 (the shape of a screen; its tooltip says so),
+4:3 and Square; **Reset**. The box is dragged whole or by a corner or an
+edge (held to the shape when one is chosen, about the opposite corner or
+the middle of the opposite edge), stops at the picture's edges and is
+never smaller than a twentieth of the picture or 32 px
+(`pictureCropDragged`); the arrow keys move it a hundredth (Shift: a
+tenth). Choosing a shape takes the largest box of it about the crop's
+middle; turning keeps the same part of the picture in view and a chosen
+shape (`slidePictureCropTurned`). A drag is handed over when it is let
+go; the screens in the editor show it then.
+
+### Data
+
+Nothing is changed in the kept copy. `SlidePicture` has `turn` (quarter
+turns clockwise, 0 to 3) and `crop` (`[left, top, width, height]`, 0 to 1
+of the picture after its turn, to four places), each left out at its
+default; a turn or crop that is not one reads as none, and a crop outside
+the picture or too small is not a picture (the slide shows its words).
+`aspect`, `shape`, `shownWidth` and `shownHeight` are of the part that
+shows, and Fit, Fill and the point that stays in view work on it. A video
+is never turned or cropped (`LyricItem.validate`). The editor's file line
+says "1600 × 900 · cropped from 1920 × 1280 · rotated". Only the picture
+editor offers it; the Standby picture and Picture with caption are drawn
+turned and cropped if they ever are, but offer no crop yet.
+
+### On the screens
+
+**This computer's screens** (previews, cards, the simulator, host full
+screen and the second screen, which is sent `path` of the kept copy and
+`softPath` of the cropped soft copy) turn and crop as they draw:
+`SlidePictureCut` lays the whole picture out at the size it would be,
+turns it as it is laid out (`RotatedBox`) and cuts it to the box with a
+plain clip, decoded at about the size it is drawn. A fixed transform and a
+clip, never a layer: a cropped picture costs a frame no more than a whole
+one.
+
+**The copy of the part that shows** (`SlidePictureStore.makeShown`) is
+made once, when the crop is saved, as a picture added is kept: under
+`SlidePicture.shownId` (`p` and 16 hex letters of the SHA-256 of the
+picture's id, turn and crop), `<shownId>.img` (JPEG 90, PNG when the
+picture is PNG), `<shownId>-soft.img` (the soft copy of the part that
+shows: the soft sides) and `-pair.img` when it is too large for one
+pairing message. While a crop is chosen in the editor its soft copy is
+made in memory only (`softPreview`); until the copy is here a screen uses
+the whole picture's soft copy, blurred alike.
+
+**Paired phones and web screens, of any version**, are sent the picture
+as that copy (`SlidePicture.shownJson`: the copy's id and size, Fit or
+Fill as they are, no turn or crop), so they draw it as any picture and an
+older phone or page shows it exactly as a newer one. The copy is made then
+if it is not here yet (`noteShown`, then `pairCopy` and `readShown`).
+
+At each start the copies of the cropped pictures the library and its
+earlier versions show are kept, others removed with the pictures; a copy
+not here (a library restored or carried from another device) is made in
+the background, and a restore or an import makes them before the library
+comes back.
+
+### Backups, Library files and older versions
+
+A backup and a Library file carry the picture as it was added, with the
+turn and crop beside it in the item. Saved state is **version 27**, a
+backup **schema 22** and a Library file **version 6** only while a turn or
+crop is in use (`LyricsLibrary.usesCrops`: a picture of the Library, a
+Picture with caption slide or the Standby picture turned or cropped; for a
+Library file, an item that shows one). An earlier version refuses them and
+changes nothing; without a turn or crop everything is written as before.
+
+## Dropping files on the window (0.41)
+
+**On Windows**, pictures and videos dragged from Explorer onto the window:
+the runner registers an OLE drop target on the app window
+(`windows/runner/file_drop_target.cpp`, part of Windows: no plugin and
+nothing new in the installer) and tells the app on its window channel:
+`dragEntered` with the paths, `dragExited`, `filesDropped` (the same call
+the program-file drop used). Where OLE cannot be set up the window takes
+plain dropped files as before (no highlight). Android has no window to
+drop on: nothing changes there.
+
+The app hands them to the page in front (`WindowDrops`): the Slides page,
+or an open picture editor over it; with none, the program-file drop as
+before (pictures dropped on another page are told to go to the Slides
+page). `DevicePort.setFileDragHandler` and `slideMediaAt` are the port
+(a fake in tests); `slideMediaAt` reads a dropped file exactly as the file
+window's picked one is read (Windows: the same code).
+
+- **While files are over the window** the page is washed over, outlined
+  in the accent colour (amber when nothing can be taken), with a card:
+  "Drop to add 2 pictures and 1 video to the Library · 1 file is not a
+  picture or a video and will be left out", or "Only pictures and videos
+  can be added here", or "Controls are locked".
+- **One picture or video** opens its editor exactly as + Picture does
+  after the file window (the same checks, heavy-file notes and refusals;
+  nothing is added until Save).
+- **Several** are each checked and kept the same way and added at once,
+  named after their files, while a small window counts them; then one
+  message: "Added 3 pictures to the Library. 2 were not added: Notes.docx
+  is not a picture or a video; Panorama.jpg: Choose a picture no larger
+  than 30 MB." with a heavy file named ("Hall is a heavy file (2.4 MB):
+  open it to make it lighter.", "Sunrise may stutter on this computer:
+  open it to keep it or remove it."). A heavy video dropped with others is
+  added marked heavy (its row says "may stutter here") rather than asked
+  about one by one. What was added is chosen, on the Pictures tab.
+- **On a picture editor**, the first picture or video replaces its file as
+  Change picture… does (Fit or Fill and the sides kept, the crop started
+  again); any others are named as not used.
+
+Not checked on this computer: the drop itself needs Windows (an app run
+as administrator does not get drops from Explorer, as before).
 
 ## The bottom band (0.41)
 
