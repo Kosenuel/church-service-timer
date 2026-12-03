@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
-import 'package:church_service_timer/lyrics/editor_save.dart';
+import 'package:church_service_timer/shared/editor_save.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/picture_controls.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
