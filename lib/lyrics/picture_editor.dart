@@ -5,7 +5,9 @@ import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/editor_save.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
+import 'package:church_service_timer/lyrics/media_drop.dart';
 import 'package:church_service_timer/lyrics/picture_controls.dart';
+import 'package:church_service_timer/lyrics/picture_crop.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/lyrics/slide_videos.dart';
 import 'package:church_service_timer/lyrics/video_controls.dart';
@@ -17,18 +19,20 @@ import 'package:flutter/material.dart';
 
 /// Adds a picture or a video to the Library: the file window first, which
 /// offers both (nothing opens if no file is chosen), then the editor with
-/// it. Or edits [item].
+/// it. Or edits [item]. [pick] reads the file another way (one dropped on
+/// the window), with the same checks.
 Future<LyricItem?> openPictureEditor(
   BuildContext context,
   AppController controller, {
   LyricItem? item,
+  Future<Json?> Function()? pick,
 }) async {
   AddedMedia? added;
   if (item == null) {
     added = await pickAndKeepMedia(
       context,
       controller.lyrics,
-      controller.port.pickSlideMedia,
+      pick ?? controller.port.pickSlideMedia,
     );
     if (added == null || !context.mounted) return null;
   }
@@ -77,7 +81,7 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
   late final _name = TextEditingController(
     text:
         widget.item?.title ??
-        _nameFrom(widget.added?.name ?? widget.addedVideo?.name ?? ''),
+        pictureNameFrom(widget.added?.name ?? widget.addedVideo?.name ?? ''),
   );
   late SlidePicture _picture =
       widget.item?.picture ??
@@ -95,13 +99,6 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
 
   String get _what => _video == null ? 'picture' : 'video';
   String? _problem;
-
-  /// A file's name as an item's name: its words, and no longer than a
-  /// title may be.
-  static String _nameFrom(String file) {
-    final t = file.replaceAll(RegExp(r'[_]+'), ' ').trim();
-    return t.length > lyricTitleLimit ? t.substring(0, lyricTitleLimit) : t;
-  }
 
   @override
   void initState() {
@@ -158,6 +155,13 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
       return;
     }
     setState(() => _saving = true);
+    // A turned or cropped picture: the copy of the part that shows, for
+    // the soft sides and the phones and web screens, is made once, before
+    // the screens are sent it.
+    if (item.picture case final p? when p.cropped) {
+      await c.lyrics.pictures.makeShown(p);
+      if (!mounted) return;
+    }
     final ok = await c.lyrics.save(item);
     if (!mounted) return;
     setState(() => _saving = false);
@@ -168,11 +172,11 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
     }
   }
 
-  Future<void> _change() async {
+  Future<void> _change({Future<Json?> Function()? pick}) async {
     final added = await pickAndKeepMedia(
       context,
       c.lyrics,
-      c.port.pickSlideMedia,
+      pick ?? c.port.pickSlideMedia,
     );
     if (added == null || !mounted) return;
     final picture = added.picture?.picture ?? added.video!.picture;
@@ -191,9 +195,60 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
           ? video
           : video.copyWith(loop: _video!.loop, sound: _video!.sound);
       if (_name.text.trim().isEmpty) {
-        _name.text = _nameFrom(added.picture?.name ?? added.video!.name);
+        _name.text = pictureNameFrom(added.picture?.name ?? added.video!.name);
       }
     });
+  }
+
+  /// A new turn or crop: shown on the screens here at once, with the soft
+  /// copy of the part that shows made once for it (in memory until Save).
+  void _cropped(SlidePicture next) {
+    setState(() => _picture = next);
+    unawaited(
+      c.lyrics.pictures.softPreview(next).then((_) {
+        if (mounted && _picture == next) setState(() {});
+      }),
+    );
+  }
+
+  /// What files dragged over the editor would do: the first picture or
+  /// video replaces its file, as Change picture… does.
+  MediaDropWords _dropWords(List<String> paths) {
+    final s = sortDroppedFiles(paths);
+    final media = [...s.pictures, ...s.videos];
+    if (media.isEmpty) {
+      return (
+        ok: false,
+        title: 'Only a picture or a video can be used here',
+        detail: 'JPEG, PNG and WebP pictures, and MP4 videos.',
+      );
+    }
+    final kind = s.pictures.contains(media.first) ? 'picture' : 'video';
+    return (
+      ok: true,
+      title: 'Drop to use this $kind instead',
+      detail: paths.length > 1
+          ? 'Only one file is used: ${droppedFileName(media.first)}.'
+          : 'Fit or Fill and the sides are kept; the crop starts again.',
+    );
+  }
+
+  /// A file dropped on the editor: the first picture or video replaces its
+  /// file, as Change picture… does, with the same checks.
+  void _dropped(List<String> paths) {
+    if (_saving) return;
+    final s = sortDroppedFiles(paths);
+    final media = [...s.pictures, ...s.videos];
+    if (media.isEmpty) {
+      _say(
+        'Only a picture or a video can be used here: JPEG, PNG and WebP pictures, and MP4 videos.',
+      );
+      return;
+    }
+    if (paths.length > 1) {
+      _say('Only one file is used here: ${droppedFileName(media.first)}.');
+    }
+    unawaited(_change(pick: () => c.port.slideMediaAt(media.first)));
   }
 
   /// Remove it: a heavy video just picked is not added after all.
@@ -253,9 +308,13 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
   String get _fileLine {
     final v = _video;
     if (v == null) {
+      final p = _picture;
       return [
-        'Picture · ${_picture.shape}',
-        '${_picture.width} × ${_picture.height}',
+        'Picture · ${p.shape}',
+        '${p.shownWidth} × ${p.shownHeight}',
+        if (p.crop != slidePictureWhole)
+          'cropped from ${p.turnedWidth} × ${p.turnedHeight}',
+        if (p.turn != 0) 'rotated',
         if (_added != null) pictureFileSize(_added!.bytes),
       ].join(' · ');
     }
@@ -340,16 +399,21 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
             onKeep: () => setState(() => _heavySeen = true),
           ),
         ],
-        const SizedBox(height: 14),
-        Text(
-          'SHAPE ON THE SCREENS',
-          style: TextStyle(
-            fontSize: 11,
-            letterSpacing: 1.1,
-            fontWeight: FontWeight.w600,
-            color: colors.muted,
+        if (video == null) ...[
+          const SizedBox(height: 14),
+          _heading('CROP AND ROTATE'),
+          const SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, room) => PictureCropControls(
+              picture: _picture,
+              width: math.min(room.maxWidth, 372),
+              height: 240,
+              onChanged: _cropped,
+            ),
           ),
-        ),
+        ],
+        const SizedBox(height: 14),
+        _heading('SHAPE ON THE SCREENS'),
         const SizedBox(height: 4),
         PictureShapeControls(
           picture: _picture,
@@ -370,6 +434,16 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
       ],
     );
   }
+
+  Widget _heading(String text) => Text(
+    text,
+    style: TextStyle(
+      fontSize: 11,
+      letterSpacing: 1.1,
+      fontWeight: FontWeight.w600,
+      color: appColors(context).muted,
+    ),
+  );
 
   List<Widget> _notes(TextStyle muted) => _video != null
       ? [
@@ -411,105 +485,118 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
       onSave: _save,
       keyPrefix: 'picture-editor',
       what: _what,
-      child: Scaffold(
-        appBar: editorAppBar(
-          context,
-          title:
-              '${widget.item == null ? 'New $_what' : 'Edit $_what'} · $name',
-          titleKey: const ValueKey('picture-editor-title'),
-          actions: [
-            if (widget.item != null)
-              PopupMenuButton<String>(
-                key: const ValueKey('picture-editor-menu'),
-                tooltip: 'More',
-                onSelected: (_) => unawaited(_delete()),
-                itemBuilder: (ctx) => appMenuEntries<String>(ctx, [
-                  AppMenuAction(
-                    'delete',
-                    'Delete this $_what…',
-                    destructive: true,
-                    key: const ValueKey('picture-editor-delete'),
-                  ),
-                ]),
-              ),
-          ],
-          save: EditorSaveButton(
-            buttonKey: const ValueKey('picture-editor-save'),
-            unsaved: unsaved,
-            fresh: widget.item == null,
-            saving: _saving,
-            onSave: _save,
-            what: _what,
+      child: _dropArea(
+        Scaffold(
+          appBar: editorAppBar(
+            context,
+            title:
+                '${widget.item == null ? 'New $_what' : 'Edit $_what'} · $name',
+            titleKey: const ValueKey('picture-editor-title'),
+            actions: [
+              if (widget.item != null)
+                PopupMenuButton<String>(
+                  key: const ValueKey('picture-editor-menu'),
+                  tooltip: 'More',
+                  onSelected: (_) => unawaited(_delete()),
+                  itemBuilder: (ctx) => appMenuEntries<String>(ctx, [
+                    AppMenuAction(
+                      'delete',
+                      'Delete this $_what…',
+                      destructive: true,
+                      key: const ValueKey('picture-editor-delete'),
+                    ),
+                  ]),
+                ),
+            ],
+            save: EditorSaveButton(
+              buttonKey: const ValueKey('picture-editor-save'),
+              unsaved: unsaved,
+              fresh: widget.item == null,
+              saving: _saving,
+              onSave: _save,
+              what: _what,
+            ),
           ),
-        ),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, space) {
-              if (space.maxWidth >= PictureEditorPage.wideWidth) {
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 400,
-                        child: AppPanel(
-                          key: const ValueKey('picture-editor-details'),
-                          padding: const EdgeInsets.all(14),
-                          child: _details(),
+          body: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, space) {
+                if (space.maxWidth >= PictureEditorPage.wideWidth) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 400,
+                          child: AppPanel(
+                            key: const ValueKey('picture-editor-details'),
+                            padding: const EdgeInsets.all(14),
+                            child: _details(),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AppPanel(
-                          key: const ValueKey('picture-editor-preview'),
-                          padding: const EdgeInsets.all(14),
-                          child: LayoutBuilder(
-                            builder: (context, room) => Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                PictureScreensPreview(
-                                  field: _field,
-                                  width: math.min(room.maxWidth, 620),
-                                ),
-                                ..._notes(muted),
-                              ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AppPanel(
+                            key: const ValueKey('picture-editor-preview'),
+                            padding: const EdgeInsets.all(14),
+                            child: LayoutBuilder(
+                              builder: (context, room) => Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  PictureScreensPreview(
+                                    field: _field,
+                                    width: math.min(room.maxWidth, 620),
+                                  ),
+                                  ..._notes(muted),
+                                ],
+                              ),
                             ),
                           ),
                         ),
+                      ],
+                    ),
+                  );
+                }
+                return ListView(
+                  key: const ValueKey('picture-editor-narrow'),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                  children: [
+                    AppPanel(
+                      padding: const EdgeInsets.all(12),
+                      child: LayoutBuilder(
+                        builder: (context, room) => PictureScreensPreview(
+                          field: _field,
+                          width: room.maxWidth,
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 10),
+                    AppPanel(
+                      key: const ValueKey('picture-editor-details'),
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [_details(), ..._notes(muted)],
+                      ),
+                    ),
+                  ],
                 );
-              }
-              return ListView(
-                key: const ValueKey('picture-editor-narrow'),
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                children: [
-                  AppPanel(
-                    padding: const EdgeInsets.all(12),
-                    child: LayoutBuilder(
-                      builder: (context, room) => PictureScreensPreview(
-                        field: _field,
-                        width: room.maxWidth,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  AppPanel(
-                    key: const ValueKey('picture-editor-details'),
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [_details(), ..._notes(muted)],
-                    ),
-                  ),
-                ],
-              );
-            },
+              },
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// On a computer, a picture or video dropped on the window replaces the
+  /// file, and while files are dragged over it the editor says so.
+  Widget _dropArea(Widget child) => c.port.isDesktop
+      ? MediaDropArea(
+          keyPrefix: 'picture-editor-drop',
+          describe: _dropWords,
+          onDrop: _dropped,
+          child: child,
+        )
+      : child;
 }

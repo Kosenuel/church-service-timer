@@ -227,6 +227,8 @@ void main() {
     testWidgets('a tap on the small picture moves the point', (t) async {
       final p = await withPictures(t);
       await editPicture(t, p.c, 'church');
+      // Under Crop and rotate: brought into view first.
+      await bring(t, find.byKey(k('picture-pad')), at: .3);
       final pad = t.getRect(find.byKey(k('picture-pad')));
       await t.tapAt(pad.topLeft + Offset(pad.width * .2, pad.height * .8));
       await t.pump();
