@@ -18,6 +18,7 @@ import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show openLyrics, settle, home, tapTab;
 import 'todays_plan_test.dart' show rowMenu;
+import '../support/look_edit.dart';
 
 late BibleSearchIndex index;
 
@@ -150,8 +151,8 @@ void main() {
     final field = l.field(LyricTarget.second)!;
     expect(field['kind'], 'scripture');
     expect(field['reference'], 'Psalm 23:1-3 · KJV');
-    expect(field['bg'], l.look.background);
-    expect(field['dim'], l.look.dim);
+    expect(field['bg'], l.look.songs.background);
+    expect(field['dim'], l.look.songs.dim);
     expect(l.field(LyricTarget.web), isNotNull);
     // And only to the groups showing slides: Church Auditorium, not Stage.
     final phone = PairPeer('p', 'Pulpit', 'stage', _Wire());
@@ -171,7 +172,7 @@ void main() {
   testWidgets('Send follows the screen groups, Dim and Clear slide', (t) async {
     final c = await open(t);
     await t.runAsync(() async {
-      await c.lyrics.setLook(c.lyrics.look.copyWith(dim: 25));
+      await c.lyrics.setLook(c.lyrics.look.edited(dim: 25));
       // This computer in Stage (the timer); web screens stay in Church Auditorium.
       await c.screens.move(thisScreenKey, 'stage');
     });
@@ -1291,7 +1292,7 @@ void main() {
       await settle(t);
       await t.tap(find.byKey(const ValueKey('lyrics-verses-1')));
       await settle(t);
-      expect(c.lyrics.look.versesPerSlide, '1');
+      expect(c.lyrics.look.songs.versesPerSlide, '1');
       expect(slides(), hasLength(6));
       // Still on the verse that was showing, now alone.
       expect(c.lyrics.slide!.shown, 'verse 5');
@@ -1310,7 +1311,7 @@ void main() {
       'it applies to the plan, search results sent and saved passages, not pasted text',
       (t) async {
         final c = await open(t, enterSends: true);
-        await c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '2'));
+        await c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: '2'));
         await c.lyrics.save(
           LyricItem(
             id: 'saved',
@@ -1358,17 +1359,17 @@ void main() {
       await c.lyrics.save(
         LyricItem(id: 's', kind: 'song', title: 'S', words: 'Words'),
       );
-      await c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '3'));
+      await c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: '3'));
       final backup = exportBackup(c.state, c.now);
       expect(backup, contains('"versesPerSlide": "3"'));
-      await c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: 'fill'));
+      await c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: 'fill'));
       expect(await c.restoreBackup(importBackup(backup, c.now)), isTrue);
-      expect(c.lyrics.look.versesPerSlide, '3');
+      expect(c.lyrics.look.songs.versesPerSlide, '3');
       // A backup made before the setting reads as Fill the screen.
       final old = backup.replaceAll('"versesPerSlide": "3",', '');
       expect(old, isNot(contains('versesPerSlide')));
       expect(await c.restoreBackup(importBackup(old, c.now)), isTrue);
-      expect(c.lyrics.look.versesPerSlide, 'fill');
+      expect(c.lyrics.look.songs.versesPerSlide, 'fill');
     });
   });
 
@@ -1377,7 +1378,7 @@ void main() {
       'Next and Previous move on from the passage and the page says so',
       (t) async {
         final c = await open(t, enterSends: true);
-        await c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '1'));
+        await c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: '1'));
         trayOf(c).addReady(index.bible.read('Zechariah 1:9-10'));
         trayOf(c).send(1);
         await settle(t);
@@ -1567,7 +1568,7 @@ void main() {
         expect(item.version, 'NLT');
         expect(item.verses, isEmpty);
         // It shows the slides it always had, whatever Verses per slide says.
-        await c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '1'));
+        await c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: '1'));
         expect(c.lyrics.slidesOf(item).single.reference, 'Romans 8:28 · NLT');
       },
     );

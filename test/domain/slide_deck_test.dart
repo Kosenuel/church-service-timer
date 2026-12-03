@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/versions.dart';
 
 // Slides made in the slide editor (sermons, announcements of several
 // slides): layouts, continued slides, points one at a time, the look for
@@ -524,12 +525,12 @@ void main() {
       expect(() => readLibraryFile(file), throwsA(isA<RuleError>()));
       final a = AppState.fresh(epoch);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
-      raw['schemaVersion'] = 22;
+      raw['schemaVersion'] = newerBackup;
       expect(
         () => importBackup(jsonEncode(raw), epoch),
         throwsA(isA<RuleError>()),
       );
-      final state = a.toJson()..['version'] = 27;
+      final state = a.toJson()..['version'] = newerState;
       expect(
         () => AppState.fromJson(state, now: epoch),
         throwsA(isA<RuleError>()),

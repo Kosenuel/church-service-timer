@@ -6,6 +6,40 @@ import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/domain.dart';
 
+/// The saved-state versions this version reads; a newer one is refused, so
+/// what it holds is never lost by saving it back. 27 is another feature's,
+/// built alongside this one's 28: it is read as any version is.
+const readableStateVersions = {
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+};
+
 class AppState {
   AppearancePreferences appearance;
   ProgramLibrary programLibrary;
@@ -343,34 +377,7 @@ class AppState {
   );
   factory AppState.fromJson(Json j, {Stamp? now}) {
     require(
-      {
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12,
-        13,
-        14,
-        15,
-        16,
-        17,
-        18,
-        19,
-        20,
-        21,
-        22,
-        23,
-        24,
-        25,
-        26,
-      }.contains(j['version']),
+      readableStateVersions.contains(j['version']),
       'Unsupported saved-state version.',
     );
     require(
@@ -631,8 +638,13 @@ class AppState {
     // 25 while it plays videos (a video of the Library, the Standby video),
     // which the notices' version would show as still pictures and lose.
     // 26 while the words of verses are in the bottom band (0.41), which the
-    // videos' version would draw across the screen and lose on saving.
-    'version': lyrics.look.usesBand
+    // videos' version would draw across the screen and lose on saving. 28
+    // while the look is different for songs and Bible passages, which an
+    // earlier version would draw with one look and lose on saving (27 is
+    // another feature's).
+    'version': lyrics.look.usesPerKind
+        ? 28
+        : lyrics.look.usesBand
         ? 26
         : lyrics.usesVideos
         ? 25

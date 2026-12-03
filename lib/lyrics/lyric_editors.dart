@@ -599,7 +599,9 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
                         [
                           if (versions[i].title != item.title)
                             '“${versions[i].title}”',
-                          versions[i].summaryFor(c.lyrics.look.cutMode),
+                          versions[i].summaryFor(
+                            c.lyrics.look.cutModeFor(versions[i]),
+                          ),
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1183,8 +1185,12 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   Widget _preview() {
     final colors = appColors(context);
     final item = _draft;
-    final look = c.lyrics.look;
-    final slides = item.slidesFor(look.cutMode);
+    final slides = item.slidesFor(c.lyrics.look.cutModeFor(item));
+    // The first slide in its own kind's look, as the screens will draw it.
+    final look = c.lyrics.look.forSlide(
+      item,
+      slides.isEmpty ? null : slides.first,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -238,7 +238,7 @@ class LibraryRow extends StatelessWidget {
       if (live) 'On the screens',
       // An announcement with dates says them rather than "Announcement".
       if (window.isEmpty || state != null || item.detail.isNotEmpty)
-        item.summaryFor(c.lyrics.look.cutMode),
+        item.summaryFor(c.lyrics.look.cutModeFor(item)),
       if (window.isNotEmpty && state == null) window,
       if (used != null) 'used ${libraryDayShort(used, today)}',
     ].join(' · ');

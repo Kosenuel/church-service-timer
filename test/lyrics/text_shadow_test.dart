@@ -15,6 +15,7 @@ import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show openLyrics, settle;
 import 'lyric_stage_test.dart' show picture, show, slide;
 import 'slides_page_test.dart' show k, openRow;
+import '../support/look_edit.dart';
 
 // The Drop shadow setting in the Look: a soft wide shadow and a tight one
 // under every word of a slide, on unless turned off. See
@@ -63,22 +64,22 @@ void main() {
   group('the setting', () {
     test('is on by default and left out of the saved look while on', () {
       const look = LyricsLook();
-      expect(look.shadow, isTrue);
+      expect(look.songs.shadow, isTrue);
       expect(look.toJson().containsKey('shadow'), isFalse);
-      expect(LyricsLook.fromJson(look.toJson()).shadow, isTrue);
-      expect(LyricsLook.fromJson(const {}).shadow, isTrue);
-      expect(LyricsLook.fromJson(null).shadow, isTrue);
+      expect(LyricsLook.fromJson(look.toJson()).songs.shadow, isTrue);
+      expect(LyricsLook.fromJson(const {}).songs.shadow, isTrue);
+      expect(LyricsLook.fromJson(null).songs.shadow, isTrue);
       // Anything odd reads as on.
-      expect(LyricsLook.fromJson({'shadow': 'no'}).shadow, isTrue);
-      expect(LyricsLook.fromJson({'shadow': 0}).shadow, isTrue);
+      expect(LyricsLook.fromJson({'shadow': 'no'}).songs.shadow, isTrue);
+      expect(LyricsLook.fromJson({'shadow': 0}).songs.shadow, isTrue);
     });
 
     test('off is saved, read back, and survives a copy', () {
-      final off = const LyricsLook().copyWith(shadow: false);
+      final off = const LyricsLook().edited(shadow: false);
       expect(off.toJson()['shadow'], isFalse);
-      expect(LyricsLook.fromJson(off.toJson()).shadow, isFalse);
-      expect(off.copyWith(dim: 20).shadow, isFalse);
-      expect(off.copyWith(shadow: true).shadow, isTrue);
+      expect(LyricsLook.fromJson(off.toJson()).songs.shadow, isFalse);
+      expect(off.edited(dim: 20).songs.shadow, isFalse);
+      expect(off.edited(shadow: true).songs.shadow, isTrue);
     });
 
     test('is saved with the app state, and saved state from before reads '
@@ -86,15 +87,15 @@ void main() {
       final c = AppController(FakePort());
       await c.initialize(startTicker: false);
       addTearDown(c.dispose);
-      await c.lyrics.setLook(c.lyrics.look.copyWith(shadow: false));
+      await c.lyrics.setLook(c.lyrics.look.edited(shadow: false));
       final saved = c.state.toJson();
-      expect(AppState.fromJson(saved).lyrics.look.shadow, isFalse);
+      expect(AppState.fromJson(saved).lyrics.look.songs.shadow, isFalse);
       // A state saved by an earlier version has no such key.
       final old = jsonDecode(jsonEncode(saved)) as Map<String, dynamic>;
       final look = (old['lyrics'] as Map)['look'] as Map;
       expect(look['shadow'], isFalse);
       look.remove('shadow');
-      expect(AppState.fromJson(old).lyrics.look.shadow, isTrue);
+      expect(AppState.fromJson(old).lyrics.look.songs.shadow, isTrue);
     });
 
     test('travels in a backup, and an old backup reads as on', () async {
@@ -104,17 +105,17 @@ void main() {
       await c.lyrics.save(
         LyricItem(id: 's', kind: 'song', title: 'S', words: 'Words'),
       );
-      await c.lyrics.setLook(c.lyrics.look.copyWith(shadow: false));
+      await c.lyrics.setLook(c.lyrics.look.edited(shadow: false));
       final backup = exportBackup(c.state, c.now);
       expect(backup, contains('"shadow": false'));
-      await c.lyrics.setLook(c.lyrics.look.copyWith(shadow: true));
+      await c.lyrics.setLook(c.lyrics.look.edited(shadow: true));
       expect(await c.restoreBackup(importBackup(backup, c.now)), isTrue);
-      expect(c.lyrics.look.shadow, isFalse);
+      expect(c.lyrics.look.songs.shadow, isFalse);
       // A backup made before the setting, with the shadow turned off now.
       final old = backup.replaceAll('"shadow": false,', '');
       expect(old, isNot(contains('"shadow"')));
       expect(await c.restoreBackup(importBackup(old, c.now)), isTrue);
-      expect(c.lyrics.look.shadow, isTrue);
+      expect(c.lyrics.look.songs.shadow, isTrue);
     });
 
     test('the closed Look row says so only when it is off', () {
@@ -123,7 +124,7 @@ void main() {
         'Dim 70% · Medium · Centre · Gentle · Countdown',
       );
       expect(
-        lyricLookSummary(const LyricsLook(shadow: false)),
+        lyricLookSummary(const LyricsLook().edited(shadow: false)),
         'Dim 70% · Medium · Centre · Gentle · No shadow · Countdown',
       );
     });
@@ -249,7 +250,7 @@ void main() {
         final before = Map<String, dynamic>.of(
           c.lyrics.field(LyricTarget.stage)!,
         );
-        await c.lyrics.setLook(c.lyrics.look.copyWith(shadow: false));
+        await c.lyrics.setLook(c.lyrics.look.edited(shadow: false));
         final after = c.lyrics.field(LyricTarget.stage)!;
         expect(after['shadow'], isFalse);
         // One new optional key, and every other field exactly as it was.
@@ -268,7 +269,7 @@ void main() {
       await c.initialize(startTicker: false);
       addTearDown(c.dispose);
       await c.lyrics.setLook(
-        c.lyrics.look.copyWith(standby: 'welcome', shadow: false),
+        c.lyrics.look.edited(standby: 'welcome', shadow: false),
       );
       c.lyrics.showStandby();
       final field = c.lyrics.standbyField(LyricTarget.stage)!;
@@ -324,14 +325,14 @@ void main() {
       expect(shadowsIn(t, preview).every((s) => s.length == 2), isTrue);
       await t.tap(toggle);
       await settle(t);
-      expect(c.lyrics.look.shadow, isFalse);
+      expect(c.lyrics.look.songs.shadow, isFalse);
       expect(t.widget<Switch>(toggle).value, isFalse);
       expect(shadowsIn(t, preview), isNotEmpty);
       expect(shadowsIn(t, preview).every((s) => s.isEmpty), isTrue);
       expect(find.textContaining('No shadow'), findsWidgets);
       await t.tap(toggle);
       await settle(t);
-      expect(c.lyrics.look.shadow, isTrue);
+      expect(c.lyrics.look.songs.shadow, isTrue);
     });
   });
 

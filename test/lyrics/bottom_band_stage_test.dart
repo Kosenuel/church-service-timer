@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
+import '../support/look_edit.dart';
 
 /// The bottom band as a stage screen draws it, and what each kind of screen
 /// is sent. See docs/LYRICS-DESIGN.md, "The bottom band (0.41)".
@@ -89,7 +90,7 @@ Future<AppController> open({
     ),
   );
   await c.lyrics.setLook(
-    c.lyrics.look.copyWith(
+    c.lyrics.look.edited(
       place: 'band',
       bandHeight: height,
       bandLines: lines,
@@ -285,7 +286,7 @@ void main() {
 
     test('full screen sends no band at all', () async {
       final c = await open();
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'full'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'full'));
       c.lyrics.showTransient(passage('John 3:16'));
       for (final target in LyricTarget.values) {
         expect(c.lyrics.field(target)!, isNot(contains('band')));
@@ -361,7 +362,7 @@ void main() {
               'Verse 1\nOne\nTwo\nThree\nFour\nFive\nSix\n\nChorus\nA\nB\n\nVerse 2\nSeven\nEight',
         ),
       );
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'full'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'full'));
       final item = c.lyrics.library.byId('long')!;
       expect(c.lyrics.slidesOf(item).map((s) => s.label), [
         'Verse 1',
@@ -370,7 +371,7 @@ void main() {
       ]);
       c.lyrics.show('long', 2);
       expect(c.lyrics.slide!.label, 'Verse 2');
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
       expect(c.lyrics.slidesOf(item).map((s) => s.label), [
         'Verse 1 (1)',
         'Verse 1 (2)',
@@ -378,14 +379,14 @@ void main() {
         'Verse 2',
       ]);
       expect(c.lyrics.slide!.label, 'Verse 2');
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'full'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'full'));
       expect(c.lyrics.slide!.label, 'Verse 2');
       // In the second part of a split slide, back to full screen: the slide
       // that holds it.
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
       c.lyrics.show('long', 1);
       expect(c.lyrics.slide!.label, 'Verse 1 (2)');
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'full'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'full'));
       expect(c.lyrics.slide!.label, 'Verse 1');
     });
 
@@ -394,9 +395,9 @@ void main() {
       c.lyrics.showTransient(passage('John 3:16-18'));
       c.lyrics.next();
       final at = c.lyrics.anchor;
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'full'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'full'));
       expect(c.lyrics.slide, isNotNull);
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
       expect(c.lyrics.slide, isNotNull);
       expect(at, isNotNull);
     });

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/look_edit.dart';
 
 late Bible kjv;
 
@@ -183,29 +184,35 @@ void main() {
   group('the setting', () {
     test('Verses per slide is saved, and missing or odd reads as Fill', () {
       const look = LyricsLook();
-      expect(look.versesPerSlide, 'fill');
+      expect(look.songs.versesPerSlide, 'fill');
       // Left out at the default, so an unchanged look is saved as before.
       expect(look.toJson().containsKey('versesPerSlide'), isFalse);
-      final two = look.copyWith(versesPerSlide: '2');
+      final two = look.edited(versesPerSlide: '2');
       expect(two.toJson()['versesPerSlide'], '2');
-      expect(LyricsLook.fromJson(two.toJson()).versesPerSlide, '2');
-      expect(LyricsLook.fromJson(const {}).versesPerSlide, 'fill');
+      expect(LyricsLook.fromJson(two.toJson()).songs.versesPerSlide, '2');
+      expect(LyricsLook.fromJson(const {}).songs.versesPerSlide, 'fill');
       expect(
-        LyricsLook.fromJson({'versesPerSlide': 'forty'}).versesPerSlide,
+        LyricsLook.fromJson({'versesPerSlide': 'forty'}).songs.versesPerSlide,
         'fill',
       );
-      expect(LyricsLook.fromJson({'versesPerSlide': 3}).versesPerSlide, 'fill');
+      expect(
+        LyricsLook.fromJson({'versesPerSlide': 3}).songs.versesPerSlide,
+        'fill',
+      );
     });
 
     test('it travels in a backup, and an old backup reads as Fill', () {
       final library = LyricsLibrary(
-        look: const LyricsLook(versesPerSlide: '3'),
+        look: const LyricsLook().edited(versesPerSlide: '3'),
       );
-      expect(LyricsLibrary.fromJson(library.toJson()).look.versesPerSlide, '3');
+      expect(
+        LyricsLibrary.fromJson(library.toJson()).look.songs.versesPerSlide,
+        '3',
+      );
       expect(library.toBackupJson()['look']['versesPerSlide'], '3');
       final old = library.toBackupJson();
       (old['look'] as Map).remove('versesPerSlide');
-      expect(LyricsLibrary.fromJson(old).look.versesPerSlide, 'fill');
+      expect(LyricsLibrary.fromJson(old).look.songs.versesPerSlide, 'fill');
     });
   });
 

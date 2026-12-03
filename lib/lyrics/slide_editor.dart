@@ -594,8 +594,10 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
     speakerOnSlides: _sermon && _every,
   );
 
-  String get _mode => c.lyrics.look.versesPerSlide;
-  String get _cut => c.lyrics.look.cutMode;
+  /// Verses per slide, as the Bible look (the one look with the switch off)
+  /// says it: only Bible passages have verses.
+  String get _mode => c.lyrics.look.of(LookKind.bible).versesPerSlide;
+  String get _cut => c.lyrics.look.cutModeFor(_shown);
 
   List<List<LyricSlide>> _groups() => deckScreenGroups(_shown, _cut);
 
@@ -1269,17 +1271,19 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
 
   Json _fieldOf(LyricSlide s, String key) {
     final l = c.lyrics;
+    // In its own kind's look: a Bible passage slide in the Bible look.
+    final k = l.look.forSlide(_shown, s);
     return {
       'v': 1,
       'key': key,
       'kind': LyricsController.screenKind(_shown, s),
       ...s.toJson(),
-      'bg': s.bg ?? l.backgroundFor(LyricTarget.second),
-      'dim': l.look.dim,
-      'size': l.look.size,
-      'align': s.align ?? l.look.align,
+      'bg': s.bg ?? l.backgroundFor(LyricTarget.second, k),
+      'dim': k.dim,
+      'size': k.size,
+      'align': s.align ?? k.align,
       'motion': false,
-      'shadow': l.look.shadow,
+      'shadow': k.shadow,
     };
   }
 
@@ -2378,7 +2382,9 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
   List<Widget> _lookRows() {
     final colors = appColors(context);
     final s = _cur;
-    final app = c.lyrics.look;
+    // The Slides page's look for this slide's kind (a Bible passage slide
+    // follows the Bible look).
+    final app = c.lyrics.look.of(LyricsLook.kindOfDeckSlide(s));
     // What applies now: this slide's choice, else the item's, else the
     // Slides page's.
     final effective = _everySlide ? _look : s.look.over(_look);
@@ -2491,7 +2497,10 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
               null,
               'As on the Slides page',
               LyricBackground(
-                id: c.lyrics.backgroundFor(LyricTarget.second),
+                id: c.lyrics.backgroundFor(
+                  LyricTarget.second,
+                  c.lyrics.look.of(LyricsLook.kindOfDeckSlide(_cur)),
+                ),
                 moving: false,
               ),
               on: bg == null,

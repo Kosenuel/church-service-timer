@@ -14,6 +14,7 @@ import 'package:image/image.dart' as img;
 
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
+import '../support/look_edit.dart';
 
 class _Wire implements PairWire {
   @override
@@ -174,7 +175,7 @@ void main() {
       );
       await c.lyrics.loadPicture();
       await c.lyrics.setLook(
-        c.lyrics.look.copyWith(background: 'custom:abc', toStage: true),
+        c.lyrics.look.edited(background: 'custom:abc', toStage: true),
       );
       c.lyrics.show('amazing', 0);
       expect(c.lyrics.field(LyricTarget.second)!['bg'], 'custom:abc');
@@ -253,7 +254,7 @@ void main() {
       () async {
         final c = await ready(running: false);
         await c.lyrics.setLook(
-          c.lyrics.look.copyWith(
+          c.lyrics.look.edited(
             background: 'custom:abc',
             dim: 55,
             toStage: true,
@@ -263,9 +264,9 @@ void main() {
         expect(jsonDecode(raw)['schemaVersion'], 12);
         final back = importBackup(raw, c.now);
         expect(back.lyrics.byId('amazing')!.title, 'Amazing Grace');
-        expect(back.lyrics.look.dim, 55);
+        expect(back.lyrics.look.songs.dim, 55);
         expect(back.lyrics.look.toStage, isTrue);
-        expect(back.lyrics.look.background, lyricPictureStandIn);
+        expect(back.lyrics.look.songs.background, lyricPictureStandIn);
         final restored = await ready(running: false);
         await restored.lyrics.delete('amazing');
         expect(await restored.restoreBackup(back), isTrue);

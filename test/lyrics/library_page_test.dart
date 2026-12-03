@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show settle;
+import '../support/look_edit.dart';
 
 // Managing the Slides Library on the page: sort, tags, archived and expired
 // items, ticking rows and changing them together with Undo, the keys, song
@@ -171,7 +172,7 @@ Future<AppController> openLibrary(
         .savedAll([for (final i in library()) i.copyWith(updated: day(11, 1))])
         .withUsed({for (final e in used.entries) e.key: day(11, e.value)}),
   );
-  await c.lyrics.setLook(c.lyrics.look.copyWith(dim: 40));
+  await c.lyrics.setLook(c.lyrics.look.edited(dim: 40));
   if (running) {
     await c.act(
       'load',

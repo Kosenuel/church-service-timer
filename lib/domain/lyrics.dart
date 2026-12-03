@@ -1353,87 +1353,60 @@ bool lyricBackgroundKnown(String id, Set<String> photos) =>
     (id.startsWith('photo:') && photos.contains(id.substring(6))) ||
     (id.startsWith('custom:') && id.length > 7);
 
-/// How the slides look and where they go. Saved, and in backups.
-class LyricsLook {
-  final String background, size, align, motion;
+/// Which of the two looks something on the screens is drawn with, when the
+/// look is different for songs and Bible passages ([LyricsLook.perKind]).
+/// With the switch off both name the one look.
+enum LookKind {
+  /// Songs, and everything else with words that has not chosen its own:
+  /// announcements, sermon slides other than Bible passages, Standby and
+  /// Panic.
+  songs,
 
-  /// How many verses a slide of a Bible passage holds: `fill`, `1`, `2` or
-  /// `3` (see [versesPerSlideChoices]). One setting for the whole app.
-  final String versesPerSlide;
+  /// Bible passages: looked up, pasted, saved, and a Bible passage slide
+  /// in a sermon or an announcement.
+  bible,
+}
 
-  /// What the screens showing Slides show after Clear: a key of
-  /// [standbyChoices]. One setting for the whole app.
-  final String standby;
-
-  /// What Panic shows: a key of [panicChoices]. One setting for the whole
-  /// app, kept and backed up as [standby] is.
-  final String panic;
+/// The part of the look that can differ between songs and Bible passages:
+/// the background and what goes with it (Dim, Drop shadow), where the words
+/// sit (with the band's height, lines and how dark it is), the text size,
+/// Align, and Verses per slide (used only for Bible passages). Everything
+/// else is in [LyricsLook] once, for every kind.
+class KindLook {
+  final String background, size, align;
   final int dim;
 
   /// A soft drop shadow behind every word on the slides, so they stay
-  /// readable on bright or busy pictures. One setting for the whole app,
-  /// on unless turned off.
+  /// readable on bright or busy pictures. On unless turned off.
   final bool shadow;
-  final bool chip, toSecond, toWeb, toStage;
 
-  /// The picture the Picture standby (and Panic's Picture) shows: chosen
-  /// once, kept in the app's data folder and used every Sunday until it is
-  /// changed. Shown as it is, not dimmed and with no words over it.
-  final SlidePicture? standbyPicture;
-
-  /// The Standby picture's name, as the Standby section says it (the
-  /// picked file's name).
-  final String standbyPictureName;
-
-  /// The Standby video, when the file chosen for it is a video: its first
-  /// frame is [standbyPicture], which the screens that cannot play it
-  /// show. It plays on a loop, with no sound, until a slide goes up.
-  final SlideVideo? standbyVideo;
+  /// How many verses a slide of a Bible passage holds: `fill`, `1`, `2` or
+  /// `3` (see [versesPerSlideChoices]). Only Bible passages have verses, so
+  /// only the Bible look's (the one look's with the switch off) is used.
+  final String versesPerSlide;
 
   /// Where the words of songs and Bible passages sit: `full` (across the
-  /// screen) or `band` (a band at the bottom, see [BandShape]). One
-  /// setting for the whole app. Sermon and announcement layouts and
-  /// pictures are always full screen.
+  /// screen) or `band` (a band at the bottom, see [BandShape]). Sermon and
+  /// announcement layouts and pictures are always full screen.
   final String place;
 
-  /// The band's height (a key of [bandHeightChoices]) and lines, how dark
-  /// its panel is (0 to 100) and whether it is sent over plain green, for a
-  /// video mixer. Kept while the band is not in use.
+  /// The band's height (a key of [bandHeightChoices]) and lines, and how
+  /// dark its panel is (0 to 100). Kept while the band is not in use.
   final String bandHeight;
   final int bandLines, bandOpacity;
-  final bool bandOnGreen;
-  const LyricsLook({
+
+  const KindLook({
     this.background = 'mountain_dusk',
     this.place = 'full',
     this.bandHeight = 'third',
     this.bandLines = 3,
     this.bandOpacity = bandOpacityDefault,
-    this.bandOnGreen = false,
     this.dim = 70,
     this.size = 'm',
     this.align = 'center',
-    this.chip = true,
-    this.motion = 'gentle',
     this.versesPerSlide = 'fill',
-    this.standby = 'countdown',
-    this.panic = 'auto',
     this.shadow = true,
-    this.toSecond = true,
-    this.toWeb = true,
-    this.toStage = false,
-    this.standbyPicture,
-    this.standbyPictureName = '',
-    this.standbyVideo,
   });
-
-  /// Whether it uses a picture, which a version of the app from before
-  /// pictures would lose.
-  bool get usesPictures =>
-      standbyPicture != null || standby == 'picture' || panic == 'picture';
-
-  /// Whether the Standby screen is a video, which a version of the app
-  /// from before videos would lose.
-  bool get usesVideos => standbyVideo != null;
 
   /// Whether the words are in the bottom band, which a version of the app
   /// from before it would draw across the screen and, saving it again,
@@ -1443,74 +1416,46 @@ class LyricsLook {
   /// The band's shape (a quarter band holds two lines whatever was asked).
   BandShape get band => BandShape.of(bandHeight, bandLines);
 
-  /// The key every slide cut is made under: Verses per slide, with the
-  /// band's shape when the band is in use.
+  /// The key a slide cut is made under with this look: Verses per slide,
+  /// with the band's shape when the band is in use.
   String get cutMode => cutModeOf(versesPerSlide, usesBand ? band : null);
 
   bool get darkInk => lyricDarkInkBackgrounds.contains(background);
-  bool get moving => motion == 'gentle';
 
-  LyricsLook copyWith({
+  KindLook copyWith({
+    String? background,
     String? place,
     String? bandHeight,
     int? bandLines,
     int? bandOpacity,
-    bool? bandOnGreen,
-    String? background,
     int? dim,
     String? size,
     String? align,
-    bool? chip,
-    String? motion,
     String? versesPerSlide,
-    String? standby,
-    String? panic,
     bool? shadow,
-    bool? toSecond,
-    bool? toWeb,
-    bool? toStage,
-    SlidePicture? standbyPicture,
-    String? standbyPictureName,
-    bool clearStandbyPicture = false,
-    SlideVideo? standbyVideo,
-    bool clearStandbyVideo = false,
-  }) => LyricsLook(
+  }) => KindLook(
+    background: background ?? this.background,
     place: place ?? this.place,
     bandHeight: bandHeight ?? this.bandHeight,
     bandLines: bandLines ?? this.bandLines,
     bandOpacity: bandOpacity ?? this.bandOpacity,
-    bandOnGreen: bandOnGreen ?? this.bandOnGreen,
-    background: background ?? this.background,
     dim: dim ?? this.dim,
     size: size ?? this.size,
     align: align ?? this.align,
-    chip: chip ?? this.chip,
-    motion: motion ?? this.motion,
     versesPerSlide: versesPerSlide ?? this.versesPerSlide,
-    standby: standby ?? this.standby,
-    panic: panic ?? this.panic,
     shadow: shadow ?? this.shadow,
-    toSecond: toSecond ?? this.toSecond,
-    toWeb: toWeb ?? this.toWeb,
-    toStage: toStage ?? this.toStage,
-    standbyPicture: clearStandbyPicture
-        ? null
-        : standbyPicture ?? this.standbyPicture,
-    standbyPictureName: clearStandbyPicture
-        ? ''
-        : standbyPictureName ?? this.standbyPictureName,
-    standbyVideo: clearStandbyPicture || clearStandbyVideo
-        ? null
-        : standbyVideo ?? this.standbyVideo,
   );
 
-  Json toJson() => {
+  /// The fields as they are saved, in the order the look has always been
+  /// written; see [LyricsLook.toJson], which puts the shared ones between.
+  Json _head() => {
     'background': background,
     'dim': dim,
     'size': size,
     'align': align,
-    'chip': chip,
-    'motion': motion,
+  };
+
+  Json _tail() => {
     // Left out at the default, so a look that never changed it is saved
     // and backed up exactly as before.
     if (versesPerSlide != 'fill') 'versesPerSlide': versesPerSlide,
@@ -1519,31 +1464,21 @@ class LyricsLook {
     if (bandHeight != 'third') 'bandHeight': bandHeight,
     if (bandLines != 3) 'bandLines': bandLines,
     if (bandOpacity != bandOpacityDefault) 'bandOpacity': bandOpacity,
-    if (bandOnGreen) 'bandOnGreen': true,
-    if (standby != 'countdown') 'standby': standby,
-    if (panic != 'auto') 'panic': panic,
-    if (!shadow) 'shadow': false,
-    'second': toSecond,
-    'web': toWeb,
-    'stage': toStage,
-    if (standbyPicture != null) 'standbyPicture': standbyPicture!.toJson(),
-    if (standbyPicture != null && standbyPictureName.isNotEmpty)
-      'standbyPictureName': standbyPictureName,
-    // A video only with its first frame, which every other screen shows.
-    if (standbyPicture != null && standbyVideo != null)
-      'standbyVideo': standbyVideo!.toJson(),
   };
 
-  /// Reads a saved look; anything missing or unknown is the default.
-  factory LyricsLook.fromJson(Json? j) {
-    const d = LyricsLook();
+  Json toJson() => {..._head(), ..._tail(), if (!shadow) 'shadow': false};
+
+  /// Reads the fields of a saved look; anything missing or unknown is the
+  /// default.
+  factory KindLook.fromJson(Json? j) {
+    const d = KindLook();
     if (j == null) return d;
     T pick<T>(String key, T fallback, bool Function(T v) ok) {
       final v = j[key];
       return v is T && ok(v) ? v : fallback;
     }
 
-    return LyricsLook(
+    return KindLook(
       background: pick<String>(
         'background',
         d.background,
@@ -1564,12 +1499,6 @@ class LyricsLook {
         d.align,
         (v) => const {'center', 'left'}.contains(v),
       ),
-      chip: pick<bool>('chip', d.chip, (_) => true),
-      motion: pick<String>(
-        'motion',
-        d.motion,
-        (v) => const {'gentle', 'still'}.contains(v),
-      ),
       versesPerSlide: pick<String>(
         'versesPerSlide',
         d.versesPerSlide,
@@ -1587,10 +1516,261 @@ class LyricsLook {
         d.bandOpacity,
         (v) => v >= 0 && v <= 100,
       ),
+      shadow: pick<bool>('shadow', d.shadow, (_) => true),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is KindLook && jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+}
+
+/// How the slides look and where they go. Saved, and in backups.
+///
+/// The part that can differ between songs and Bible passages is a
+/// [KindLook]: [songs] is the one look, used for everything while
+/// [perKind] is off, and [bible] the Bible passages' while it is on. What is
+/// drawn with which is decided in one place, [forSlide] (and [cutModeFor]
+/// for how an item is cut into slides); nothing reads [songs] or [bible] to
+/// draw or cut a slide. The rest is shared: Motion, the countdown in the
+/// corner, plain green behind the band, Standby, Panic and where slides go.
+class LyricsLook {
+  /// The look of songs and everything else with words, and with [perKind]
+  /// off the one look of everything.
+  final KindLook songs;
+
+  /// The Bible passages' look, made when [perKind] is first turned on (a
+  /// copy of [songs], so nothing on the screens changes) and kept, unused,
+  /// while it is off again. Null until then.
+  final KindLook? bible;
+
+  /// Different for songs and Bible passages: Bible passages are drawn and
+  /// cut with [bible]. Off by default, so one look is used for everything,
+  /// as before.
+  final bool perKind;
+
+  final String motion;
+
+  /// What the screens showing Slides show after Clear: a key of
+  /// [standbyChoices]. One setting for the whole app.
+  final String standby;
+
+  /// What Panic shows: a key of [panicChoices]. One setting for the whole
+  /// app, kept and backed up as [standby] is.
+  final String panic;
+  final bool chip, toSecond, toWeb, toStage;
+
+  /// Whether the band is sent over plain green, for a video mixer: how the
+  /// mixer is wired, so the same for every kind.
+  final bool bandOnGreen;
+
+  /// The picture the Picture standby (and Panic's Picture) shows: chosen
+  /// once, kept in the app's data folder and used every Sunday until it is
+  /// changed. Shown as it is, not dimmed and with no words over it.
+  final SlidePicture? standbyPicture;
+
+  /// The Standby picture's name, as the Standby section says it (the
+  /// picked file's name).
+  final String standbyPictureName;
+
+  /// The Standby video, when the file chosen for it is a video: its first
+  /// frame is [standbyPicture], which the screens that cannot play it
+  /// show. It plays on a loop, with no sound, until a slide goes up.
+  final SlideVideo? standbyVideo;
+
+  const LyricsLook({
+    this.songs = const KindLook(),
+    this.bible,
+    this.perKind = false,
+    this.bandOnGreen = false,
+    this.chip = true,
+    this.motion = 'gentle',
+    this.standby = 'countdown',
+    this.panic = 'auto',
+    this.toSecond = true,
+    this.toWeb = true,
+    this.toStage = false,
+    this.standbyPicture,
+    this.standbyPictureName = '',
+    this.standbyVideo,
+  });
+
+  // ---- Which look ------------------------------------------------------------
+
+  /// The look [kind] is drawn with: with [perKind] off, the one look.
+  KindLook of(LookKind kind) =>
+      perKind && kind == LookKind.bible ? bible ?? songs : songs;
+
+  /// Which look [slide] of [item] is drawn with: a Bible passage, or a
+  /// Bible passage slide of a sermon or an announcement, with the Bible
+  /// look; everything else with words with the Songs look (an announcement
+  /// or sermon slide's own choices still win over it, see
+  /// [LyricSlide.bg]). With no item, the Songs look: Standby, Panic, Black.
+  static LookKind kindOf(LyricItem? item, [LyricSlide? slide]) =>
+      item?.kind == 'scripture' || slide?.kind == 'scripture'
+      ? LookKind.bible
+      : LookKind.songs;
+
+  /// Which look a slide made in the slide editor is drawn with: a Bible
+  /// passage slide the Bible look, every other layout the Songs look (the
+  /// same as [kindOf] for the slides it puts on the screens).
+  static LookKind kindOfDeckSlide(DeckSlide s) =>
+      s.layout == 'verse' ? LookKind.bible : LookKind.songs;
+
+  /// The look [slide] of [item] is drawn with: the one resolver every
+  /// screen, preview and editor uses.
+  KindLook forSlide(LyricItem? item, [LyricSlide? slide]) =>
+      of(kindOf(item, slide));
+
+  /// The key [item]'s slides are cut under. A Bible passage, and a sermon
+  /// or an announcement of slides (whose Bible passage slides are the only
+  /// ones a mode cuts), follow the Bible look; songs and everything else
+  /// the Songs look. So a change to the Bible look never cuts a song again.
+  String cutModeFor(LyricItem item) => of(
+    item.kind == 'scripture' || item.isDeck ? LookKind.bible : LookKind.songs,
+  ).cutMode;
+
+  /// The looks in use: the one look, or both.
+  Iterable<KindLook> get inUse => [songs, if (perKind && bible != null) bible!];
+
+  /// Whether a look in use puts words in the bottom band, which a version
+  /// of the app from before it would draw across the screen and, saving it
+  /// again, lose.
+  bool get usesBand => inUse.any((k) => k.usesBand);
+
+  /// Whether the looks differ by kind, which a version of the app from
+  /// before it would lose, drawing every passage with the Songs look.
+  bool get usesPerKind => perKind;
+
+  /// Every background a look in use names (for the screens that fetch
+  /// Your picture by its name).
+  Set<String> get backgrounds => {for (final k in inUse) k.background};
+
+  /// With [next] as [kind]'s look. With [perKind] off the one look is
+  /// changed, whichever [kind] is.
+  LyricsLook withKind(LookKind kind, KindLook next) =>
+      perKind && kind == LookKind.bible
+      ? copyWith(bible: next)
+      : copyWith(songs: next);
+
+  /// With the switch on or off. Turned on for the first time, the Bible look
+  /// starts as a copy of the look there is, so nothing on the screens
+  /// changes; turned off, the Bible look is kept for next time.
+  LyricsLook withPerKind(bool on) =>
+      copyWith(perKind: on, bible: on ? bible ?? songs : bible);
+
+  bool get moving => motion == 'gentle';
+
+  /// Whether it uses a picture, which a version of the app from before
+  /// pictures would lose.
+  bool get usesPictures =>
+      standbyPicture != null || standby == 'picture' || panic == 'picture';
+
+  /// Whether the Standby screen is a video, which a version of the app
+  /// from before videos would lose.
+  bool get usesVideos => standbyVideo != null;
+
+  LyricsLook copyWith({
+    KindLook? songs,
+    KindLook? bible,
+    bool? perKind,
+    bool? bandOnGreen,
+    bool? chip,
+    String? motion,
+    String? standby,
+    String? panic,
+    bool? toSecond,
+    bool? toWeb,
+    bool? toStage,
+    SlidePicture? standbyPicture,
+    String? standbyPictureName,
+    bool clearStandbyPicture = false,
+    SlideVideo? standbyVideo,
+    bool clearStandbyVideo = false,
+  }) => LyricsLook(
+    songs: songs ?? this.songs,
+    bible: bible ?? this.bible,
+    perKind: perKind ?? this.perKind,
+    bandOnGreen: bandOnGreen ?? this.bandOnGreen,
+    chip: chip ?? this.chip,
+    motion: motion ?? this.motion,
+    standby: standby ?? this.standby,
+    panic: panic ?? this.panic,
+    toSecond: toSecond ?? this.toSecond,
+    toWeb: toWeb ?? this.toWeb,
+    toStage: toStage ?? this.toStage,
+    standbyPicture: clearStandbyPicture
+        ? null
+        : standbyPicture ?? this.standbyPicture,
+    standbyPictureName: clearStandbyPicture
+        ? ''
+        : standbyPictureName ?? this.standbyPictureName,
+    standbyVideo: clearStandbyPicture || clearStandbyVideo
+        ? null
+        : standbyVideo ?? this.standbyVideo,
+  );
+
+  /// The Songs look's fields at the top level, where the one look has
+  /// always been saved, so a look that never used the switch is saved and
+  /// backed up exactly as before and an earlier version reads it; the Bible
+  /// look under `bible` (kept while the switch is off), and `perKind` only
+  /// while it is on.
+  Json toJson() => {
+    ...songs._head(),
+    'chip': chip,
+    'motion': motion,
+    ...songs._tail(),
+    if (bandOnGreen) 'bandOnGreen': true,
+    if (standby != 'countdown') 'standby': standby,
+    if (panic != 'auto') 'panic': panic,
+    if (!songs.shadow) 'shadow': false,
+    'second': toSecond,
+    'web': toWeb,
+    'stage': toStage,
+    if (standbyPicture != null) 'standbyPicture': standbyPicture!.toJson(),
+    if (standbyPicture != null && standbyPictureName.isNotEmpty)
+      'standbyPictureName': standbyPictureName,
+    // A video only with its first frame, which every other screen shows.
+    if (standbyPicture != null && standbyVideo != null)
+      'standbyVideo': standbyVideo!.toJson(),
+    if (perKind) 'perKind': true,
+    if (bible != null) 'bible': bible!.toJson(),
+  };
+
+  /// Reads a saved look; anything missing or unknown is the default.
+  factory LyricsLook.fromJson(Json? j) {
+    const d = LyricsLook();
+    if (j == null) return d;
+    T pick<T>(String key, T fallback, bool Function(T v) ok) {
+      final v = j[key];
+      return v is T && ok(v) ? v : fallback;
+    }
+
+    final songs = KindLook.fromJson(j);
+    final saved = j['bible'];
+    final perKind = j['perKind'] == true;
+    return LyricsLook(
+      songs: songs,
+      // Switched on with no Bible look saved (written by hand): a copy, as
+      // turning it on makes.
+      bible: saved is Map
+          ? KindLook.fromJson(Map<String, dynamic>.from(saved))
+          : perKind
+          ? songs
+          : null,
+      perKind: perKind,
+      chip: pick<bool>('chip', d.chip, (_) => true),
+      motion: pick<String>(
+        'motion',
+        d.motion,
+        (v) => const {'gentle', 'still'}.contains(v),
+      ),
       bandOnGreen: pick<bool>('bandOnGreen', d.bandOnGreen, (_) => true),
       standby: pick<String>('standby', d.standby, standbyChoices.containsKey),
       panic: pick<String>('panic', d.panic, panicChoices.containsKey),
-      shadow: pick<bool>('shadow', d.shadow, (_) => true),
       toSecond: pick<bool>('second', d.toSecond, (_) => true),
       toWeb: pick<bool>('web', d.toWeb, (_) => true),
       toStage: pick<bool>('stage', d.toStage, (_) => true),
@@ -1794,8 +1974,18 @@ class LyricsLibrary {
   /// restored look that named it shows Midnight.
   Json toBackupJson() {
     final j = toJson();
-    if (look.background.startsWith('custom:')) {
-      j['look'] = look.copyWith(background: lyricPictureStandIn).toJson();
+    KindLook away(KindLook k) => k.background.startsWith('custom:')
+        ? k.copyWith(background: lyricPictureStandIn)
+        : k;
+    final bible = look.bible;
+    if (look.songs.background.startsWith('custom:') ||
+        (bible?.background.startsWith('custom:') ?? false)) {
+      j['look'] = look
+          .copyWith(
+            songs: away(look.songs),
+            bible: bible == null ? null : away(bible),
+          )
+          .toJson();
     }
     return j;
   }

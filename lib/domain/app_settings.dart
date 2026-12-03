@@ -384,8 +384,11 @@ String exportBackup(
   // Stored songs and the screen look, only when there are songs, so plain
   // backups stay readable by earlier versions. Your picture stays here.
   // The band is carried with the look even in an empty library, so a restore
-  // does not put the words back across the screen.
-  if (!state.lyrics.isEmpty || state.lyrics.look.usesBand) {
+  // does not put the words back across the screen; so is a look for each
+  // kind, so a restore does not draw passages with the Songs look.
+  if (!state.lyrics.isEmpty ||
+      state.lyrics.look.usesBand ||
+      state.lyrics.look.usesPerKind) {
     data['lyrics'] = state.lyrics.toBackupJson();
   }
   // The pictures the library and the Standby picture show, as base64, by
@@ -438,6 +441,8 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
+    // Version 23 only while the look is different for songs and Bible
+    // passages (22 is another feature's, built alongside).
     // Version 21 only while the words of verses are in the bottom band.
     // Version 20 only when the library plays videos (0.41); the videos
     // themselves never travel, only their first frames. A backup with
@@ -456,7 +461,9 @@ String exportBackup(
     // by choice has to say it is not older. Version 13 only with scenes, 12 only with stored songs, 11 only with saved looks, 10 only with a church logo, 9 only with program history or a
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
-    'schemaVersion': state.lyrics.look.usesBand
+    'schemaVersion': state.lyrics.look.usesPerKind
+        ? 23
+        : state.lyrics.look.usesBand
         ? 21
         : state.lyrics.usesVideos
         ? 20
@@ -523,6 +530,34 @@ String exportBackup(
   );
 }
 
+/// The backup schema versions this version reads; a newer one is refused.
+/// 22 is another feature's, built alongside this one's 23.
+const backupSchemaVersions = {
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+};
+
 AppState importBackup(String raw, Stamp now) {
   require(
     utf8.encode(raw).length <= backupLimitBytes,
@@ -539,29 +574,7 @@ AppState importBackup(String raw, Stamp now) {
     }, 'Backup');
     require(
       envelope['type'] == 'church-service-timer-backup' &&
-          {
-            1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12,
-            13,
-            14,
-            15,
-            16,
-            17,
-            18,
-            19,
-            20,
-            21,
-          }.contains(envelope['schemaVersion']),
+          backupSchemaVersions.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );
     final data = Map<String, dynamic>.from(envelope['data']);

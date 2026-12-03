@@ -576,7 +576,7 @@ class _ChooseDialogState extends State<_ChooseDialog> {
       for (final e in plan.items)
         if (e.number != widget.entry.number && e.itemId != null) e.itemId!,
     };
-    final mode = widget.app.lyrics.look.cutMode;
+    final look = widget.app.lyrics.look;
     final kinds = planKindName(_kind).toLowerCase();
     return ListenableBuilder(
       listenable: _search,
@@ -635,7 +635,7 @@ class _ChooseDialogState extends State<_ChooseDialog> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   subtitle: Text(
-                                    i.summaryFor(mode),
+                                    i.summaryFor(look.cutModeFor(i)),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
