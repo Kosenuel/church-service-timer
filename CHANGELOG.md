@@ -51,6 +51,20 @@ Newest first. Each release links to its full guide in `docs/history/`. Dates are
 - **A backup with sermons needs this version or later.** Once you save a sermon, or an announcement of slides, this phone or PC's saved data, its backups and Library files are marked as newer: an older version of the app refuses them and changes nothing. Sets you already had, and announcements of one plain slide, do not mark anything newer.
 - **The Screens page now starts with three groups: Church Auditorium, Stage Screens and Web Screens.** After you update, your **Stage** group is called **Stage Screens** (phones and tablets still join it when you pair them), and a new **Web Screens** group is added after it. Web screens, meaning browsers that are open or that remember a group, move out of Church Auditorium into Web Screens, and a browser opened from the plain web address joins Web Screens from now on (**New web screens** in Screens points at it). A web link for a particular group still puts the browser in that group. Web Screens starts showing what Church Auditorium shows, with **Shows cues** off. Groups you added yourself keep their names and follow after the three, and a group you had already renamed keeps your name. If you deleted Stage, it is not brought back, and web screens you had already moved to a group of your own stay there. Your scenes, programs and quick message groups carry on working. A scene saved before this leaves Web Screens as it is; save it again to include it. Browsers that are already open need a reload to join Web Screens. This changes the saved settings, so an earlier version of the app will not open them, and the Slides page now reads **2 groups** where it said **Church Auditorium**, because web screens are a group of their own.
 
+## 0.41.0-beta.3, 3/December/2026
+
+A third test version of 0.41, with the fixes from your beta.2 feedback. Please try these on the PC and phone:
+
+- **The Save button.** Open a song, an announcement, a sermon and a picture. **Save** is grey until you change something, then bright with "Unsaved changes" beside it. Type something and undo it: it should go grey again. Try **Ctrl+S**. Change something and press Back: you should be asked **Save, Discard or Keep editing**.
+- **Swiping the Library tabs on the phone.** Swipe the Library list left and right. Say if it gets in the way of scrolling up and down, or feels slow or jumpy. This has only been tried with simulated finger drags.
+- **The Library tab row on the PC.** Look for the small arrow where tabs are hidden, roll the mouse wheel over the tab row, and try **Ctrl+Tab**.
+- **Right-click.** Right-click a Library row and a row of Today's plan: the row's menu should open under the pointer.
+- **The Dim and Band opacity bars.** Drag them: they should follow the pointer smoothly and stay where you let go.
+- **Panic's picture or video.** Hold **Panic**, choose **Picture or video**, and use **Choose a file…** right there.
+- **+ Picture or video.** The add button now says it takes a video where there is room.
+
+The full notes for these are under **Unreleased** above and move into 0.41.0.
+
 ## 0.41.0-beta.2, 2/December/2026
 
 A second test version of 0.41. It adds the bottom band and videos. Please try these on the PC and phone:
