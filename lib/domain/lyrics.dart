@@ -1585,7 +1585,7 @@ class LyricsLook {
       bandOpacity: pick<int>(
         'bandOpacity',
         d.bandOpacity,
-        (v) => v >= 0 && v <= 100 && v % bandOpacityStep == 0,
+        (v) => v >= 0 && v <= 100,
       ),
       bandOnGreen: pick<bool>('bandOnGreen', d.bandOnGreen, (_) => true),
       standby: pick<String>('standby', d.standby, standbyChoices.containsKey),

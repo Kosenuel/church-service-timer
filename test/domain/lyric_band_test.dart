@@ -78,9 +78,11 @@ void main() {
         'place': 'sideways',
         'bandHeight': 'half',
         'bandLines': 7,
-        'bandOpacity': 33,
+        'bandOpacity': 133,
         'bandOnGreen': 'yes',
       });
+      // Any whole percent from 0 to 100 is kept (the slider moves by 1%).
+      expect(LyricsLook.fromJson({'bandOpacity': 33}).bandOpacity, 33);
       expect(odd.place, 'full');
       expect(odd.bandHeight, 'third');
       expect(odd.bandLines, 3);
