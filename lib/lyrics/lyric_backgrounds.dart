@@ -61,7 +61,69 @@ class _LyricBackgroundState extends State<LyricBackground>
     duration: const Duration(hours: 1),
   );
 
-  String get _motion => lyricMotionOf(widget.id);
+  String get _motion => lyricMotionOf(_shown);
+
+  /// The background on the screen while the next one's picture is read:
+  /// a change of background (a passage after a song, with a look for each)
+  /// keeps the last one up until the new picture can be drawn, rather than
+  /// a dark frame or two between them. A picture read before is in Flutter's
+  /// image cache and comes at once, so nothing is held or read again.
+  String? _held;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  String get _shown => _held ?? widget.id;
+
+  /// The picture [id] is drawn from, or null for a drawn design.
+  ImageProvider? _imageOf(String id) {
+    if (id.startsWith('photo:')) {
+      final photo = lyricPhotoById(id.substring(6));
+      return photo == null ? null : AssetImage(photo.asset);
+    }
+    if (id.startsWith('custom:')) {
+      final path = widget.picture;
+      if (path != null && File(path).existsSync()) return FileImage(File(path));
+      if (LyricPictureSource.bytes != null) {
+        return MemoryImage(LyricPictureSource.bytes!);
+      }
+    }
+    return null;
+  }
+
+  void _stopWaiting() {
+    final stream = _stream, listener = _listener;
+    if (stream != null && listener != null) stream.removeListener(listener);
+    _stream = null;
+    _listener = null;
+  }
+
+  /// Keeps [previous] up until [LyricBackground.id]'s picture is ready.
+  void _waitFor(String previous) {
+    _stopWaiting();
+    _held = null;
+    final image = _imageOf(widget.id);
+    if (image == null) return;
+    var waiting = true;
+    void ready() {
+      if (!waiting) return;
+      waiting = false;
+      _stopWaiting();
+      if (_held != null && mounted) setState(() => _held = null);
+      _held = null;
+    }
+
+    final stream = image.resolve(createLocalImageConfiguration(context));
+    final listener = ImageStreamListener(
+      (_, _) => ready(),
+      // A picture that cannot be read shows its stand-in, as before.
+      onError: (_, _) => ready(),
+    );
+    _stream = stream;
+    _listener = listener;
+    // A picture in the cache answers here, at once: nothing to hold.
+    stream.addListener(listener);
+    if (waiting) _held = previous;
+  }
 
   void _follow() {
     final move = widget.moving && _motion.isNotEmpty;
@@ -81,29 +143,20 @@ class _LyricBackgroundState extends State<LyricBackground>
   @override
   void didUpdateWidget(LyricBackground old) {
     super.didUpdateWidget(old);
+    if (old.id != widget.id) _waitFor(_held ?? old.id);
     _follow();
   }
 
   @override
   void dispose() {
+    _stopWaiting();
     _clock.dispose();
     super.dispose();
   }
 
   Widget _base() {
-    final id = widget.id;
-    ImageProvider? image;
-    if (id.startsWith('photo:')) {
-      final photo = lyricPhotoById(id.substring(6));
-      if (photo != null) image = AssetImage(photo.asset);
-    } else if (id.startsWith('custom:')) {
-      final path = widget.picture;
-      if (path != null && File(path).existsSync()) {
-        image = FileImage(File(path));
-      } else if (LyricPictureSource.bytes != null) {
-        image = MemoryImage(LyricPictureSource.bytes!);
-      }
-    }
+    final id = _shown;
+    final image = _imageOf(id);
     if (image != null) {
       return Image(
         image: image,

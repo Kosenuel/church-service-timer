@@ -1185,21 +1185,33 @@ function lyDraw(canvas, id) {
   else if (id === 'linen') { ctx.fillStyle = '#efe9dc'; ctx.fillRect(0, 0, w, h); const step = Math.max(3, w / 640); ctx.fillStyle = 'rgba(0,0,0,.035)'; for (let y = 0; y < h; y += step) ctx.fillRect(0, y, w, step / 3); for (let x = 0; x < w; x += step) ctx.fillRect(x, 0, step / 3, h); }
 }
 const LY_DRAWN = ['black', 'midnight', 'aurora', 'sunrise', 'mountain_dusk', 'starry_night', 'candlelight', 'ocean', 'forest_mist', 'stained_glass', 'royal_velvet', 'linen'];
+// Each background is made once for a size and kept (the last four), so going
+// from a song's background to a passage's and back draws or fetches nothing
+// again; a new picture is put up only once it is here, the last one staying
+// until then, so nothing flashes between them.
+const lyBgMade = new Map();
 function lyBackground(bg) {
   const layer = $('lyrBg'); const w = window.innerWidth, h = window.innerHeight;
   const key = bg + '|' + w + '|' + h;
   if (layer.dataset.key === key) return;
-  layer.dataset.key = key; clear(layer);
-  if (bg.startsWith('photo:') || bg.startsWith('custom:')) {
-    const img = el('img'); img.alt = '';
-    img.src = bg.startsWith('photo:') ? '/lyrics/photo?id=' + encodeURIComponent(bg.slice(6)) + '&token=' + encodeURIComponent(token) : '/lyrics/picture?name=' + encodeURIComponent(bg.slice(7)) + '&token=' + encodeURIComponent(token);
+  layer.dataset.key = key;
+  let made = lyBgMade.get(key);
+  if (made) lyBgMade.delete(key);
+  else if (bg.startsWith('photo:') || bg.startsWith('custom:')) {
+    made = el('img'); made.alt = '';
+    made.src = bg.startsWith('photo:') ? '/lyrics/photo?id=' + encodeURIComponent(bg.slice(6)) + '&token=' + encodeURIComponent(token) : '/lyrics/picture?name=' + encodeURIComponent(bg.slice(7)) + '&token=' + encodeURIComponent(token);
     // A picture the host cannot send shows Midnight.
-    img.onerror = () => { layer.dataset.key = ''; lyBackground('midnight'); };
-    layer.append(img); return;
+    made.onerror = () => { lyBgMade.delete(key); if (layer.dataset.key === key) { layer.dataset.key = ''; lyBackground('midnight'); } };
+  } else {
+    made = el('canvas'); const scale = Math.min(window.devicePixelRatio || 1, 1920 / Math.max(1, w));
+    made.width = Math.round(w * scale); made.height = Math.round(h * scale);
+    lyDraw(made, LY_DRAWN.includes(bg) ? bg : 'midnight');
   }
-  const canvas = el('canvas'); const scale = Math.min(window.devicePixelRatio || 1, 1920 / Math.max(1, w));
-  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
-  layer.append(canvas); lyDraw(canvas, LY_DRAWN.includes(bg) ? bg : 'midnight');
+  lyBgMade.set(key, made);
+  if (lyBgMade.size > 4) lyBgMade.delete(lyBgMade.keys().next().value);
+  const show = () => { if (layer.dataset.key === key && made.parentNode !== layer) { clear(layer); layer.append(made); } };
+  if (made.tagName === 'IMG' && !made.complete && layer.firstChild) { made.addEventListener('load', show, { once: true }); return; }
+  show();
 }
 function lyParticles(kind) {
   const fx = $('lyrFx'); if (fx.dataset.k === kind) return;
