@@ -184,10 +184,7 @@ void main() {
         'n': 0,
       });
       // The second screen's own picture, as the stage window is fed it.
-      expect(
-        c.stageWindowSnapshot()['lyrics']['vid']['id'],
-        added.video.id,
-      );
+      expect(c.stageWindowSnapshot()['lyrics']['vid']['id'], added.video.id);
       for (final target in [LyricTarget.web, LyricTarget.stage]) {
         final f = c.lyrics.field(target)!;
         expect(f.containsKey('vid'), isFalse, reason: '$target');
@@ -395,8 +392,9 @@ void main() {
       final c = (await t.runAsync(() async {
         final c = await open();
         await addSunrise(c);
-        // A screen that plays counts by the computer's clock.
-        c.lyrics.videoClock = () => DateTime.now().millisecondsSinceEpoch;
+        // The host and the screen count by one clock, held still so a
+        // busy machine does not move it.
+        c.lyrics.videoClock = StageVideo.clock = () => 1764460800000;
         c.lyrics.show('sun', 0);
         return c;
       }))!;
@@ -425,8 +423,9 @@ void main() {
       final c = (await t.runAsync(() async {
         final c = await open(port);
         await addSunrise(c);
-        // A screen that plays counts by the computer's clock.
-        c.lyrics.videoClock = () => DateTime.now().millisecondsSinceEpoch;
+        // The host and the screen count by one clock, held still so a
+        // busy machine does not move it.
+        c.lyrics.videoClock = StageVideo.clock = () => 1764460800000;
         c.lyrics.show('sun', 0);
         return c;
       }))!;
@@ -473,8 +472,9 @@ void main() {
       final c = (await t.runAsync(() async {
         final c = await open();
         await addSunrise(c);
-        // A screen that plays counts by the computer's clock.
-        c.lyrics.videoClock = () => DateTime.now().millisecondsSinceEpoch;
+        // The host and the screen count by one clock, held still so a
+        // busy machine does not move it.
+        c.lyrics.videoClock = StageVideo.clock = () => 1764460800000;
         c.lyrics.show('sun', 0);
         return c;
       }))!;
@@ -517,12 +517,14 @@ void main() {
     testWidgets('a screen opened during the video starts where the host is; '
         'one that cannot play keeps the first frame', (t) async {
       useFakePlayers();
-      final now = DateTime.now().millisecondsSinceEpoch;
+      // The host and the screen count by one clock, held still here, so
+      // how long the test takes on a busy machine does not move it.
+      const now = 1764460800000;
+      StageVideo.clock = () => now;
       final c = (await t.runAsync(() async {
         final c = await open();
         await addSunrise(c);
-        // A screen that plays counts by the computer's clock.
-        c.lyrics.videoClock = () => DateTime.now().millisecondsSinceEpoch;
+        c.lyrics.videoClock = () => now;
         c.lyrics.show('sun', 0);
         return c;
       }))!;
@@ -536,7 +538,7 @@ void main() {
       final seek = openedPlayers.single.calls.firstWhere(
         (s) => s.startsWith('seek'),
       );
-      expect(int.parse(seek.split(' ').last), inInclusiveRange(7900, 9000));
+      expect(seek, 'seek 8000');
       // Ended before the screen opened: its last frame, not playing.
       await t.pumpWidget(const SizedBox());
       openedPlayers.clear();

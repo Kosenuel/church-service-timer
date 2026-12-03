@@ -309,24 +309,20 @@ class _PictureCropControlsState extends State<PictureCropControls> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              OutlinedButton.icon(
+              _turnButton(
                 key: const ValueKey('picture-rotate-left'),
+                tooltip: 'Turn a quarter left',
+                icon: Icons.rotate_90_degrees_ccw,
+                label: 'Left',
                 onPressed: _on ? () => _turn(-1) : null,
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                icon: const Icon(Icons.rotate_left, size: 18),
-                label: const Text('Left'),
               ),
               const SizedBox(width: 8),
-              OutlinedButton.icon(
+              _turnButton(
                 key: const ValueKey('picture-rotate-right'),
+                tooltip: 'Turn a quarter right',
+                icon: Icons.rotate_90_degrees_cw,
+                label: 'Right',
                 onPressed: _on ? () => _turn(1) : null,
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                icon: const Icon(Icons.rotate_right, size: 18),
-                label: const Text('Right'),
               ),
             ],
           ),
@@ -374,6 +370,31 @@ class _PictureCropControlsState extends State<PictureCropControls> {
       ],
     );
   }
+
+  /// A Rotate button: as tall as the Crop shapes under it, so the two
+  /// rows read as one group, its arrow turning the way it turns.
+  Widget _turnButton({
+    required Key key,
+    required String tooltip,
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+  }) => Tooltip(
+    message: tooltip,
+    child: OutlinedButton.icon(
+      key: key,
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        // Compact takes 8 off: 32 tall, as the segmented Crop shapes are,
+        // in the same 40 of room for a finger.
+        visualDensity: VisualDensity.compact,
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+      ),
+      icon: Icon(icon, size: 18),
+      label: Text(label),
+    ),
+  );
 
   /// A name on the left and its control on the right, as Shape on the
   /// screens lays out its rows; the control goes under the name where

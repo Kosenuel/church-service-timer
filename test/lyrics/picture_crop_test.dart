@@ -4,6 +4,7 @@ import 'package:church_service_timer/lyrics/picture_crop.dart';
 import 'package:church_service_timer/lyrics/picture_editor.dart';
 import 'package:church_service_timer/shared/finish_paint.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,6 +70,17 @@ void main() {
       await t.pump();
       await letPicturesDecode(t);
       await bring(t, find.byKey(k('picture-crop')));
+      // The Rotate and Crop rows read as one group: as tall as each other,
+      // ending at the same edge; each turn has its own arrow and words.
+      final left = t.getRect(find.byKey(k('picture-rotate-left')));
+      final right = t.getRect(find.byKey(k('picture-rotate-right')));
+      final shapes = t.getRect(find.byKey(k('picture-crop-shape')));
+      expect(left.height, closeTo(shapes.height, 1));
+      expect(right.right, closeTo(shapes.right, 1));
+      expect(find.byIcon(Icons.rotate_90_degrees_ccw), findsOneWidget);
+      expect(find.byIcon(Icons.rotate_90_degrees_cw), findsOneWidget);
+      expect(find.byTooltip('Turn a quarter left'), findsOneWidget);
+      expect(find.byTooltip('Turn a quarter right'), findsOneWidget);
       expect(t.takeException(), isNull);
       await expectLater(
         find.byType(PictureEditorPage),

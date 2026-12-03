@@ -46,6 +46,12 @@ class StageVideo {
   /// null in tests, where a screen shows the video's first frame.
   static StageVideoOpener? opener;
 
+  /// The clock a playing screen works out its place by: the computer's
+  /// own, to the millisecond, which the host counts by too (it is the same
+  /// computer). Tests set it.
+  static int Function() clock = _wall;
+  static int _wall() => DateTime.now().millisecondsSinceEpoch;
+
   /// The screen playing a video now. One video at a time: a second one
   /// (a video Standby waiting while a video slide fades out) shows its
   /// first frame, still, until the first lets go.
@@ -122,7 +128,7 @@ class _StageVideoViewState extends State<StageVideoView> {
   /// put at the very end may show black.
   static int _lastFrame(StageVid v) => math.max(0, v.ms - 200);
 
-  int get _now => DateTime.now().millisecondsSinceEpoch;
+  int get _now => StageVideo.clock();
 
   @override
   void initState() {

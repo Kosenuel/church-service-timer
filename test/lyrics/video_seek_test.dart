@@ -133,10 +133,12 @@ void main() {
 
     Future<LyricsController> playing(WidgetTester t) async {
       useFakePlayers();
+      // The host and the screen count by one clock, held still here.
+      StageVideo.clock = () => 1764460800000;
       final c = (await t.runAsync(() async {
         final c = await open();
         await addSunrise(c);
-        c.lyrics.videoClock = () => DateTime.now().millisecondsSinceEpoch;
+        c.lyrics.videoClock = StageVideo.clock;
         c.lyrics.show('sun', 0);
         return c;
       }))!;
@@ -155,8 +157,7 @@ void main() {
       l.seekVideo(12000);
       await t.pumpWidget(screen(slide(l)));
       await t.pump();
-      expect(p.calls.first, startsWith('seek '));
-      expect(int.parse(p.calls.first.split(' ').last), closeTo(12000, 300));
+      expect(p.calls.first, 'seek 12000');
       expect(p.calls.last, 'play');
       p.calls.clear();
       l.pauseVideo();
@@ -203,7 +204,7 @@ void main() {
       await t.pump();
       final q = openedPlayers.single;
       final seek = q.calls.firstWhere((s) => s.startsWith('seek'));
-      expect(int.parse(seek.split(' ').last), inInclusiveRange(600, 1200));
+      expect(seek, 'seek 600');
       expect(q.calls.last, 'play');
     });
   });
