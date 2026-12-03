@@ -118,6 +118,10 @@ class _StageVideoViewState extends State<StageVideoView> {
   StageVideoPlayer? _player;
   bool _failed = false, _waiting = false;
 
+  /// A moment before the end of [v], which is its last frame: a player
+  /// put at the very end may show black.
+  static int _lastFrame(StageVid v) => math.max(0, v.ms - 200);
+
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
   @override
@@ -175,10 +179,11 @@ class _StageVideoViewState extends State<StageVideoView> {
     // Opened during the video (the second screen opened late): where the
     // host is. At its end, a moment before it, which is its last frame. A
     // video just put up starts at its start, though opening it took a
-    // moment: the first second is not skipped.
+    // moment: the first second is not skipped. One the operator has paused
+    // or moved (`at` past the start) is put exactly where it is.
     if (place.ended) {
-      await player.seek(math.max(0, v.ms - 200));
-    } else if (place.at > _late) {
+      await player.seek(_lastFrame(v));
+    } else if (place.at > _late || (v.at > 0 && place.at > 0)) {
       await player.seek(place.at);
     }
     if (v.play && !place.ended) await player.play();
@@ -203,11 +208,17 @@ class _StageVideoViewState extends State<StageVideoView> {
     if (a.play == b.play && a.at == b.at && a.t == b.t) return;
     final place = stageVidPlace(b, _now);
     unawaited(() async {
-      if (!b.play) {
+      if (place.ended) {
+        // Moved to its end, or paused there: its last frame, still.
         await player.pause();
-        // Paused where the operator's time says, unless it is the end.
-        if (!place.ended) await player.seek(place.at);
-      } else if (!place.ended) {
+        await player.seek(_lastFrame(b));
+      } else if (!b.play) {
+        // Paused, or moved while paused: still, where the operator's time
+        // says.
+        await player.pause();
+        await player.seek(place.at);
+      } else {
+        // Playing on, or moved while playing: from where the host says.
         final at = await player.position();
         if ((at - place.at).abs() > 400) await player.seek(place.at);
         await player.play();
