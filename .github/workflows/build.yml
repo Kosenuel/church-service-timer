@@ -132,11 +132,11 @@ jobs:
           CST_KEYSTORE_PASSWORD: ${{ secrets.CST_KEYSTORE_PASSWORD }}
           CST_KEY_ALIAS: ${{ secrets.CST_KEY_ALIAS }}
           CST_KEY_PASSWORD: ${{ secrets.CST_KEY_PASSWORD }}
-        run: flutter build apk --release --target-platform android-arm64
+        run: ./scripts/retry-on-download-error.sh flutter build apk --release --target-platform android-arm64
 
       - name: Build debug APK (arm64)
         if: env.RELEASE != 'true'
-        run: flutter build apk --debug --target-platform android-arm64
+        run: ./scripts/retry-on-download-error.sh flutter build apk --debug --target-platform android-arm64
 
       # The App Bundle for Google Play (release.yml builds it for tagged
       # releases). Built here too, so a broken bundle shows up before tagging.
@@ -146,11 +146,11 @@ jobs:
           CST_KEYSTORE_PASSWORD: ${{ secrets.CST_KEYSTORE_PASSWORD }}
           CST_KEY_ALIAS: ${{ secrets.CST_KEY_ALIAS }}
           CST_KEY_PASSWORD: ${{ secrets.CST_KEY_PASSWORD }}
-        run: flutter build appbundle --release
+        run: ./scripts/retry-on-download-error.sh flutter build appbundle --release
 
       - name: Build debug App Bundle (Google Play)
         if: env.RELEASE != 'true'
-        run: flutter build appbundle --debug
+        run: ./scripts/retry-on-download-error.sh flutter build appbundle --debug
 
       - name: Name the APK
         run: |
