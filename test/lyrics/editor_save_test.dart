@@ -339,6 +339,55 @@ void main() {
     });
   });
 
+  group('the top bar', () {
+    testWidgets('Save is 36 high, level with the bar, and the three editors '
+        'start their titles at the same place', (t) async {
+      final titleLeft = <double>[];
+      for (final finish in ['flat', 'cashmere', 'glass', 'plastic', 'walnut']) {
+        final c = await openLyrics(t, finish: finish, running: false);
+        await c.lyrics.save(youthCamp);
+        for (final (key, item) in [
+          ('lyrics-editor-save', 'holy'),
+          ('slide-editor-save', 'camp'),
+        ]) {
+          unawaited(
+            openLyricEditor(
+              t.element(find.byType(LyricsPanel)),
+              c,
+              item: c.state.lyrics.byId(item),
+            ),
+          );
+          await settle(t);
+          final bar = t.getRect(find.byType(AppBar));
+          if (key == 'lyrics-editor-save') {
+            await t.enterText(find.byKey(k('lyrics-editor-by')), 'R. Heber');
+          } else {
+            await t.enterText(find.byKey(k('slide-editor-item-title')), 'C');
+          }
+          await t.pump();
+          final save = t.getRect(find.byKey(k(key)));
+          final why = '$finish $key';
+          expect(save.height, moreOrLessEquals(36, epsilon: .5), reason: why);
+          expect(save.center.dy, moreOrLessEquals(bar.center.dy, epsilon: 1));
+          expect(bar.right - save.right, moreOrLessEquals(16), reason: why);
+          final back = t.getRect(find.byType(BackButton));
+          expect(save.center.dy, moreOrLessEquals(back.center.dy, epsilon: 1));
+          if (finish == 'flat') {
+            final title = find.descendant(
+              of: find.byType(AppBar),
+              matching: find.byType(Text),
+            );
+            titleLeft.add(t.getRect(title.first).left);
+          }
+          Navigator.of(t.element(find.byType(AppBar))).pop();
+          await settle(t);
+        }
+        await t.pumpWidget(const SizedBox());
+      }
+      expect(titleLeft.toSet(), hasLength(1), reason: '$titleLeft');
+    });
+  });
+
   group('goldens', () {
     // The top bar clean and with something unsaved, at 1366 and on a phone.
     for (final (size, name, desktop) in const [

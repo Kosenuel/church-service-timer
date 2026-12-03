@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:church_service_timer/app/controller.dart';
-import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:church_service_timer/lyrics/editor_save.dart';
@@ -452,9 +451,9 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
       keyPrefix: 'lyrics-editor',
       what: _what,
       child: Scaffold(
-        appBar: AppBar(
-          flexibleSpace: finishBar(context),
-          title: Text(title),
+        appBar: editorAppBar(
+          context,
+          title: title,
           actions: [
             if (widget.item != null)
               IconButton(
@@ -463,16 +462,15 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
                 onPressed: _saving ? null : _delete,
                 icon: const Icon(Icons.delete_outline),
               ),
-            const SizedBox(width: 4),
-            EditorSaveButton(
-              buttonKey: const ValueKey('lyrics-editor-save'),
-              unsaved: unsaved,
-              fresh: widget.item == null,
-              saving: _saving,
-              onSave: _save,
-              what: _what,
-            ),
           ],
+          save: EditorSaveButton(
+            buttonKey: const ValueKey('lyrics-editor-save'),
+            unsaved: unsaved,
+            fresh: widget.item == null,
+            saving: _saving,
+            onSave: _save,
+            what: _what,
+          ),
         ),
         body: SafeArea(
           child: LayoutBuilder(

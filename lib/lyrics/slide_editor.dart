@@ -17,7 +17,6 @@ import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/shared/app_menu.dart';
 import 'package:church_service_timer/shared/app_pickers.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
-import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
 import 'package:flutter/material.dart';
@@ -925,15 +924,11 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
         autofocus: true,
         onKeyEvent: _pageKeys,
         child: Scaffold(
-          appBar: AppBar(
-            flexibleSpace: finishBar(context),
-            titleSpacing: 0,
-            title: Text(
-              '${widget.item == null ? (_sermon ? 'New sermon' : 'New announcement') : (_sermon ? 'Edit sermon' : 'Edit announcement')} · $title',
-              key: const ValueKey('slide-editor-title'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+          appBar: editorAppBar(
+            context,
+            title:
+                '${widget.item == null ? (_sermon ? 'New sermon' : 'New announcement') : (_sermon ? 'Edit sermon' : 'Edit announcement')} · $title',
+            titleKey: const ValueKey('slide-editor-title'),
             actions: [
               IconButton(
                 key: const ValueKey('slide-editor-undo'),
@@ -962,16 +957,15 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
                     ),
                   ]),
                 ),
-              const SizedBox(width: 4),
-              EditorSaveButton(
-                buttonKey: const ValueKey('slide-editor-save'),
-                unsaved: unsaved,
-                fresh: widget.item == null,
-                saving: _saving,
-                onSave: _save,
-                what: _kindWord,
-              ),
             ],
+            save: EditorSaveButton(
+              buttonKey: const ValueKey('slide-editor-save'),
+              unsaved: unsaved,
+              fresh: widget.item == null,
+              saving: _saving,
+              onSave: _save,
+              what: _kindWord,
+            ),
           ),
           body: SafeArea(
             child: LayoutBuilder(

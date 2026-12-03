@@ -12,7 +12,6 @@ import 'package:church_service_timer/lyrics/video_controls.dart';
 import 'package:church_service_timer/shared/device_words.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/app_menu.dart';
-import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:flutter/material.dart';
 
@@ -413,15 +412,11 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
       keyPrefix: 'picture-editor',
       what: _what,
       child: Scaffold(
-        appBar: AppBar(
-          flexibleSpace: finishBar(context),
-          titleSpacing: 0,
-          title: Text(
-            '${widget.item == null ? 'New $_what' : 'Edit $_what'} · $name',
-            key: const ValueKey('picture-editor-title'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+        appBar: editorAppBar(
+          context,
+          title:
+              '${widget.item == null ? 'New $_what' : 'Edit $_what'} · $name',
+          titleKey: const ValueKey('picture-editor-title'),
           actions: [
             if (widget.item != null)
               PopupMenuButton<String>(
@@ -437,16 +432,15 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
                   ),
                 ]),
               ),
-            const SizedBox(width: 4),
-            EditorSaveButton(
-              buttonKey: const ValueKey('picture-editor-save'),
-              unsaved: unsaved,
-              fresh: widget.item == null,
-              saving: _saving,
-              onSave: _save,
-              what: _what,
-            ),
           ],
+          save: EditorSaveButton(
+            buttonKey: const ValueKey('picture-editor-save'),
+            unsaved: unsaved,
+            fresh: widget.item == null,
+            saving: _saving,
+            onSave: _save,
+            what: _what,
+          ),
         ),
         body: SafeArea(
           child: LayoutBuilder(

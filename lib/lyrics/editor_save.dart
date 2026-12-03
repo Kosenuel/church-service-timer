@@ -1,5 +1,6 @@
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/finish.dart';
+import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -83,7 +84,6 @@ class EditorSaveButton extends StatelessWidget {
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 18),
         ),
-        visualDensity: VisualDensity.compact,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: shape == null ? null : WidgetStatePropertyAll(shape),
       );
@@ -147,11 +147,32 @@ class EditorSaveButton extends StatelessWidget {
       children: [
         if (note != null) ...[note, SizedBox(width: phone ? 4 : 12)],
         button,
-        const SizedBox(width: 12),
+        const SizedBox(width: 16),
       ],
     );
   }
 }
+
+/// The top bar of the song, slide and picture editors, the same in each:
+/// the back arrow, the [title] one line long from the same inset, the
+/// editor's own [actions] (Undo, a menu, Delete), then [save].
+AppBar editorAppBar(
+  BuildContext context, {
+  required String title,
+  Key? titleKey,
+  List<Widget> actions = const [],
+  required EditorSaveButton save,
+}) => AppBar(
+  flexibleSpace: finishBar(context),
+  titleSpacing: 0,
+  title: Text(
+    title,
+    key: titleKey,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  ),
+  actions: [...actions, const SizedBox(width: 4), save],
+);
 
 /// What the person chose when asked about leaving with unsaved changes.
 enum LeaveChoice { save, discard, keepEditing }
