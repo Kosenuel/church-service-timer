@@ -108,7 +108,13 @@ class _LyricBackgroundState extends State<LyricBackground>
       if (!waiting) return;
       waiting = false;
       _stopWaiting();
-      if (_held != null && mounted) setState(() => _held = null);
+      if (_held != null && mounted) {
+        // The new background moves (or holds still) as its own motion says.
+        setState(() {
+          _held = null;
+          _follow();
+        });
+      }
       _held = null;
     }
 

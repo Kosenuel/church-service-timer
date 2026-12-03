@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
+import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/pairing/stage_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,5 +139,38 @@ void main() {
     // Drawn designs are ready at once: the passage's is up.
     expect(find.byKey(const ValueKey('lyric-band')), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a photo not read yet: the last background stays up until it '
+      'is, then the photo; read once, it comes at once', (t) async {
+    Widget bg(String id) =>
+        MaterialApp(home: LyricBackground(id: id, moving: false));
+    bool drawn(String id) => find
+        .byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter is LyricBackgroundPainter &&
+              (w.painter! as LyricBackgroundPainter).id == id,
+        )
+        .evaluate()
+        .isNotEmpty;
+    await t.pumpWidget(bg('midnight'));
+    expect(drawn('midnight'), isTrue);
+    await t.pumpWidget(bg('photo:candle'));
+    // Held: no dark gap while the photo is read.
+    expect(drawn('midnight'), isTrue);
+    expect(find.byType(Image), findsNothing);
+    for (var i = 0; i < 50 && find.byType(Image).evaluate().isEmpty; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await t.pump();
+    }
+    expect(find.byType(Image), findsOneWidget);
+    expect(drawn('midnight'), isFalse);
+    // Back to the design and to the photo again: in the cache, so at once.
+    await t.pumpWidget(bg('midnight'));
+    await t.pumpWidget(bg('photo:candle'));
+    expect(find.byType(Image), findsOneWidget);
   });
 }
