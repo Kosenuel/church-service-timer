@@ -157,6 +157,11 @@ class AppState {
   /// device; not part of backups.
   String slidesSort;
 
+  /// Start the loop or Stop pressed on this device for the pre-service
+  /// loop, so a restart before the service resumes as it was. Local to
+  /// this device; not part of backups. Forgotten when a service starts.
+  LoopRun? loopRun;
+
   /// Earlier saved versions of Library items, for Restore an earlier
   /// version. Local to this device; not part of backups (a backup carries
   /// the library as it is, and five versions of a thousand songs would
@@ -226,6 +231,7 @@ class AppState {
     this.bibleEnterSends = true,
     this.todaysPlan,
     this.slidesSort = 'used',
+    this.loopRun,
     this.lyricHistory = const LyricHistory(),
     this.lyrics = const LyricsLibrary(),
     this.screens,
@@ -370,6 +376,11 @@ class AppState {
         24,
         25,
         26,
+        // 27 and 28 are the numbers of features built beside the
+        // pre-service loop (29); this version reads them too.
+        27,
+        28,
+        29,
       }.contains(j['version']),
       'Unsupported saved-state version.',
     );
@@ -471,6 +482,7 @@ class AppState {
       slidesSort: librarySorts.containsKey(j['slidesSort'])
           ? j['slidesSort'] as String
           : 'used',
+      loopRun: LoopRun.tryRead(j['loopRun']),
       lyricHistory: LyricHistory.tryRead(j['lyricHistory']),
       // Missing in saved data from before lyrics: an empty library.
       lyrics: LyricsLibrary.fromJson(j['lyrics']),
@@ -631,8 +643,13 @@ class AppState {
     // 25 while it plays videos (a video of the Library, the Standby video),
     // which the notices' version would show as still pictures and lose.
     // 26 while the words of verses are in the bottom band (0.41), which the
-    // videos' version would draw across the screen and lose on saving.
-    'version': lyrics.look.usesBand
+    // videos' version would draw across the screen and lose on saving. 29
+    // while Before the service is set to A loop (the pre-service loop),
+    // which an earlier version would lose (27 and 28 are taken by versions
+    // built beside it).
+    'version': lyrics.usesLoop
+        ? 29
+        : lyrics.look.usesBand
         ? 26
         : lyrics.usesVideos
         ? 25
@@ -691,11 +708,13 @@ class AppState {
     if (todaysPlan != null && !todaysPlan!.isEmpty)
       'todaysPlan': todaysPlan!.toJson(),
     if (slidesSort != 'used') 'slidesSort': slidesSort,
+    if (loopRun != null) 'loopRun': loopRun!.toJson(),
     if (lyricsToo && !lyricHistory.isEmpty)
       'lyricHistory': lyricHistory.toJson(),
     if (lyricsToo &&
         (!lyrics.isEmpty ||
             lyrics.lastUsed.isNotEmpty ||
+            !lyrics.loop.isDefault ||
             jsonEncode(lyrics.look.toJson()) !=
                 jsonEncode(const LyricsLook().toJson())))
       'lyrics': lyrics.toJson(),

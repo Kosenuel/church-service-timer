@@ -184,10 +184,14 @@ class SlidesPaneHeader extends StatelessWidget {
 /// only while LIVE; the room is kept otherwise so the picture never moves.
 class SlidesPreviewFrame extends StatelessWidget {
   final bool live;
+
+  /// The pre-service loop is showing: a gold frame, the colour of Standby.
+  final bool loop;
   final Widget child;
   const SlidesPreviewFrame({
     super.key,
     required this.live,
+    this.loop = false,
     required this.child,
   });
 
@@ -200,7 +204,11 @@ class SlidesPreviewFrame extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: live ? colors.error : Colors.transparent,
+          color: live
+              ? colors.error
+              : loop
+              ? colors.warning
+              : Colors.transparent,
           width: 2,
         ),
       ),
@@ -229,12 +237,19 @@ class SlideMarks extends StatelessWidget {
 
   /// Goes to a slide; null while the controls are locked.
   final ValueChanged<int>? onGo;
+
+  /// The lit mark's colour, when not the LIVE red (the pre-service loop's
+  /// gold), and what the bar is called to a screen reader.
+  final Color? litColor;
+  final String label;
   const SlideMarks({
     super.key,
     required this.names,
     required this.lit,
     this.allPast = false,
     this.onGo,
+    this.litColor,
+    this.label = 'Slides of this item',
   });
 
   @override
@@ -246,7 +261,7 @@ class SlideMarks extends StatelessWidget {
     final marks = (n / per).ceil();
     return Semantics(
       container: true,
-      label: 'Slides of this item',
+      label: label,
       child: SizedBox(
         key: const ValueKey('lyrics-marks'),
         height: 16,
@@ -268,7 +283,7 @@ class SlideMarks extends StatelessWidget {
     final past = allPast || (lit != null && end < lit!);
     final name = per == 1 ? names[start] : 'Slides ${start + 1} to ${end + 1}';
     final color = on
-        ? colors.error
+        ? litColor ?? colors.error
         : past
         ? colors.muted
         : colors.track;

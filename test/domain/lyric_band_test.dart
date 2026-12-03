@@ -176,14 +176,15 @@ void main() {
       await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
       final json = c.state.toJson();
       expect(json['version'], 26);
+      // Far past any number a version built beside this one may take.
       expect(
-        () => AppState.fromJson({...json, 'version': 27}),
+        () => AppState.fromJson({...json, 'version': 1000}),
         throwsA(isA<RuleError>()),
       );
       final backup =
           jsonDecode(exportBackup(c.state, c.now)) as Map<String, dynamic>;
       expect(
-        () => importBackup(jsonEncode({...backup, 'schemaVersion': 22}), c.now),
+        () => importBackup(jsonEncode({...backup, 'schemaVersion': 1000}), c.now),
         throwsA(isA<RuleError>()),
       );
     });

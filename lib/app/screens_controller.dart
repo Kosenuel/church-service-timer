@@ -206,7 +206,11 @@ class ScreensController {
       }
     }
     final Json? slide = switch (group.show) {
-      'slides' => app.lyrics.field(kind),
+      // With nothing put up, the pre-service loop where it shows: a slide
+      // of an item or the countdown slide, which every screen draws as a
+      // slide. A group showing Slides and timer keeps its countdown.
+      'slides' =>
+        app.lyrics.field(kind) ?? app.lyrics.loop.fieldFor(group, kind),
       'monitor' => app.lyrics.confidenceField(),
       _ => null,
     };

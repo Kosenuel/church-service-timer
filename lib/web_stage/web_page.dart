@@ -1316,6 +1316,18 @@ function renderLyrics(s) {
   if (lyBand(l, w, full, cueEdge, dark)) { box.style.display = 'none'; return true; }
   $('lyrBand').style.display = 'none';
   if (l.deck && l.logo !== true) { renderDeck(l, box, w, h, padY, cueEdge, boxed); return true; }
+  // The pre-service loop's countdown slide: the line, the time large with
+  // digits of one width, and the church's name; or Starting soon.
+  if (l.count) {
+    const line = (text, size, weight, extra) => { const d = el('div', '', text); d.style.fontSize = size + 'em'; d.style.fontWeight = String(weight); Object.assign(d.style, extra || {}); box.append(d); };
+    if (l.count.time) {
+      line('THE SERVICE STARTS IN', .66, 500, { letterSpacing: '.14em' });
+      line(l.count.time, 3.1, 700, { fontVariantNumeric: 'tabular-nums', lineHeight: '1', margin: '.08em 0' });
+    } else line('Starting soon', 1.85, 700);
+    if (l.count.church) line(l.count.church, .62, 500, { marginTop: '.3em', opacity: '.9' });
+    lyFit(box, Math.min(w, h * 16 / 9) * .054, h - padY * 2 - (cueEdge ? full * .2 : 0));
+    return true;
+  }
   const blocks = [];
   if (l.kind === 'announcement') {
     if (l.title) blocks.push([l.title, 1.35, 'acc', 700]);

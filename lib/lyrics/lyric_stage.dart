@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/deck_stage.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
+import 'package:church_service_timer/lyrics/loop_stage.dart';
 import 'package:church_service_timer/lyrics/picture_stage.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/lyrics/video_stage.dart';
@@ -480,6 +481,8 @@ class LyricStage extends StatelessWidget {
     // A slide made in the slide editor: drawn by its layout, and kept as one
     // picture through its points shown one at a time, which appear in place.
     final deck = stageDeck(data);
+    // The countdown slide of the pre-service loop.
+    final count = data['count'] is Map ? data['count'] as Map : null;
     final corner = data['corner'] is String ? data['corner'] as String : '';
     final pic = stagePicture(data);
     final boxed = pic != null && deck?['layout'] == 'picture';
@@ -554,13 +557,19 @@ class LyricStage extends StatelessWidget {
                   : const Duration(milliseconds: 260),
               child: KeyedSubtree(
                 key: ValueKey(
-                  deck != null
+                  // The countdown slide is one picture as its time counts;
+                  // it changes only to Starting soon.
+                  count != null
+                      ? 'count|${data['key']}|${count['time'] == null}'
+                      : deck != null
                       ? '${'${data['key']}'.split(':').first}|${deck['part']}|${deck['heading']}|${deck['points']}|${deck['text']}|${deck['size']}|${deck['upDown']}|${data['align']}'
                       : '${data['key']}|${data['text']}|${data['title']}|${data['shown']}',
                 ),
                 child: Opacity(
                   opacity: stale ? .4 : 1,
-                  child: boxed
+                  child: count != null
+                      ? LoopCountWords(count: count, size: size, ink: ink)
+                      : boxed
                       ? DeckPictureBox(
                           pic: pic,
                           caption: '${deck!['caption'] ?? ''}',

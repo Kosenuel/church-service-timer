@@ -352,6 +352,7 @@ String exportBackup(
     ..remove('bibleEnterSends')
     ..remove('todaysPlan')
     ..remove('slidesSort')
+    ..remove('loopRun')
     ..remove('lyricHistory')
     ..remove('settingsLock')
     ..remove('clickerControls')
@@ -385,7 +386,10 @@ String exportBackup(
   // backups stay readable by earlier versions. Your picture stays here.
   // The band is carried with the look even in an empty library, so a restore
   // does not put the words back across the screen.
-  if (!state.lyrics.isEmpty || state.lyrics.look.usesBand) {
+  // The pre-service loop likewise, once it is set up.
+  if (!state.lyrics.isEmpty ||
+      state.lyrics.look.usesBand ||
+      !state.lyrics.loop.isDefault) {
     data['lyrics'] = state.lyrics.toBackupJson();
   }
   // The pictures the library and the Standby picture show, as base64, by
@@ -438,6 +442,8 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
+    // Version 24 only while Before the service is set to A loop (the
+    // pre-service loop); 22 and 23 are taken by versions built beside it.
     // Version 21 only while the words of verses are in the bottom band.
     // Version 20 only when the library plays videos (0.41); the videos
     // themselves never travel, only their first frames. A backup with
@@ -456,7 +462,9 @@ String exportBackup(
     // by choice has to say it is not older. Version 13 only with scenes, 12 only with stored songs, 11 only with saved looks, 10 only with a church logo, 9 only with program history or a
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
-    'schemaVersion': state.lyrics.look.usesBand
+    'schemaVersion': state.lyrics.usesLoop
+        ? 24
+        : state.lyrics.look.usesBand
         ? 21
         : state.lyrics.usesVideos
         ? 20
@@ -561,6 +569,11 @@ AppState importBackup(String raw, Stamp now) {
             19,
             20,
             21,
+            // 22 and 23 are the numbers of features built beside the
+            // pre-service loop (24); this version reads them too.
+            22,
+            23,
+            24,
           }.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );

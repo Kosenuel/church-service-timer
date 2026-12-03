@@ -13,6 +13,8 @@ import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/lyrics/slide_videos.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 
+part 'lyrics_loop.dart';
+
 /// The kinds of screen a slide is drawn for, which differ in how they get
 /// Your picture. Which screens show slides is up to their group (see
 /// [ScreensController]).
@@ -198,6 +200,9 @@ class LyricsController {
   /// The video files of slides and the Standby video on this device.
   late final videos = SlideVideoStore(app.port, pictures);
 
+  /// The pre-service loop, the Standby before the service.
+  late final loop = PreServiceLoopController(this);
+
   LyricsLibrary get library => app.state.lyrics;
   LyricsLook get look => library.look;
 
@@ -258,6 +263,10 @@ class LyricsController {
   /// Whether lyrics cover anything on the screens showing slides: a
   /// slide, or Black.
   bool get showing => _black || slide != null;
+
+  /// Whether nothing is put up: no slide, not Black, and no Panic screen.
+  /// The pre-service loop shows then.
+  bool get nothingUp => !showing && _panic == null;
 
   // ---- Standby -------------------------------------------------------------
 
@@ -331,7 +340,7 @@ class LyricsController {
   /// group with a screen in it shows slides. This is the job the screen is
   /// kept awake for.
   bool get onScreens =>
-      (showing || (standingBy && standbyKind != 'countdown')) &&
+      (showing || loop.showing || (standingBy && standbyKind != 'countdown')) &&
       app.screens.slidesReachAScreen;
 
   /// "Amazing Grace · Verse 2" for status lines. A Bible slide's name is
@@ -447,7 +456,11 @@ class LyricsController {
   /// Null while nothing moves on by itself (another kind on the screens,
   /// Black, Clear, Panic, or the last slide of one that does not start
   /// again).
-  int? get autoLeft => _autoLeft;
+  ///
+  /// The same one clock counts the pre-service loop (see
+  /// [PreServiceLoopController.left]): the two never run at once, since the
+  /// loop shows only while nothing is put up.
+  int? get autoLeft => _autoOn ? _autoLeft : null;
   int? _autoLeft;
   Timer? _autoTimer;
   String? _autoAt;
@@ -467,21 +480,26 @@ class LyricsController {
         (i.loop || (index ?? 0) < slidesOf(i).length - 1);
   }
 
+  /// What the clock counts now: the announcement's slide, else the loop's
+  /// step, else nothing.
+  String? get _counting => _autoOn ? '$_itemId:$index' : loop._countingKey;
+  int get _countFrom => _autoOn ? item!.seconds : loop._countSeconds;
+
   /// Starts, restarts or stops the count after any change to what is on
   /// the screens: a new slide (by Next, by hand or by itself) counts from
   /// the start again, so a manual Next never has a slide move on early.
   void _syncAuto() {
-    if (!_autoOn) {
+    final at = _counting;
+    if (at == null) {
       _autoStop();
       return;
     }
-    final at = '$_itemId:$index';
     if (at == _autoAt && _autoTimer != null) {
-      _autoLeft = math.min(_autoLeft ?? item!.seconds, item!.seconds);
+      _autoLeft = math.min(_autoLeft ?? _countFrom, _countFrom);
       return;
     }
     _autoAt = at;
-    _autoLeft = item!.seconds;
+    _autoLeft = _countFrom;
     _autoTimer?.cancel();
     _autoTimer = Timer.periodic(const Duration(seconds: 1), (_) => _autoTick());
   }
@@ -494,9 +512,14 @@ class LyricsController {
   }
 
   void _autoTick() {
-    final i = item, left = _autoLeft;
-    if (i == null || left == null || !_autoOn) {
+    final left = _autoLeft;
+    if (left == null || _counting == null) {
       _autoStop();
+      app.notifyChanged();
+      return;
+    }
+    // The loop's last minutes: only the time changes, once a second.
+    if (!_autoOn && loop.countOnly) {
       app.notifyChanged();
       return;
     }
@@ -505,8 +528,13 @@ class LyricsController {
       app.notifyChanged();
       return;
     }
-    final last = (index ?? 0) >= slidesOf(i).length - 1;
     _autoAt = null;
+    if (!_autoOn) {
+      loop._byItself();
+      return;
+    }
+    final i = item!;
+    final last = (index ?? 0) >= slidesOf(i).length - 1;
     if (last) {
       show(i.id, 0);
     } else {
@@ -548,6 +576,8 @@ class LyricsController {
     }
     final fresh = id != _itemId;
     _itemId = id;
+    // The note that the pre-service loop ended has been read.
+    loop.endedAt = null;
     // Anything in Today's plan that goes up is done.
     TodaysPlan.of(app).markShown(id);
     _index = slideIndex;
@@ -585,6 +615,11 @@ class LyricsController {
       _recorded(() => _stepNow(by, selected));
 
   void _stepNow(int by, String? selected) {
+    // While the pre-service loop shows, Next and Previous step the loop.
+    if (loop.showing) {
+      loop.step(by);
+      return;
+    }
     final current = index;
     final id = current == null && _out == null ? selected : _itemId;
     final i = _find(id);
@@ -730,6 +765,10 @@ class LyricsController {
   ({String key, SlideVideo video, bool standby})? get _playing {
     final v = shownVideo;
     if (v != null) return (key: '$_itemId|${v.id}', video: v, standby: false);
+    // A video of the pre-service loop, played once with no sound.
+    if (loop.playingVideo case final v?) {
+      return (key: 'loop|${loop._moves}|${v.id}', video: v, standby: false);
+    }
     if (standingBy && standbyKind == 'picture') {
       final s = look.standbyVideo;
       if (s != null && look.standbyPicture != null) {
@@ -808,7 +847,7 @@ class LyricsController {
   /// where its file is, and where it is in its playing. Null where the file
   /// is not on this device (a library restored from another device's
   /// backup): the screens then show its first frame.
-  Json? _vidFor(SlideVideo video, {required bool standby}) {
+  Json? _vidFor(SlideVideo video, {required bool standby, bool mute = false}) {
     final path = videos.path(video.id);
     final run = videoRun;
     if (path == null || run == null || _runKey == null) return null;
@@ -817,7 +856,7 @@ class LyricsController {
       'path': path,
       'ms': video.ms,
       if (standby || video.loop) 'loop': true,
-      if (!standby && video.sound) 'sound': true,
+      if (!standby && !mute && video.sound) 'sound': true,
       ...run.toJson(),
     };
   }
@@ -955,50 +994,81 @@ class LyricsController {
   Json? field(LyricTarget target) {
     if (!app.ready || !showing) return null;
     final s = app.state.session, now = app.now;
-    final bg = backgroundFor(target);
     final slide = this.slide;
     final band = _black ? null : bandField(target, item!, slide);
     final green = look.usesBand && look.bandOnGreen && target.keysBand;
+    return slideField(
+      target,
+      key: '$_itemId:$_position:$_black',
+      kind: _black ? null : screenKind(item!, slide),
+      slide: _black ? null : slide,
+      band: band,
+      green: green,
+      video: shownVideo,
+      // A small countdown on the slide while a service runs.
+      chip: look.chip && s.active && !(green && (band != null || _black))
+          ? (
+              text: s.overtime(now) > 0
+                  ? '+${formatTime(s.overtime(now))}'
+                  : s.formatted(now),
+              over: s.overtime(now) > 0,
+            )
+          : null,
+    );
+  }
+
+  /// The picture field of [slide] (a [kind] the screens are told), or of
+  /// Black when [slide] is null, for [target]: the one way a slide is drawn
+  /// with the Slides look, for a slide put up and for a slide of the
+  /// pre-service loop alike. [video] plays on the screens that play it;
+  /// [chip] is the small countdown in the corner.
+  Json slideField(
+    LyricTarget target, {
+    required String key,
+    required String? kind,
+    required LyricSlide? slide,
+    Json? band,
+    bool green = false,
+    SlideVideo? video,
+    ({String text, bool over})? chip,
+    bool mute = false,
+  }) {
+    final black = slide == null;
+    final bg = backgroundFor(target);
     return {
       'v': 1,
-      'key': '$_itemId:$_position:$_black',
-      if (_black)
+      'key': key,
+      if (black)
         'black': true
       else ...{
-        'kind': screenKind(item!, slide),
-        ...slide!.toJson(),
+        'kind': kind,
+        ...slide.toJson(),
         'band': ?band,
       },
       // Black is plain green too, where the band is: the mixer then shows
       // the camera alone.
-      if (_black && green) 'blackGreen': true,
+      if (black && green) 'blackGreen': true,
       // A slide made in the slide editor may choose its own background (a
       // drawn one, which every screen has) and where its words sit across.
-      'bg': (_black ? null : slide?.bg) ?? bg,
+      'bg': slide?.bg ?? bg,
       if (target == LyricTarget.second &&
           bg.startsWith('custom:') &&
           picturePath != null &&
-          (_black || slide?.bg == null))
+          (black || slide.bg == null))
         'picture': picturePath,
       // This computer's second screen reads the picture's files by path.
-      if (!_black && target == LyricTarget.second && slide?.pic != null)
-        'pic': _picFor(slide!.pic!, target),
+      if (!black && target == LyricTarget.second && slide.pic != null)
+        'pic': _picFor(slide.pic!, target),
       // And plays a video from its file; every other screen draws its
       // first frame, which is the picture.
-      if (target == LyricTarget.second && shownVideo != null)
-        'vid': ?_vidFor(shownVideo!, standby: false),
+      if (target == LyricTarget.second && video != null)
+        'vid': ?_vidFor(video, standby: false, mute: mute),
       'dim': look.dim,
       'size': look.size,
-      'align': (_black ? null : slide?.align) ?? look.align,
+      'align': slide?.align ?? look.align,
       'motion': look.moving,
       'shadow': look.shadow,
-      // A small countdown on the slide while a service runs.
-      if (look.chip && s.active && !(green && (band != null || _black))) ...{
-        'chip': s.overtime(now) > 0
-            ? '+${formatTime(s.overtime(now))}'
-            : s.formatted(now),
-        'chipOver': s.overtime(now) > 0,
-      },
+      if (chip != null) ...{'chip': chip.text, 'chipOver': chip.over},
     };
   }
 
@@ -1095,6 +1165,13 @@ class LyricsController {
   /// gets it, whichever groups show slides, so the operator always sees
   /// it.
   Json? previewField() => field(LyricTarget.second)?..remove('picture');
+
+  /// What the panel's preview shows while the pre-service loop shows, as
+  /// the second screen gets it, whichever groups show it. A video's first
+  /// frame: the preview never plays one.
+  Json? previewLoop() => loop.field(LyricTarget.second)
+    ?..remove('picture')
+    ..remove('vid');
 
   /// The `confidence` field for a group showing Slides and timer: the
   /// words of the slide on the screens and the label and first line of

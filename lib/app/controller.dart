@@ -928,6 +928,9 @@ class AppController extends ChangeNotifier {
       );
     }
     if (_foreground && _needsRecovery) await resume();
+    // A pre-service loop that should be running (the app restarted before
+    // the service) resumes by itself, from the start of its round.
+    lyrics.loop.check();
     _publish();
     notifyListeners();
     if (startTicker)
@@ -951,6 +954,9 @@ class AppController extends ChangeNotifier {
       unawaited(syncServiceNotification());
       if (!corrupt && !reportSavePending) {
         quickMessages.expire();
+        // The pre-service loop follows the time: it starts by itself, and
+        // says Starting soon past the start time.
+        lyrics.loop.check();
         practice.checkOvertime();
         stageRequests.prune();
         if (!busy && _warningAccepted != null && retry == null) {
@@ -1036,6 +1042,9 @@ class AppController extends ChangeNotifier {
       final draft = state.copy();
       final previous = state.session;
       mutation(draft, at);
+      // The pre-service loop ends the moment the service starts: Start the
+      // loop or Stop pressed before it is forgotten with it.
+      if (!previous.active && draft.session.active) draft.loopRun = null;
       draft.clockFormat = readClockFormat(draft.clockFormat);
       draft.session.clockFormat = draft.clockFormat;
       draft.clockBlink = boolSetting(draft.clockBlink);
@@ -1077,6 +1086,8 @@ class AppController extends ChangeNotifier {
       if (state.session.phase == 'idle' && state.session.id != previous.id)
         simulator.clear();
       appearancePreview.sync(state);
+      // And the screens leave it at once.
+      lyrics.loop.check();
       await syncScreenAwake();
       await syncPhoneWarnings(previous: previous);
       error = null;

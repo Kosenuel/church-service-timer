@@ -12,6 +12,7 @@ import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
 import 'package:church_service_timer/lyrics/live_note_parts.dart';
+import 'package:church_service_timer/lyrics/loop_parts.dart';
 import 'package:church_service_timer/lyrics/percent_slider.dart';
 import 'package:church_service_timer/lyrics/picture_controls.dart';
 import 'package:church_service_timer/lyrics/picture_stage.dart';
@@ -267,6 +268,10 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   /// The box also searches the Bible; see scripture_search.dart.
   late final _bible = ScriptureSearchController(c);
+
+  /// Whether During the service is open in the Standby section while the
+  /// loop folds it to one line.
+  bool _duringOpen = false;
 
   /// The sermon title box of the Standby row, which keeps what was typed
   /// while the row is closed.
@@ -1451,7 +1456,8 @@ class _LyricsPanelState extends State<LyricsPanel>
     final l = c.lyrics;
     // What a ticked screen shows: the slide, or the screen as it is
     // without lyrics.
-    final field = l.previewField();
+    // With nothing put up, the pre-service loop where it runs.
+    final field = l.previewField() ?? l.previewLoop();
     // Cleared or panicked: the standby screen, drawn by the screen's own
     // picture so the clock and countdown are the real ones.
     final standby = field == null ? l.previewStandby() : null;
@@ -1548,10 +1554,12 @@ class _LyricsPanelState extends State<LyricsPanel>
     // Cleared or panicked, with a standby screen drawn (Countdown is the
     // timer as it always was).
     final standby = l.standingBy && l.standbyKind != 'countdown';
-    final nowhere = (on || standby) && _targetNames().isEmpty
+    final nowhere = (on || standby || l.loop.showing) && _targetNames().isEmpty
         ? ' · on no screen'
         : '';
-    final text = l.black
+    final text = l.loop.showing
+        ? '${l.loop.statusLine}$nowhere'
+        : l.black
         ? l.panicking
               ? 'Panic · Black$nowhere'
               : 'Black on the screens$nowhere'
@@ -1568,7 +1576,9 @@ class _LyricsPanelState extends State<LyricsPanel>
       padding: EdgeInsets.symmetric(vertical: _short ? 2 : 4),
       child: SlidesStatusLine(
         text: text,
-        position: video == null
+        position: l.loop.showing
+            ? l.loop.positionLine
+            : video == null
             ? position
             : video.sound
             ? 'sound on'
@@ -1613,6 +1623,20 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// the screens, or of what is chosen in the Library.
   Widget _marks() {
     final l = c.lyrics;
+    // The pre-service loop: one mark a step of its round, lit in gold. In
+    // its last minutes there is only the countdown, and no marks.
+    if (l.loop.showing) {
+      final loop = l.loop;
+      return SlideMarks(
+        names: loop.countOnly
+            ? const []
+            : [for (final s in loop.steps) loop.titleOf(s)],
+        lit: loop.countOnly ? null : loop.position,
+        litColor: appColors(context).warning,
+        label: 'Steps of the pre-service loop',
+        onGo: enabled ? loop.goTo : null,
+      );
+    }
     final item = l.item ?? selected;
     final slides = item == null ? const <LyricSlide>[] : l.slidesOf(item);
     final live = l.slide != null && !l.black;
@@ -1693,6 +1717,7 @@ class _LyricsPanelState extends State<LyricsPanel>
             children: [
               SlidesPreviewFrame(
                 live: _paneState == PaneState.live,
+                loop: l.loop.showing,
                 child: _preview(),
               ),
               SizedBox(height: _short ? 2 : 4),
@@ -1739,6 +1764,10 @@ class _LyricsPanelState extends State<LyricsPanel>
           onPanicChoose: () => l.setPaneSection('panic'),
           onBack: l.goBack,
         ),
+      ],
+      if (_loopBar() case final bar?) ...[
+        SizedBox(height: _short ? 6 : 8),
+        bar,
       ],
       SizedBox(height: _short ? 6 : 12),
       LiveNoteRow(app: c, enabled: enabled),
@@ -1800,6 +1829,7 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// nothing the box says so.
   Widget _nextBox() {
     final l = c.lyrics;
+    if (l.loop.showing) return _loopNextBox();
     final n = l.upNext(l.selectedId);
     final field = l.nextField(l.selectedId);
     final String empty = l.slide != null
@@ -1832,6 +1862,70 @@ class _LyricsPanelState extends State<LyricsPanel>
       title: title,
       detail: detail,
       empty: empty,
+    );
+  }
+
+  /// What comes next in the pre-service loop, and when it goes up by
+  /// itself; in its last minutes, that the countdown stays until Start.
+  Widget _loopNextBox() {
+    final loop = c.lyrics.loop;
+    if (loop.countOnly) {
+      final at = loop.startsAt;
+      return SlidesNextBox(
+        field: loop.field(LyricTarget.second, small: true),
+        title: loop.startingSoon || at == null
+            ? 'Starting soon, until Start'
+            : 'Countdown until ${stageClockText(at, c.state.clockFormat)}',
+        detail: 'Press Start on Live to end the loop',
+        empty: '',
+      );
+    }
+    final next = loop.upNext, now = loop.current, left = loop.left;
+    return SlidesNextBox(
+      field: next == null
+          ? null
+          : loop.field(LyricTarget.second, step: next, small: true),
+      title: next == null ? '' : loop.titleOf(next),
+      detail: left == null
+          ? ''
+          : now?.video == true
+          ? 'When the video ends, in $left s'
+          : 'By itself in $left s',
+      empty: 'Nothing else is in the loop.',
+    );
+  }
+
+  /// The pre-service loop's bar on the pane, while the screens are before
+  /// the service and set to A loop; after Start on Live, the note that it
+  /// ended. Null otherwise.
+  Widget? _loopBar() {
+    final loop = c.lyrics.loop;
+    if (loop.ended) {
+      return LoopEndedNote(
+        text:
+            'The loop ended at ${stageClockText(loop.endedAt!, c.state.clockFormat)}, when the service started. The screens show the service’s Standby until you send a slide.',
+      );
+    }
+    if (!loop.armed) return null;
+    final running = loop.running;
+    final starts = loop.startsAt;
+    final line = running
+        ? 'Running · ends when the service starts'
+        : loop.config.entries.length == loop.missing.length
+        ? 'Nothing in it yet · add items in Standby'
+        : loop.config.auto && starts != null
+        ? 'Not running · starts at ${stageClockText(starts - loop.config.autoMinutes * 60000, c.state.clockFormat)}'
+        : loop.config.auto
+        ? 'Not running · set a start time on Live, or start it now'
+        : 'Not running';
+    return LoopBar(
+      running: running,
+      line: line,
+      enabled:
+          enabled &&
+          (running || loop.config.entries.length > loop.missing.length),
+      onStart: () => unawaited(loop.start()),
+      onStop: () => unawaited(loop.stop()),
     );
   }
 
@@ -2233,6 +2327,19 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// The Standby row's line: what the screens show after Clear, and when
   /// that is not the choice made, why.
   String _standbySummary() {
+    final l = c.lyrics, loop = l.loop;
+    if (loop.armed) {
+      final at = loop.startsAt;
+      return at == null
+          ? 'Loop before the service'
+          : 'Loop until ${stageClockText(at, c.state.clockFormat)}';
+    }
+    return _duringSummary();
+  }
+
+  /// What the screens show after Clear during the service, and when that
+  /// is not the choice made, why.
+  String _duringSummary() {
     final l = c.lyrics, choice = l.look.standby, shown = l.standbyShown(choice);
     final name = standbyChoices[shown]!;
     if (shown == choice) return name;
@@ -2246,72 +2353,157 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// The Standby section opened: what the screens showing Slides show
   /// after Clear, the sermon title, and what Panic shows.
   Widget _standbyControls(TextStyle muted) {
-    final l = c.lyrics, look = l.look;
+    final l = c.lyrics, look = l.look, loop = l.loop.config;
+    // With A loop before the service, what shows during it folds to one
+    // line with Change, so the loop's list is in view.
+    final during = !loop.on || _duringOpen;
     return Column(
       key: const ValueKey('lyrics-standby-controls'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('What the screens showing Slides show after Clear.', style: muted),
-        const SizedBox(height: 8),
-        Wrap(
-          key: const ValueKey('lyrics-standby-choices'),
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final e in standbyChoices.entries)
-              ChoiceChip(
-                key: ValueKey('lyrics-standby-${e.key}'),
-                label: Text(e.value),
-                selected: look.standby == e.key,
-                showCheckmark: false,
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: const StadiumBorder(),
-                onSelected: enabled && l.standbyAvailable(e.key)
-                    ? (_) => _setLook(look.copyWith(standby: e.key))
-                    : null,
+        _standbyLine(
+          'Before the service',
+          SegmentedButton<bool>(
+            key: const ValueKey('lyrics-standby-before'),
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            // One line each: with large text on a phone they shrink a
+            // little rather than wrap inside the button.
+            segments: const [
+              ButtonSegment(
+                value: false,
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Same as during',
+                    key: ValueKey('loop-same'),
+                    maxLines: 1,
+                  ),
+                ),
               ),
-          ],
+              ButtonSegment(
+                value: true,
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('A loop', key: ValueKey('loop-on'), maxLines: 1),
+                ),
+              ),
+            ],
+            selected: {loop.on},
+            onSelectionChanged: enabled
+                ? (v) =>
+                      unawaited(l.loop.setConfig(loop.copyWith(on: v.single)))
+                : null,
+          ),
         ),
-        if (!l.hasLogo) ...[
-          const SizedBox(height: 6),
+        const SizedBox(height: 6),
+        _standbyLine(
+          'During the service',
+          during
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _duringSummary(),
+                        key: const ValueKey('lyrics-standby-during'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: muted,
+                      ),
+                    ),
+                    TextButton(
+                      key: const ValueKey('lyrics-standby-change'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => setState(() => _duringOpen = true),
+                      child: const Text('Change'),
+                    ),
+                  ],
+                ),
+        ),
+        if (during) ...[
+          const SizedBox(height: 4),
           Text(
-            'To use Logo, add your church logo in Settings › Church profile. Until then Logo shows the sermon title, or Welcome.',
-            key: const ValueKey('lyrics-standby-logo-hint'),
+            'What the screens showing Slides show after Clear.',
             style: muted,
           ),
-        ],
-        // The Standby picture, for Standby and for Panic.
-        if (look.standby == 'picture' || look.panic == 'picture')
-          ..._standbyPicture(muted),
-        const SizedBox(height: 10),
-        // A sermon in today's plan gives the line; the box is for a church
-        // that keeps no sermons.
-        if (l.planSermon != null)
-          Text(
-            'Sermon title shows “${l.sermonLine}”, from the sermon in today’s plan.',
-            key: const ValueKey('lyrics-sermon-from-plan'),
-            style: muted,
-          )
-        else
-          TextField(
-            key: const ValueKey('lyrics-sermon-title'),
-            controller: _sermon,
-            enabled: enabled,
-            maxLength: standbyTitleLimit,
-            maxLengthEnforcement: MaxLengthEnforcement.enforced,
-            buildCounter:
-                (_, {required currentLength, required isFocused, maxLength}) =>
-                    null,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Sermon title',
-              helperText: 'One line, for this Sunday only. It is not saved.',
-              helperMaxLines: 2,
-              isDense: true,
+          const SizedBox(height: 8),
+          Wrap(
+            key: const ValueKey('lyrics-standby-choices'),
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final e in standbyChoices.entries)
+                ChoiceChip(
+                  key: ValueKey('lyrics-standby-${e.key}'),
+                  label: Text(e.value),
+                  selected: look.standby == e.key,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: const StadiumBorder(),
+                  onSelected: enabled && l.standbyAvailable(e.key)
+                      ? (_) => _setLook(look.copyWith(standby: e.key))
+                      : null,
+                ),
+            ],
+          ),
+          if (!l.hasLogo) ...[
+            const SizedBox(height: 6),
+            Text(
+              'To use Logo, add your church logo in Settings › Church profile. Until then Logo shows the sermon title, or Welcome.',
+              key: const ValueKey('lyrics-standby-logo-hint'),
+              style: muted,
             ),
-            onChanged: l.setSermonTitle,
-          ),
+          ],
+          // The Standby picture, for Standby and for Panic.
+          if (look.standby == 'picture' || look.panic == 'picture')
+            ..._standbyPicture(muted),
+          const SizedBox(height: 10),
+          // A sermon in today's plan gives the line; the box is for a church
+          // that keeps no sermons.
+          if (l.planSermon != null)
+            Text(
+              'Sermon title shows “${l.sermonLine}”, from the sermon in today’s plan.',
+              key: const ValueKey('lyrics-sermon-from-plan'),
+              style: muted,
+            )
+          else
+            TextField(
+              key: const ValueKey('lyrics-sermon-title'),
+              controller: _sermon,
+              enabled: enabled,
+              maxLength: standbyTitleLimit,
+              maxLengthEnforcement: MaxLengthEnforcement.enforced,
+              buildCounter:
+                  (
+                    _, {
+                    required currentLength,
+                    required isFocused,
+                    maxLength,
+                  }) => null,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Sermon title',
+                helperText: 'One line, for this Sunday only. It is not saved.',
+                helperMaxLines: 2,
+                isDense: true,
+              ),
+              onChanged: l.setSermonTitle,
+            ),
+        ],
+        if (loop.on) ...[
+          const SizedBox(height: 12),
+          LoopBuilder(controller: c, enabled: enabled),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: appColors(context).border),
+        ],
         const SizedBox(height: 10),
         Text('Panic (P) shows', style: muted),
         const SizedBox(height: 6),
@@ -2334,6 +2526,19 @@ class _LyricsPanelState extends State<LyricsPanel>
       ],
     );
   }
+
+  /// One line of the Standby section: its name at the left and what it
+  /// shows at the right, under it where the two do not fit.
+  Widget _standbyLine(String name, Widget? value) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 12,
+    runSpacing: 4,
+    children: [
+      Text(name, style: const TextStyle(fontWeight: FontWeight.w500)),
+      ?value,
+    ],
+  );
 
   /// The Standby picture: the file, chosen once and kept, and how it meets
   /// a screen of another shape.

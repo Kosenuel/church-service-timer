@@ -524,12 +524,13 @@ void main() {
       expect(() => readLibraryFile(file), throwsA(isA<RuleError>()));
       final a = AppState.fresh(epoch);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
-      raw['schemaVersion'] = 22;
+      // Far past any number a version built beside this one may take.
+      raw['schemaVersion'] = 1000;
       expect(
         () => importBackup(jsonEncode(raw), epoch),
         throwsA(isA<RuleError>()),
       );
-      final state = a.toJson()..['version'] = 27;
+      final state = a.toJson()..['version'] = 1000;
       expect(
         () => AppState.fromJson(state, now: epoch),
         throwsA(isA<RuleError>()),
