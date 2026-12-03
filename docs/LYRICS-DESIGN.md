@@ -308,7 +308,9 @@ the simulator all show it the same way, whatever version they run.
   **Stored songs**: every stored song, Bible passage set and announcement,
   searchable by title and words, most recently used first (then most
   recently saved).
-- `look`: the screen look: `background` (default `mountain_dusk`),
+- `look`: the screen look (since 0.41 a look for each kind: see A look
+  for songs and another for Bible passages; what follows is the one look,
+  and the Songs look with the switch on): `background` (default `mountain_dusk`),
   `dim` (0 to 90, default 70), `size` (`s`, `m`, `l`), `align`
   (`center`, `left`), `chip` (countdown in the corner, default on),
   `motion` (`gentle` or `still`), `versesPerSlide` (`fill`, `1`, `2` or
@@ -1974,6 +1976,182 @@ marking anything, while the band is off.
 
 A slider for the band's height (two choices), taking a camera in, and
 per-screen choices of Full screen or Band.
+
+## A look for songs and another for Bible passages (0.41)
+
+From the approved mockup (the owner accepted every recommendation in it:
+one switch and two tabs, no third tab, the first switch-on copies the look,
+the tag and the cells, the shadow per kind and motion shared). Code:
+`KindLook` and `LyricsLook` in `lib/domain/lyrics.dart`, `LyricsController`
+(what the screens are sent, `lookOnScreens`), the Look and Background
+sections in `lyrics_page.dart`, `LookKindTabs`, `LookKindNote` and `LookTag`
+in `screens_now_parts.dart`, `lyricLookSummary` in `slides_parts.dart`.
+
+### Data
+
+The look is split in two parts. **`KindLook`** is what can differ between
+songs and Bible passages: `background`, `dim`, `size`, `align`, `shadow`,
+`place`, `bandHeight`, `bandLines`, `bandOpacity` and `versesPerSlide`.
+**`LyricsLook`** holds `songs` (a `KindLook`: the one look while the switch
+is off), `bible` (a `KindLook` or null), `perKind` (the switch) and what is
+shared: `motion`, `chip`, `bandOnGreen`, `standby`, `panic`, Send to and the
+Standby picture or video.
+
+| Setting | With the switch on | Why (the help line) |
+|---|---|---|
+| Background | one for each | Songs on a photo, readings on a calm design. |
+| Where the words sit, with the band's height, lines and opacity | one for each | A reading in a bottom band for the livestream while songs fill the screen. |
+| Dim | one for each | Goes with the background. |
+| Text size | one for each | Readings are longer than a verse of a hymn. |
+| Align | one for each | Long sentences read better from the left. Hymns look right centred. |
+| Drop shadow | one for each | Goes with the background: needed on a bright photo, not on a dark design. |
+| Verses per slide | Bible tab only | Only Bible passages have verses. With the switch off it stays where it was. |
+| Motion | shared | One setting keeps an older computer light; a background that started and stopped moving between items would look like a fault. |
+| Countdown in the corner | shared | It belongs to the service, not to a song or a reading. |
+| Behind the band (plain green) | shared | It is how the video mixer is wired. |
+| Screens, Standby, Panic | shared | Not about one kind of item. Standby and Panic use the Songs look. |
+
+The Songs look's fields are saved at the top level of `look`, where the one
+look always was, so a look that never used the switch is written byte for
+byte as before and an earlier version reads it. The Bible look is saved
+under `bible` (each field left out at its default as the top level's are),
+and `perKind: true` only while the switch is on. `songs.versesPerSlide` is
+kept but not shown while the switch is on (Verses per slide is on the Bible
+tab).
+
+- **Turned on the first time** (`withPerKind(true)` with no `bible`): the
+  Bible look is a copy of the look there is, so nothing on any screen
+  changes. **Turned off**: `bible` is kept, unused, and comes back when the
+  switch is turned on again. With the switch off every change goes to the
+  one look (`withKind` writes `songs`).
+- A missing or odd `bible` field reads as the default `KindLook`; `perKind`
+  with no `bible` (written by hand) reads as a copy of the Songs look;
+  anything but `true` is off. Saved state and backups from before it load
+  with the switch off and their one look, unchanged.
+
+### One resolver
+
+Nothing draws or cuts with `songs` or `bible` directly. Two functions decide:
+
+- **`LyricsLook.forSlide(item, slide)`**, the look a slide is drawn with
+  (`kindOf`): an item of kind `scripture` (looked up, pasted, saved, sent
+  from search or the plan) or a slide whose `kind` is `scripture` (a Bible
+  passage slide of a sermon or an announcement) takes the Bible look;
+  everything else with words takes the Songs look: songs, announcements,
+  sermon and announcement layouts (their own background and across, from
+  the slide editor, still win, as `LyricSlide.bg` and `align` always did),
+  and with no item at all Standby, Panic and Black. With the switch off both
+  are the one look. A slide editor slide asks `kindOfDeckSlide` (a Bible
+  passage layout is the Bible look).
+- **`LyricsLook.cutModeFor(item)`**, the key an item's slides are cut under:
+  a Bible passage, and an item made in the slide editor (whose only slides a
+  mode cuts are its Bible passage slides), take the Bible look's
+  `cutMode`; everything else the Songs look's. So a change to the Bible
+  look (Verses per slide, its band) never cuts a song again, and the
+  Songs look's band never cuts a passage. `LyricsController.setLook` keeps
+  the place of what is showing only when that item's own mode changed.
+
+Every consumer goes through them: `LyricsController.slidesOf` and
+`passageOf` (and so the cards, the marks, the status line, Go back, the
+plan's Next, moving on by itself), `field` (every screen: this computer's
+second screen, its copy on Live, host full screen, the simulator, paired
+phones and web screens), `bandField`, `nextField` (the Next box),
+`standbyField` (Standby and Panic: the Songs look), the Library rows, the
+plan's rows, the template editor's choices, earlier versions, the song
+editor's preview, and the slide editor's strip, preview, look rows and
+"As on the Slides page" background. Under Black the look is that of the
+slide Black hides, so Black is plain green only where that slide's look
+puts it in the band over green.
+
+### On the screens, and older screens
+
+**No new field.** Each `lyrics` and `standby` field carries `bg`, `dim`,
+`size`, `align`, `shadow` and `band` already worked out for the slide it
+holds, so a screen never needs to know which kind it is. **A paired phone
+or web page of an older version** draws a song in the Songs look and a
+passage in the Bible look exactly as this version does: the background,
+Dim, size, Align and shadow are the ones it is sent with each slide, and
+the band is drawn where it knows the band (0.41 with the band) or the same
+cut words full screen where it does not (as for the band alone). A version
+from before the shadow draws its old single shadow, as before. Nothing it
+shows is wrong; it only cannot change the look itself.
+
+**Changing background between a song and a passage** reuses the caching
+there is: drawn designs paint once into their own layer; photos and Your
+picture are Flutter image-cache entries, decoded once. `LyricBackground` now
+keeps the last background up while the next one's picture is read (a
+picture in the cache answers at once, so nothing is held then), instead of
+a dark frame between them; no frame decodes or draws anything new. The web
+page keeps the last four backgrounds it made (a canvas or a fetched image
+for each background and size) and puts a new picture up once it has loaded,
+the last one staying until then.
+
+**Your picture** is one file on this device. Picking it for one tab names
+it on that look, and a look of the other kind that showed Your picture is
+given the new name too, so every screen fetches the new one. Web screens are
+served it while any look in use names it. A backup puts Midnight in place of
+it in both looks, as before.
+
+### The pane
+
+- **The switch** is the first line of the Look section, with "One look for
+  everything on the screens." under it (the mockup's "as today" is left out:
+  it reads oddly once the switch has been there a while). Turning it on
+  opens the tab of what is showing.
+- **Tabs** (`LookKindTabs`): Songs and Bible passages, in Look and in
+  Background, only with the switch on; under them a note of who uses that
+  look (`LookKindNote`). A red dot (the LIVE colour, and "on the screens
+  now" to a screen reader) marks the tab of what is on the screens. Look and
+  Background **open on that tab**, and the tab follows when another kind is
+  sent; the operator can choose the other tab at any time. Which tab is
+  shown is not saved. A name that does not fit goes on two lines.
+- **Look with the switch on**: the tab's Where the words sit (with the
+  band's controls), Dim, Text size, Verses per slide (Bible tab only), Align
+  and Drop shadow, each with its help line; then, under a dashed line, **Same
+  for songs and Bible passages**: Motion, Countdown in the corner and, while
+  a look uses the band, Behind the band. With the switch off the section is
+  exactly as before plus the switch's line.
+- **Background with the switch on**: the tabs and the note, the help line,
+  then the picker as before for that tab's look. Your picture's tile is
+  shown on either tab while a look uses it. With the switch off there is no
+  new line (the mockup's "Turn on … in Look" line is left out, so the
+  section is unchanged for a church that does not use the switch).
+- **The tag** (`LookTag`) on the status line, only with the switch on:
+  gold **Songs look** or **Bible look** for what is on the screens (a slide,
+  or a standby screen with words, which is the Songs look); a tap opens Look
+  on that tab. A picture or a video shows a quiet **No look**, which does
+  nothing (the mockup drew it gold; quiet says it is not a look you can
+  open). Black, the countdown, the clock and nothing up show no tag.
+- **The cells**: with the switch on, Background says "Songs: Mountain dusk"
+  or "Bible: Midnight" and Look "Songs: Dim 40% · …" or "Bible: Bottom band
+  · …", for what is on the screens (the Songs look when that has no look).
+  The Look summary leaves Verses per slide out of the Songs look's.
+- Not done from the mockup: the "· Songs look" / "· Bible look" words on
+  the rows of Today's plan (that part of the page is being changed
+  elsewhere), and a line in the Standby section (it says so in the Songs
+  tab's note instead).
+
+### Saved looks and scenes
+
+**Saved looks** (Appearance, backup schema 11) are the app's own look:
+layout, theme, finish and density. **Scenes** are what each group of
+screens shows. Neither holds a slide look, so neither changes: a saved look
+or a scene never turns the switch on or off or changes a slide look, and
+every saved look and scene saved before loads as it did.
+
+### Older versions of the app
+
+Saved state is **version 28** and a backup **schema 23** only while the
+switch is on (`LyricsLook.usesPerKind`); a backup then carries `lyrics`
+even with an empty library, so a restore does not lose the Bible look. This
+version also reads **27** and **22** (another feature's numbers, built
+alongside); the accepted numbers are `readableStateVersions` and
+`backupSchemaVersions`, and the tests refuse one past the newest of them.
+An earlier version refuses state or a backup marked 28 or 23 and changes
+nothing. With the switch off nothing is marked: the Bible look kept under
+`bible` is ignored by an earlier version, which loses it if it saves the
+state again (the switch was off, so nothing on the screens changes).
+Library files carry no look and are unchanged.
 
 ## Phase split
 
