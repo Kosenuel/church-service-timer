@@ -95,6 +95,11 @@ abstract class DevicePort {
   /// Called with the paths of files dropped on the app's window (a PC).
   void setFileDropHandler(void Function(List<String> paths)? handler) {}
 
+  /// Called with the paths of files dragged over the app's window when
+  /// they come over it, and with null when they leave it or are dropped
+  /// (a PC), so a page can show where they will go.
+  void setFileDragHandler(void Function(List<String>? paths)? handler) {}
+
   /// Hands the app a program file by its path, as if it had been opened
   /// with the app (a PC).
   void offerIncomingFile(String path) {}
@@ -191,6 +196,10 @@ abstract class DevicePort {
   /// read it (Android's picker gives no path), which is moved into place
   /// rather than copied. Null when nothing was picked.
   Future<Json?> pickSlideMedia() async => pickSlidePicture();
+
+  /// A picture or a video dropped on the window, read as [pickSlideMedia]
+  /// hands one back (a PC; elsewhere nothing is dropped).
+  Future<Json?> slideMediaAt(String path) async => null;
 
   /// The video files of slides and the Standby screen, kept with the app's
   /// data on this device by name ([slideVideoFile]). Here, names only, as
