@@ -567,13 +567,137 @@ class PlanRow extends StatelessWidget {
   TextScaler _capped(BuildContext context) =>
       MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
 
+  /// The entries of the three-dot menu, which a right-click on the row
+  /// opens too. [moves] puts Move up and Move down in it (a narrow row).
+  List<PopupMenuEntry<String>> _menuEntries(
+    BuildContext ctx, {
+    required LyricItem? item,
+    required bool moves,
+  }) {
+    final segments = programSegmentNames(controller.state.session).isNotEmpty;
+    return appMenuEntries<String>(ctx, [
+      if (moves) ...[
+        AppMenuAction(
+          'up',
+          'Move up',
+          enabled: index > 0,
+          key: ValueKey('plan-up-${entry.number}'),
+        ),
+        AppMenuAction(
+          'down',
+          'Move down',
+          enabled: index < count - 1,
+          key: ValueKey('plan-down-${entry.number}'),
+        ),
+      ],
+      if (entry.isEmptySlot)
+        AppMenuAction(
+          'choose',
+          '${chooseWords(entry.slotKind)}…',
+          key: ValueKey('plan-choose-menu-${entry.number}'),
+        )
+      else if (entry.slotKind.isNotEmpty) ...[
+        AppMenuAction(
+          'choose',
+          'Change ${planKindName(entry.slotKind).toLowerCase()}…',
+          key: ValueKey('plan-change-${entry.number}'),
+        ),
+        AppMenuAction(
+          'unfill',
+          'Empty this slot',
+          key: ValueKey('plan-unfill-${entry.number}'),
+        ),
+      ],
+      if (entry.isPassage) ...[
+        AppMenuAction(
+          'next',
+          '+ next verse',
+          key: ValueKey('plan-next-${entry.number}'),
+        ),
+        AppMenuAction(
+          'chapter',
+          'Whole chapter',
+          key: ValueKey('plan-chapter-${entry.number}'),
+        ),
+        AppMenuAction(
+          'save',
+          entry.saved ? 'In Library' : 'Save to Library',
+          enabled: !entry.saved,
+          key: ValueKey('plan-save-${entry.number}'),
+        ),
+      ] else if (item != null)
+        AppMenuAction(
+          'edit',
+          'Edit',
+          key: ValueKey('plan-edit-${entry.number}'),
+        ),
+      AppMenuAction(
+        'notes',
+        entry.hasNotes ? 'Stage notes…' : 'Stage note…',
+        enabled: !entry.isEmptySlot,
+        key: ValueKey('plan-notes-${entry.number}'),
+      ),
+      AppMenuAction(
+        'lead',
+        'Who leads…',
+        key: ValueKey('plan-lead-${entry.number}'),
+      ),
+      if (segments || entry.segment.isNotEmpty)
+        AppMenuAction(
+          'segment',
+          'Program segment…',
+          key: ValueKey('plan-segment-${entry.number}'),
+        ),
+      AppMenuAction(
+        'remove',
+        'Remove from the plan',
+        destructive: true,
+        key: ValueKey('plan-remove-${entry.number}'),
+      ),
+    ]);
+  }
+
+  /// What the menu's [v] does, from the button or from a right-click.
+  void _selected(
+    BuildContext context,
+    String v, {
+    required String title,
+    required LyricItem? item,
+  }) {
+    switch (v) {
+      case 'up':
+        plan.move(entry.number, -1);
+      case 'down':
+        plan.move(entry.number, 1);
+      case 'next':
+        unawaited(_extend(context));
+      case 'chapter':
+        unawaited(_extend(context, whole: true));
+      case 'save':
+        unawaited(_save(context));
+      case 'edit':
+        if (item != null) unawaited(_edit(context, item));
+      case 'choose':
+        unawaited(_choose(context));
+      case 'unfill':
+        _emptySlot(context);
+      case 'notes':
+        unawaited(showStageNotesDialog(context, controller, entry));
+      case 'lead':
+        unawaited(showWhoLeadsDialog(context, controller, entry));
+      case 'segment':
+        unawaited(showSegmentDialog(context, controller, entry));
+      case 'remove':
+        _remove(context, title);
+    }
+  }
+
   Widget _menu(
     BuildContext context, {
     required String title,
     required LyricItem? item,
     required bool moves,
   }) {
-    final segments = programSegmentNames(controller.state.session).isNotEmpty;
     return PopupMenuButton<String>(
       key: ValueKey('plan-more-${entry.number}'),
       tooltip: 'More for “$title”',
@@ -586,114 +710,8 @@ class PlanRow extends StatelessWidget {
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      onSelected: (v) {
-        switch (v) {
-          case 'up':
-            plan.move(entry.number, -1);
-          case 'down':
-            plan.move(entry.number, 1);
-          case 'next':
-            unawaited(_extend(context));
-          case 'chapter':
-            unawaited(_extend(context, whole: true));
-          case 'save':
-            unawaited(_save(context));
-          case 'edit':
-            if (item != null) unawaited(_edit(context, item));
-          case 'choose':
-            unawaited(_choose(context));
-          case 'unfill':
-            _emptySlot(context);
-          case 'notes':
-            unawaited(showStageNotesDialog(context, controller, entry));
-          case 'lead':
-            unawaited(showWhoLeadsDialog(context, controller, entry));
-          case 'segment':
-            unawaited(showSegmentDialog(context, controller, entry));
-          case 'remove':
-            _remove(context, title);
-        }
-      },
-      itemBuilder: (ctx) => appMenuEntries<String>(ctx, [
-        if (moves) ...[
-          AppMenuAction(
-            'up',
-            'Move up',
-            enabled: index > 0,
-            key: ValueKey('plan-up-${entry.number}'),
-          ),
-          AppMenuAction(
-            'down',
-            'Move down',
-            enabled: index < count - 1,
-            key: ValueKey('plan-down-${entry.number}'),
-          ),
-        ],
-        if (entry.isEmptySlot)
-          AppMenuAction(
-            'choose',
-            '${chooseWords(entry.slotKind)}…',
-            key: ValueKey('plan-choose-menu-${entry.number}'),
-          )
-        else if (entry.slotKind.isNotEmpty) ...[
-          AppMenuAction(
-            'choose',
-            'Change ${planKindName(entry.slotKind).toLowerCase()}…',
-            key: ValueKey('plan-change-${entry.number}'),
-          ),
-          AppMenuAction(
-            'unfill',
-            'Empty this slot',
-            key: ValueKey('plan-unfill-${entry.number}'),
-          ),
-        ],
-        if (entry.isPassage) ...[
-          AppMenuAction(
-            'next',
-            '+ next verse',
-            key: ValueKey('plan-next-${entry.number}'),
-          ),
-          AppMenuAction(
-            'chapter',
-            'Whole chapter',
-            key: ValueKey('plan-chapter-${entry.number}'),
-          ),
-          AppMenuAction(
-            'save',
-            entry.saved ? 'In Library' : 'Save to Library',
-            enabled: !entry.saved,
-            key: ValueKey('plan-save-${entry.number}'),
-          ),
-        ] else if (item != null)
-          AppMenuAction(
-            'edit',
-            'Edit',
-            key: ValueKey('plan-edit-${entry.number}'),
-          ),
-        AppMenuAction(
-          'notes',
-          entry.hasNotes ? 'Stage notes…' : 'Stage note…',
-          enabled: !entry.isEmptySlot,
-          key: ValueKey('plan-notes-${entry.number}'),
-        ),
-        AppMenuAction(
-          'lead',
-          'Who leads…',
-          key: ValueKey('plan-lead-${entry.number}'),
-        ),
-        if (segments || entry.segment.isNotEmpty)
-          AppMenuAction(
-            'segment',
-            'Program segment…',
-            key: ValueKey('plan-segment-${entry.number}'),
-          ),
-        AppMenuAction(
-          'remove',
-          'Remove from the plan',
-          destructive: true,
-          key: ValueKey('plan-remove-${entry.number}'),
-        ),
-      ]),
+      onSelected: (v) => _selected(context, v, title: title, item: item),
+      itemBuilder: (ctx) => _menuEntries(ctx, item: item, moves: moves),
     );
   }
 
@@ -865,33 +883,41 @@ class PlanRow extends StatelessWidget {
         container: true,
         label:
             '${index + 1} of $count, ${_kindWords(kind)}, $title${empty ? ', not chosen yet' : ''}${status == null ? '' : ', $status'}${isNext ? ', next in the plan' : ''}',
-        child: RightClickMenu(
-          enabled: enabled,
-          child: RowDrag(
-            index: index,
-            enabled: enabled,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 4),
-              padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
-              decoration: BoxDecoration(
-                color: onScreens ? colors.accent.withValues(alpha: .14) : null,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: onScreens
-                      ? colors.accent
-                      : empty
-                      ? colors.accent.withValues(alpha: .45)
-                      : colors.border,
-                ),
-              ),
-              child: LayoutBuilder(
-                builder: (context, space) {
-                  // Room for up and down beside the words; below this they
-                  // go into the menu, and the title keeps a readable share.
-                  final moves =
-                      space.maxWidth >=
-                      (drag ? 350 : 340) + 130 * (scale - 1).clamp(0, 1);
-                  return Row(
+        // Room for up and down beside the words; below this they go into
+        // the menu, and the title keeps a readable share. The row's own
+        // padding and border (16) are not room.
+        child: LayoutBuilder(
+          builder: (context, space) {
+            final moves =
+                space.maxWidth - 16 >=
+                (drag ? 350 : 340) + 130 * (scale - 1).clamp(0, 1);
+            return RightClickMenu<String>(
+              enabled: enabled,
+              itemBuilder: (ctx) =>
+                  _menuEntries(ctx, item: item, moves: !moves),
+              onSelected: (v) =>
+                  _selected(context, v, title: title, item: item),
+              semanticLabel: 'More for “$title”',
+              child: RowDrag(
+                index: index,
+                enabled: enabled,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 4),
+                  padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
+                  decoration: BoxDecoration(
+                    color: onScreens
+                        ? colors.accent.withValues(alpha: .14)
+                        : null,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: onScreens
+                          ? colors.accent
+                          : empty
+                          ? colors.accent.withValues(alpha: .45)
+                          : colors.border,
+                    ),
+                  ),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       if (drag)
@@ -990,11 +1016,11 @@ class PlanRow extends StatelessWidget {
                         ),
                       ),
                     ],
-                  );
-                },
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );

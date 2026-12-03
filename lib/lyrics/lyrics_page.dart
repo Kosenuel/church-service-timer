@@ -2137,6 +2137,15 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
+  /// Choose a file… and Change…: as tall as the chips beside them, not the
+  /// full-size button.
+  static final _fileButtonStyle = OutlinedButton.styleFrom(
+    visualDensity: VisualDensity.compact,
+    minimumSize: const Size(0, 36),
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+
   /// The file Panic shows, chosen where the choice is made: a button to
   /// choose one, or, once there is one, its first frame, its name and
   /// Change…. It is the Standby picture, so the same picker and the same
@@ -2155,6 +2164,7 @@ class _LyricsPanelState extends State<LyricsPanel>
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
               key: const ValueKey('lyrics-panic-picture-choose'),
+              style: _fileButtonStyle,
               onPressed: enabled ? _chooseStandbyPicture : null,
               child: const Text('Choose a file…'),
             ),
@@ -2186,6 +2196,7 @@ class _LyricsPanelState extends State<LyricsPanel>
               const SizedBox(width: 8),
               OutlinedButton(
                 key: const ValueKey('lyrics-panic-picture-choose'),
+                style: _fileButtonStyle,
                 onPressed: enabled ? _chooseStandbyPicture : null,
                 child: const Text('Change…'),
               ),
@@ -2345,6 +2356,7 @@ class _LyricsPanelState extends State<LyricsPanel>
           const SizedBox(width: 8),
           OutlinedButton(
             key: const ValueKey('lyrics-standby-picture-choose'),
+            style: _fileButtonStyle,
             onPressed: enabled ? _chooseStandbyPicture : null,
             child: Text(pic == null ? 'Choose a file…' : 'Change…'),
           ),
@@ -2609,6 +2621,11 @@ class _LyricsPanelState extends State<LyricsPanel>
         children: [Text(name), control],
       ),
     );
+    // The sliders' names in one width, so their tracks line up.
+    final sliderNames = PercentSlider.widthFor(context, const [
+      'Band opacity',
+      'Dim',
+    ]);
     final band = look.usesBand;
     final quarter = look.band.height == 'quarter';
     return Column(
@@ -2663,6 +2680,7 @@ class _LyricsPanelState extends State<LyricsPanel>
             ),
           PercentSlider(
             sliderKey: const ValueKey('lyrics-band-opacity'),
+            labelWidth: sliderNames,
             name: 'Band opacity',
             value: look.bandOpacity,
             shownWhenOff: look.bandOnGreen ? 100 : null,
@@ -2690,6 +2708,7 @@ class _LyricsPanelState extends State<LyricsPanel>
         ],
         PercentSlider(
           sliderKey: const ValueKey('lyrics-dim'),
+          labelWidth: sliderNames,
           name: 'Dim',
           value: look.dim,
           max: 90,

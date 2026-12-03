@@ -1,6 +1,7 @@
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
+import 'package:church_service_timer/lyrics/percent_slider.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:flutter/gestures.dart';
@@ -187,6 +188,18 @@ void main() {
       expect(find.byType(PopupMenuItem<String>), findsNothing);
     });
 
+    testWidgets('it opens where the mouse was, and stays on the screen', (
+      t,
+    ) async {
+      await openLyrics(t, running: false);
+      final row = find.byKey(k('lyrics-item-amazing'));
+      final at = t.getTopLeft(row) + const Offset(120, 20);
+      await rightClick(t, at);
+      final menu = t.getRect(find.byType(PopupMenuItem<String>).first);
+      expect((menu.left - at.dx).abs(), lessThan(24));
+      expect((menu.top - at.dy).abs(), lessThan(24));
+    });
+
     testWidgets('a left-click and a touch press do not open it', (t) async {
       final c = await openLyrics(t, running: false);
       final row = find.byKey(k('lyrics-item-amazing'));
@@ -304,6 +317,32 @@ void main() {
       });
     }
 
+    for (final (size, scale, desktop) in const [
+      (Size(1366, 1500), 1.0, true),
+      (Size(1920, 1500), 1.0, true),
+      (Size(1366, 1500), 1.6, true),
+      (Size(390, 1600), 1.0, false),
+      (Size(360, 1600), 1.6, false),
+    ]) {
+      testWidgets('the two tracks line up at $size, text $scale', (t) async {
+        final c = await openLyrics(
+          t,
+          size: size,
+          desktop: desktop,
+          textScale: scale,
+          running: false,
+        );
+        await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+        await settle(t);
+        await openRow(t, 'lyrics-look');
+        final band = t.getRect(find.byKey(k('lyrics-band-opacity')));
+        final dim = t.getRect(find.byKey(k('lyrics-dim')));
+        expect(band.left, moreOrLessEquals(dim.left, epsilon: .5));
+        expect(band.right, moreOrLessEquals(dim.right, epsilon: .5));
+        expect(t.takeException(), isNull);
+      });
+    }
+
     testWidgets('the Look section with the sliders, smooth', (t) async {
       await look(t);
       expect(t.takeException(), isNull);
@@ -380,6 +419,83 @@ void main() {
       await t.tap(find.byKey(k('lyrics-tab-picture')));
       await settle(t);
       expect(find.textContaining('No pictures or videos yet'), findsOneWidget);
+    });
+  });
+
+  group('the slider knob and the saved value', () {
+    // A page that holds the saved value as the Look does, and lets a test
+    // change it from outside or answer a save with another value.
+    Future<ValueNotifier<int>> harness(
+      WidgetTester t, {
+      required int Function(int let) saves,
+      List<int>? saved,
+    }) async {
+      final value = ValueNotifier(40);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<int>(
+              valueListenable: value,
+              builder: (_, v, _) => PercentSlider(
+                sliderKey: const ValueKey('s'),
+                name: 'Dim',
+                value: v,
+                onSave: (let) async {
+                  saved?.add(let);
+                  value.value = saves(let);
+                  return true;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      return value;
+    }
+
+    double knob(WidgetTester t) => t.widget<Slider>(find.byKey(k('s'))).value;
+
+    testWidgets('a value changed from outside while idle moves the knob', (
+      t,
+    ) async {
+      final value = await harness(t, saves: (v) => v);
+      expect(knob(t), 40);
+      value.value = 65;
+      await t.pump();
+      expect(knob(t), 65);
+      expect(find.text('65%'), findsOneWidget);
+    });
+
+    testWidgets('a save that lands on another value shows that value', (
+      t,
+    ) async {
+      final saved = <int>[];
+      // The look keeps at most 90.
+      await harness(t, saves: (v) => v > 90 ? 90 : v, saved: saved);
+      final g = await t.startGesture(t.getCenter(find.byKey(k('s'))));
+      await g.moveTo(t.getTopRight(find.byKey(k('s'))) + const Offset(40, 10));
+      await g.up();
+      await t.pump();
+      await t.pump();
+      expect(saved.length, 1);
+      expect(saved.single, 100);
+      expect(knob(t), 90);
+      expect(find.text('90%'), findsOneWidget);
+    });
+
+    testWidgets('a save that leaves the value as it was puts the knob back', (
+      t,
+    ) async {
+      final saved = <int>[];
+      await harness(t, saves: (_) => 40, saved: saved);
+      final g = await t.startGesture(t.getCenter(find.byKey(k('s'))));
+      await g.moveBy(const Offset(60, 0));
+      await g.up();
+      await t.pump();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(saved.length, 1);
+      expect(knob(t), 40);
     });
   });
 }

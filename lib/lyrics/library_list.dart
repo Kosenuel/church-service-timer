@@ -212,6 +212,17 @@ class LibraryRow extends StatelessWidget {
     this.onLongPress,
   });
 
+  /// The three-dot menu's entries; a right-click opens the same ones.
+  List<PopupMenuEntry<String>> menuEntries(BuildContext _) => [
+    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+    const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+    PopupMenuItem(
+      value: item.archived ? 'unarchive' : 'archive',
+      child: Text(item.archived ? 'Unarchive' : 'Archive'),
+    ),
+    const PopupMenuItem(value: 'delete', child: Text('Delete…')),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final colors = appColors(context);
@@ -317,22 +328,17 @@ class LibraryRow extends StatelessWidget {
             tooltip: 'Edit, archive or delete',
             enabled: enabled,
             onSelected: onMenu,
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: 'edit', child: Text('Edit')),
-              const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-              PopupMenuItem(
-                value: item.archived ? 'unarchive' : 'archive',
-                child: Text(item.archived ? 'Unarchive' : 'Archive'),
-              ),
-              const PopupMenuItem(value: 'delete', child: Text('Delete…')),
-            ],
+            itemBuilder: menuEntries,
           ),
         ] else
           const SizedBox(width: 8),
       ],
     );
-    return RightClickMenu(
+    return RightClickMenu<String>(
       enabled: enabled && !ticking,
+      itemBuilder: menuEntries,
+      onSelected: onMenu,
+      semanticLabel: 'Edit, archive or delete',
       child: Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Material(

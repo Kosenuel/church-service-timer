@@ -7,8 +7,9 @@ import 'package:flutter/material.dart';
 /// While it is dragged, the value is held here, so only this row is drawn
 /// again, not the page. Nothing is saved until the knob is let go, and
 /// then [onSave] is called once. The knob stays where it was let go until
-/// the saved value ([value]) has caught up with it, so it never flicks back
-/// to the old value in between.
+/// the saved value ([value]) arrives, so it never flicks back to the old
+/// value in between; whatever value arrives (what was let go, a clamped one,
+/// or one changed elsewhere) is then the one shown.
 class PercentSlider extends StatefulWidget {
   /// The key of the slider itself.
   final Key sliderKey;
@@ -26,6 +27,11 @@ class PercentSlider extends StatefulWidget {
   /// With [onSave] null and this not set, it is only switched off, and
   /// still shows the saved value.
   final int? shownWhenOff;
+
+  /// The width of the name's column when the slider sits on one line, so
+  /// that several sliders under each other start and end at the same
+  /// places. Without it the name takes the width it needs.
+  final double? labelWidth;
   const PercentSlider({
     super.key,
     required this.sliderKey,
@@ -35,7 +41,29 @@ class PercentSlider extends StatefulWidget {
     this.max = 100,
     required this.onSave,
     this.shownWhenOff,
+    this.labelWidth,
   });
+
+  /// The width that fits the longest of [names] at the reader's text size,
+  /// for [labelWidth].
+  static double widthFor(BuildContext context, List<String> names) {
+    final style = DefaultTextStyle.of(context).style;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    var most = 0.0;
+    for (final name in names) {
+      final p = TextPainter(
+        text: TextSpan(text: name, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      most = p.width > most ? p.width : most;
+      p.dispose();
+    }
+    // A little over, so a name never ends at the very edge.
+    return most.ceilToDouble() + 8;
+  }
 
   @override
   State<PercentSlider> createState() => _PercentSliderState();
@@ -48,24 +76,39 @@ class _PercentSliderState extends State<PercentSlider> {
   @override
   void didUpdateWidget(PercentSlider old) {
     super.didUpdateWidget(old);
-    final held = _held;
-    if (held != null && !_dragging && held.round() == widget.value) {
-      _held = null;
-    }
+    // A new saved value (what was let go, a clamped one, or another place
+    // changed it) is the one to show, unless the knob is being dragged.
+    if (widget.value != old.value && !_dragging) _held = null;
   }
 
   bool _dragging = false;
+
+  /// Counts the releases, so that a late one does not clear the knob of a
+  /// later one (the arrow keys, pressed quickly).
+  int _releases = 0;
 
   Future<void> _save(double v) async {
     _dragging = false;
     final save = widget.onSave;
     if (save == null) return;
-    final at = v.round();
+    final at = v.round(), mine = ++_releases;
     final kept = await save(at);
-    if (!mounted) return;
+    if (!mounted || mine != _releases) return;
     // Not saved, or nothing to change: the knob goes back to the saved
-    // value. Otherwise it stays until the saved value arrives.
-    if (!kept || widget.value == at) setState(() => _held = null);
+    // value. Otherwise the saved value is on its way and replaces it; if it
+    // has not come by the next frame (it was refused or left as it was),
+    // the knob shows the saved value rather than keep a stale one.
+    if (!kept || widget.value == at) {
+      setState(() => _held = null);
+      return;
+    }
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted && !_dragging && mine == _releases && _held != null) {
+          setState(() => _held = null);
+        }
+      })
+      ..scheduleFrame();
   }
 
   @override
@@ -113,7 +156,9 @@ class _PercentSliderState extends State<PercentSlider> {
         }
         return Row(
           children: [
-            Text(widget.name),
+            widget.labelWidth == null
+                ? Text(widget.name)
+                : SizedBox(width: widget.labelWidth, child: Text(widget.name)),
             Expanded(child: slider),
             SizedBox(width: 48, child: readout),
           ],
