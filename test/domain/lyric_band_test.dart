@@ -184,7 +184,8 @@ void main() {
       final backup =
           jsonDecode(exportBackup(c.state, c.now)) as Map<String, dynamic>;
       expect(
-        () => importBackup(jsonEncode({...backup, 'schemaVersion': 1000}), c.now),
+        () =>
+            importBackup(jsonEncode({...backup, 'schemaVersion': 1000}), c.now),
         throwsA(isA<RuleError>()),
       );
     });
