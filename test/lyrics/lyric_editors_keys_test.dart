@@ -151,9 +151,9 @@ void main() {
       testOn('Enter and Space press the focused choice and button', (t) async {
         final c = await openLyrics(t, size: const Size(1366, 900));
         await openScriptureEditor(t, c);
-        // Tab to Another translation (the second stop in the source control),
-        // past Save in the bar at the top.
-        for (var i = 0; i < 4; i++) {
+        // Tab to Another translation (the second stop in the source control).
+        // Save in the bar at the top is grey, so it is not a stop.
+        for (var i = 0; i < 3; i++) {
           await press(t, LogicalKeyboardKey.tab);
         }
         await press(t, LogicalKeyboardKey.space);

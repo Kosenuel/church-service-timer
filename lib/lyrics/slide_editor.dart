@@ -5,6 +5,7 @@ import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
+import 'package:church_service_timer/lyrics/editor_save.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
@@ -119,7 +120,10 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
   Timer? _playTimer;
 
   final List<_Snap> _undo = [];
-  bool _changed = false, _saving = false;
+  bool _saving = false;
+
+  /// The item as the editor opened, to tell what has changed since.
+  late final LyricItem _opened;
   String? _problem;
   String? _restored;
 
@@ -153,13 +157,13 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
   void initState() {
     super.initState();
     _loadFields();
+    _opened = _draft;
     for (final t in [_title, _speaker, _when, _tags]) {
       t.addListener(_itemTyped);
     }
   }
 
   void _itemTyped() {
-    if (!_changed) _changed = true;
     setState(() {});
   }
 
@@ -238,7 +242,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
   void _typed(String field, String value) {
     final s = _cur;
     if (s.field(field) == value) return;
-    _changed = true;
     final next = switch (field) {
       'heading' => s.copyWith(heading: value),
       'sub' => s.copyWith(sub: value),
@@ -266,7 +269,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
         ].every((x) => x)) {
       return;
     }
-    _changed = true;
     setState(() {
       _slides[_sel] = s.copyWith(points: now);
       _stopPlay();
@@ -327,7 +329,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
   void _snap() {
     _undo.add((slides: [..._slides], sel: _sel, look: _look));
     if (_undo.length > 40) _undo.removeAt(0);
-    _changed = true;
   }
 
   void _doUndo() {
@@ -569,6 +570,20 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
     return _sermon ? base : deckSettled(base);
   }
 
+  /// Whether there is anything to save: something changed since it opened,
+  /// or a new item that can be saved as it is.
+  bool get _unsaved {
+    final now = _draft;
+    if (!now.sameAs(_opened)) return true;
+    if (widget.item != null) return false;
+    try {
+      now.validate();
+      return true;
+    } on RuleError {
+      return false;
+    }
+  }
+
   /// The draft for the picture: as it will be on the screens.
   LyricItem get _shown => LyricItem(
     id: widget.item?.id ?? 'draft',
@@ -643,7 +658,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) {
-      _changed = false;
       Navigator.of(context).pop(item);
     } else {
       final why = c.error ?? 'It could not be saved. Try again.';
@@ -655,7 +669,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
   Future<void> _deleteItem() async {
     final gone = await LibraryActions(context, c).delete([widget.item!]);
     if (gone && mounted) {
-      _changed = false;
       Navigator.of(context).pop();
     }
   }
@@ -895,48 +908,21 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
 
   // ---- The page --------------------------------------------------------------------
 
-  Future<bool> _leave() async {
-    if (!_changed) return true;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const ValueKey('slide-editor-leave'),
-        title: const Text('Leave without saving?'),
-        content: Text(
-          'The changes to this $_kindWord are not saved. The Library and the screens stay as they were.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            key: const ValueKey('slide-editor-leave-yes'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Leave'),
-          ),
-        ],
-      ),
-    );
-    return leave ?? false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final title = _title.text.trim().isEmpty ? 'Untitled' : _title.text.trim();
-    final phone = MediaQuery.sizeOf(context).width < 600;
     final groups = _groups();
-    return PopScope(
-      canPop: !_changed,
-      onPopInvokedWithResult: (popped, _) async {
-        if (popped) return;
-        if (await _leave() && context.mounted) {
-          _changed = false;
-          Navigator.of(context).pop();
-        }
-      },
+    final unsaved = _unsaved;
+    return EditorSavePage(
+      unsaved: unsaved,
+      saving: _saving,
+      onSave: _save,
+      keyPrefix: 'slide-editor',
+      what: _kindWord,
+      takeKeyboard: false,
       child: Focus(
         focusNode: _page,
+        autofocus: true,
         onKeyEvent: _pageKeys,
         child: Scaffold(
           appBar: AppBar(
@@ -977,21 +963,14 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
                   ]),
                 ),
               const SizedBox(width: 4),
-              if (phone)
-                IconButton.filled(
-                  key: const ValueKey('slide-editor-save'),
-                  tooltip: 'Save $_kindWord',
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.check),
-                )
-              else
-                FilledButton.icon(
-                  key: const ValueKey('slide-editor-save'),
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.check, size: 20),
-                  label: Text('Save $_kindWord'),
-                ),
-              const SizedBox(width: 12),
+              EditorSaveButton(
+                buttonKey: const ValueKey('slide-editor-save'),
+                unsaved: unsaved,
+                fresh: widget.item == null,
+                saving: _saving,
+                onSave: _save,
+                what: _kindWord,
+              ),
             ],
           ),
           body: SafeArea(
@@ -1113,7 +1092,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
       if (picked == null || !mounted) return;
       final day = planDay(picked.millisecondsSinceEpoch);
       setState(() {
-        _changed = true;
         if (first) {
           _from = day;
           if (_until.isNotEmpty && _until.compareTo(day) < 0) _until = day;
@@ -1148,7 +1126,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
             tooltip: first ? 'No first day' : 'No last day',
             visualDensity: VisualDensity.compact,
             onPressed: () => setState(() {
-              _changed = true;
               first ? _from = '' : _until = '';
             }),
             icon: const Icon(Icons.close, size: 18),
@@ -1190,7 +1167,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
               _every,
               'Speaker’s name small on every slide',
               (v) => setState(() {
-                _changed = true;
                 _every = v;
               }),
             ),
@@ -1225,7 +1201,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
                     _auto,
                     'Move on by itself every',
                     (v) => setState(() {
-                      _changed = true;
                       _auto = v;
                       _stopPlay();
                     }),
@@ -1241,7 +1216,7 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     maxLength: 3,
-                    onChanged: (_) => setState(() => _changed = true),
+                    onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       counterText: '',
                       isDense: true,
@@ -1257,7 +1232,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
               _loop,
               'Start again after the last',
               (v) => setState(() {
-                _changed = true;
                 _loop = v;
               }),
             ),
@@ -1986,7 +1960,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
               what: 'picture',
               onChanged: (p) => setState(() {
                 _snap();
-                _changed = true;
                 _slides[_sel] = _cur.copyWith(picture: p);
                 _stopPlay();
               }),
@@ -2094,7 +2067,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
     setState(() {
       _addPointBox('', at);
       _slides[_sel] = _cur.copyWith(points: [for (final t in _points) t.text]);
-      _changed = true;
       _stopPlay();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2274,7 +2246,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
     final before = _cur.picture;
     setState(() {
       _snap();
-      _changed = true;
       // Another picture keeps Fit or Fill and the sides chosen.
       _slides[_sel] = _cur.copyWith(
         picture: before == null
@@ -2294,7 +2265,6 @@ class _SlideEditorPageState extends State<SlideEditorPage> {
       if (!mounted) return;
       setState(() {
         _snap();
-        _changed = true;
         _slides[_sel] = _cur.copyWith(picture: light.picture);
         _heavy = null;
       });

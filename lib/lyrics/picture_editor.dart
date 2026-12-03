@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/editor_save.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/picture_controls.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
@@ -88,7 +89,10 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
   /// The video, when it is one: its first frame is [_picture].
   late SlideVideo? _video = widget.item?.video ?? widget.addedVideo?.video;
   late AddedVideo? _addedVideo = widget.addedVideo;
-  bool _heavySeen = false, _changed = false, _saving = false;
+  bool _heavySeen = false, _saving = false;
+
+  /// The item as the editor opened, to tell what has changed since.
+  late final LyricItem _opened;
 
   String get _what => _video == null ? 'picture' : 'video';
   String? _problem;
@@ -103,12 +107,8 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
   @override
   void initState() {
     super.initState();
-    _name.addListener(() {
-      if (!_changed && _name.text != (widget.item?.title ?? '')) {
-        setState(() => _changed = true);
-      }
-    });
-    if (widget.item == null) _changed = true;
+    _name.addListener(() => setState(() {}));
+    _opened = _draft;
   }
 
   @override
@@ -132,6 +132,20 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
             clearVideo: _video == null,
           );
 
+  /// Whether there is anything to save: something changed since it opened,
+  /// or a new picture that can be saved as it is.
+  bool get _unsaved {
+    final now = _draft;
+    if (!now.sameAs(_opened)) return true;
+    if (widget.item != null) return false;
+    try {
+      now.validate();
+      return true;
+    } on RuleError {
+      return false;
+    }
+  }
+
   void _say(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
@@ -149,7 +163,6 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) {
-      _changed = false;
       Navigator.of(context).pop(item);
     } else {
       _say(c.error ?? 'The $_what could not be saved.');
@@ -169,7 +182,6 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
       _added = added.picture;
       _addedVideo = added.video;
       _heavySeen = false;
-      _changed = true;
       // The new file keeps Fit or Fill and the sides, and a video keeps
       // Loop and Sound; what stays in view is the middle again, as it is
       // another picture.
@@ -188,7 +200,6 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
   /// Remove it: a heavy video just picked is not added after all.
   void _removeHeavy() {
     if (widget.item == null) {
-      _changed = false;
       Navigator.of(context).pop();
       return;
     }
@@ -208,7 +219,6 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
       setState(() {
         _picture = light.picture;
         _added = null;
-        _changed = true;
       });
       _say('Made lighter: ${pictureFileSize(light.bytes)}.');
     } catch (e) {
@@ -217,36 +227,9 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
     }
   }
 
-  Future<bool> _leave() async {
-    if (!_changed) return true;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const ValueKey('picture-editor-leave'),
-        title: const Text('Leave without saving?'),
-        content: Text(
-          'The changes to this $_what are not saved. The Library and the screens stay as they were.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            key: const ValueKey('picture-editor-leave-yes'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Leave'),
-          ),
-        ],
-      ),
-    );
-    return leave ?? false;
-  }
-
   Future<void> _delete() async {
     final gone = await LibraryActions(context, c).delete([widget.item!]);
     if (gone && mounted) {
-      _changed = false;
       Navigator.of(context).pop();
     }
   }
@@ -374,7 +357,6 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
           what: _what,
           onChanged: (p) => setState(() {
             _picture = p;
-            _changed = true;
           }),
         ),
         if (video != null) ...[
@@ -383,7 +365,6 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
             video: video,
             onChanged: (v) => setState(() {
               _video = v;
-              _changed = true;
             }),
           ),
         ],
@@ -421,19 +402,16 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final phone = MediaQuery.sizeOf(context).width < 600;
     final name = _name.text.trim().isEmpty ? 'Untitled' : _name.text.trim();
     final colors = appColors(context);
     final muted = TextStyle(fontSize: 12, color: colors.muted);
-    return PopScope(
-      canPop: !_changed,
-      onPopInvokedWithResult: (popped, _) async {
-        if (popped) return;
-        if (await _leave() && context.mounted) {
-          _changed = false;
-          Navigator.of(context).pop();
-        }
-      },
+    final unsaved = _unsaved;
+    return EditorSavePage(
+      unsaved: unsaved,
+      saving: _saving,
+      onSave: _save,
+      keyPrefix: 'picture-editor',
+      what: _what,
       child: Scaffold(
         appBar: AppBar(
           flexibleSpace: finishBar(context),
@@ -460,21 +438,14 @@ class _PictureEditorPageState extends State<PictureEditorPage> {
                 ]),
               ),
             const SizedBox(width: 4),
-            if (phone)
-              IconButton.filled(
-                key: const ValueKey('picture-editor-save'),
-                tooltip: 'Save $_what',
-                onPressed: _saving ? null : _save,
-                icon: const Icon(Icons.check),
-              )
-            else
-              FilledButton.icon(
-                key: const ValueKey('picture-editor-save'),
-                onPressed: _saving ? null : _save,
-                icon: const Icon(Icons.check, size: 20),
-                label: Text('Save $_what'),
-              ),
-            const SizedBox(width: 12),
+            EditorSaveButton(
+              buttonKey: const ValueKey('picture-editor-save'),
+              unsaved: unsaved,
+              fresh: widget.item == null,
+              saving: _saving,
+              onSave: _save,
+              what: _what,
+            ),
           ],
         ),
         body: SafeArea(
