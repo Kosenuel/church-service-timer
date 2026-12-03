@@ -84,7 +84,7 @@ jobs:
           CST_KEYSTORE_PASSWORD: ${{ secrets.CST_KEYSTORE_PASSWORD }}
           CST_KEY_ALIAS: ${{ secrets.CST_KEY_ALIAS }}
           CST_KEY_PASSWORD: ${{ secrets.CST_KEY_PASSWORD }}
-        run: flutter build apk --release
+        run: ./scripts/retry-on-download-error.sh flutter build apk --release
 
       # The Android App Bundle that Google Play needs. Signed with the same
       # release key, which Play uses as the upload key. Not built for a test
@@ -96,7 +96,7 @@ jobs:
           CST_KEYSTORE_PASSWORD: ${{ secrets.CST_KEYSTORE_PASSWORD }}
           CST_KEY_ALIAS: ${{ secrets.CST_KEY_ALIAS }}
           CST_KEY_PASSWORD: ${{ secrets.CST_KEY_PASSWORD }}
-        run: flutter build appbundle --release
+        run: ./scripts/retry-on-download-error.sh flutter build appbundle --release
 
       - name: Name the APK and bundle and record the APK checksum
         run: |
