@@ -448,7 +448,9 @@ String exportBackup(
     'type': 'church-service-timer-backup',
     // Version 25 only while a song has a CCLI number or a copyright line,
     // the church has a CCLI licence number or the copyright switch is on
-    // (22 to 24 are the versions built beside it).
+    // (23 and 24 are the versions built beside it).
+    // Version 22 only while a picture is turned or cropped; the pictures
+    // travel as they were added, with the turn and the crop beside them.
     // Version 21 only while the words of verses are in the bottom band.
     // Version 20 only when the library plays videos (0.41); the videos
     // themselves never travel, only their first frames. A backup with
@@ -469,6 +471,8 @@ String exportBackup(
     // remain readable by earlier versions.
     'schemaVersion': state.usesSongImport
         ? 25
+        : state.lyrics.usesCrops
+        ? 22
         : state.lyrics.look.usesBand
         ? 21
         : state.lyrics.usesVideos

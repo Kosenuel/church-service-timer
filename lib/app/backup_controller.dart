@@ -22,6 +22,12 @@ class BackupController {
         !app.state.session.active &&
         app.state.session.phase != 'ready') {
       await app.lyrics.pictures.adopt(restored.restoredPictures);
+      // A turned or cropped picture travels as it was added: the copy of
+      // the part that shows is made here, once, before the screens need
+      // it.
+      await app.lyrics.pictures.makeShownAll(
+        restored.lyrics.croppedPictures,
+      );
     }
     final saved = await app.commit((draft, at) {
       require(

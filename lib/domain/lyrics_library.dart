@@ -235,6 +235,15 @@ class LyricHistory {
       for (final i in list) ...i.pictureIds,
   };
 
+  /// The copies of the part that shows of its earlier versions' turned or
+  /// cropped pictures, so they are kept with the pictures.
+  Set<String> get shownPictureIds => {
+    for (final list in versions.values)
+      for (final i in list)
+        for (final p in i.pictures)
+          if (p.cropped) p.shownId,
+  };
+
   /// The videos its earlier versions play, so their files are kept.
   Set<String> get videoIds => {
     for (final list in versions.values)
@@ -315,8 +324,11 @@ class LyricHistory {
 
 /// The `type` of a library file, and the newest version this app reads.
 /// A file is version 8 only when a song has a CCLI number or a copyright
-/// line (6 and 7 are the versions built beside it, which this one also
-/// reads). A file is version 5 only when it holds videos (0.41): it carries their
+/// line (7 is a version built beside it, which this one also reads; the
+/// highest version in use wins). A file is version 6 only when a picture
+/// it shows is turned or cropped (0.41): it carries the picture as it was
+/// added, with the turn and the crop. A file is version 5 only when it
+/// holds videos (0.41): it carries their
 /// first frames, never the videos. A file is version 4 only when it shows
 /// pictures (0.41), and carries their files. A file is version 3 only when it holds service templates (the whole
 /// library exported, since 0.41), and version 2 only when it holds slides
@@ -340,6 +352,8 @@ String exportLibraryFile(
   'type': libraryFileType,
   'schemaVersion': items.any((i) => i.usesSongDetails)
       ? 8
+      : items.any((i) => i.usesCrops)
+      ? 6
       : items.any((i) => i.usesVideos)
       ? 5
       : items.any((i) => i.usesPictures)

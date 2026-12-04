@@ -58,14 +58,17 @@ class WebStageCoordinator {
       }
     }
     // A picture a slide or the Standby screen shows, or its soft copy: only
-    // one the library shows.
+    // one the library shows. A turned or cropped picture is sent as the
+    // copy of the part that shows, made once (here, if it is not yet).
     if (kind == 'slide') {
       final soft = id.endsWith('-soft');
       final pic = soft ? id.substring(0, id.length - 5) : id;
-      if (!app.lyrics.library.pictureIds.contains(pic)) return null;
-      return app.lyrics.pictures.read(
-        soft ? slidePictureSoftFile(pic) : slidePictureFile(pic),
-      );
+      final library = app.lyrics.library;
+      if (!library.pictureIds.contains(pic) &&
+          !library.croppedPictures.any((p) => p.shownId == pic)) {
+        return null;
+      }
+      return app.lyrics.pictures.readShown(pic, soft: soft);
     }
     if (kind == 'photo') {
       final photo = lyricPhotoById(id);

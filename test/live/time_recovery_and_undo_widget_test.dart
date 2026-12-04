@@ -154,10 +154,11 @@ void main() {
     },
   );
   testWidgets(
-    'Program draft restores after navigation without changing the saved program',
+    'Program draft restores after the app closes, without changing the saved program',
     (t) async {
       size(t);
-      final c = AppController(FakePort());
+      final port = FakePort();
+      var c = AppController(port);
       await c.initialize(startTicker: false);
       await useStockEndScreen(c);
       await t.pumpWidget(TimerApp(controller: c));
@@ -170,12 +171,17 @@ void main() {
       );
       await t.pump(const Duration(seconds: 1));
       await t.pumpAndSettle();
-      await t.pageBack();
+      // The app closes with the editor open, before Save.
+      await t.pumpWidget(const SizedBox());
+      c = AppController(port);
+      await c.initialize(startTicker: false);
+      await t.pumpWidget(TimerApp(controller: c));
       await t.pumpAndSettle();
       expect(
         c.state.templates.any((p) => p.name == 'An unfinished program'),
         false,
       );
+      await tap(t, 'Programs');
       await tap(t, 'New program');
       expect(find.text('Restore program draft?'), findsOneWidget);
       await tap(t, 'Restore draft');

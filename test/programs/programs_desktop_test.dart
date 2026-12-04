@@ -257,19 +257,9 @@ void main() {
   });
 
   Future<void> saveEditor(WidgetTester t) async {
-    await t.scrollUntilVisible(
-      find.text('Save changes'),
-      300,
-      scrollable: find
-          .descendant(
-            of: find.byType(TemplateEditor),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await t.ensureVisible(find.widgetWithText(FilledButton, 'Save changes'));
-    await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(FilledButton, 'Save changes'));
+    // Save turns bright on the frame after the change.
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('program-editor-save')));
     await t.pumpAndSettle();
   }
 
@@ -326,7 +316,7 @@ void main() {
     await t.tapAt(target);
     await t.pumpAndSettle();
     expect(find.byType(TemplateEditor), findsOneWidget);
-    expect(find.text('Save changes'), findsOneWidget);
+    expect(find.byKey(const ValueKey('program-editor-save')), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -398,7 +388,7 @@ void main() {
     await t.tap(create);
     await t.pumpAndSettle();
     expect(find.byType(TemplateEditor), findsOneWidget);
-    expect(find.text('Create program'), findsOneWidget);
+    expect(find.text('New program'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

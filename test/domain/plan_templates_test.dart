@@ -449,4 +449,17 @@ void main() {
       );
     });
   });
+
+  group('empty slots in words', () {
+    test('up to three slots by name, then how many more', () {
+      expect(emptySlotsList(['A']), '“A”');
+      expect(emptySlotsList(['A', 'B']), '“A” and “B”');
+      expect(emptySlotsList(['A', 'B', 'C']), '“A”, “B” and “C”');
+      expect(emptySlotsList(['A', 'B', 'C', 'D']), '“A”, “B”, “C” and 1 more');
+      expect(
+        emptySlotsList(['A', 'B', 'C', 'D', 'E', 'F']),
+        '“A”, “B”, “C” and 3 more',
+      );
+    });
+  });
 }

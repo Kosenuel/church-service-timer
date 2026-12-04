@@ -73,6 +73,19 @@ class TodaysPlan extends ChangeNotifier {
 
   bool get isEmpty => items.isEmpty;
 
+  /// The service whose start was confirmed with slots still empty (Start
+  /// anyway), so starting that same service again, after an Undo start, does
+  /// not ask twice. Kept for the session only.
+  String? _startedAnyway;
+
+  /// The empty slots to warn about before starting the service [session]:
+  /// none once the operator chose Start anyway for it.
+  List<PlanEntry> slotsToWarnAbout(String session) =>
+      session == _startedAnyway ? const [] : emptySlots;
+
+  /// Remembers that [session] was started with its empty slots.
+  void startedAnyway(String session) => _startedAnyway = session;
+
   /// The day (local, "2026-11-29") the plan was started or kept for.
   String get day => _day;
 
@@ -149,14 +162,22 @@ class TodaysPlan extends ChangeNotifier {
 
   // ---- Adding --------------------------------------------------------------
 
-  /// Puts the entry's place in the plan at the end, dropping the first one
-  /// already shown (else the first) when the plan is full.
+  /// Where a full plan lets go of an entry to make room: the first one
+  /// already shown, else the first.
+  int get _letGoAt {
+    final shown = _items.indexWhere((e) => e.shown);
+    return shown < 0 ? 0 : shown;
+  }
+
+  /// What the next addition would let go of: nothing until the plan holds
+  /// [planLimit] things.
+  PlanEntry? get letGo => _items.length >= planLimit ? _items[_letGoAt] : null;
+
+  /// Puts the entry's place in the plan at the end, dropping [letGo] when
+  /// the plan is full.
   PlanEntry _append(PlanEntry Function(int number) make) {
     _start();
-    if (_items.length >= planLimit) {
-      final shown = _items.indexWhere((e) => e.shown);
-      _items.removeAt(shown < 0 ? 0 : shown);
-    }
+    if (_items.length >= planLimit) _items.removeAt(_letGoAt);
     final entry = make(++_counter);
     _items.add(entry);
     _changed();
@@ -196,6 +217,25 @@ class TodaysPlan extends ChangeNotifier {
   PlanEntry? addLibrary(LyricItem item) {
     if (hasLibrary(item.id)) return null;
     return _append((n) => PlanEntry(number: n, itemId: item.id));
+  }
+
+  /// Adds [item] like [addLibrary], and says what it cost: `letGo` is what a
+  /// full plan let go of, and `undo` takes the addition back and puts that
+  /// entry back where it was. Null when the item was there already.
+  ({PlanEntry entry, PlanEntry? letGo, VoidCallback undo})? addLibraryWithUndo(
+    LyricItem item,
+  ) {
+    if (hasLibrary(item.id)) return null;
+    final gone = letGo, at = _letGoAt;
+    final entry = addLibrary(item)!;
+    return (
+      entry: entry,
+      letGo: gone,
+      undo: () {
+        remove(entry.number);
+        if (gone != null) putBack(gone, at);
+      },
+    );
   }
 
   /// Adds each of [readings] in order, those already there left alone.

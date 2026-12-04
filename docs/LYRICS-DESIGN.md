@@ -1469,6 +1469,56 @@ A filled slot's menu has **Change song…** and **Empty this slot** (with
 Undo). A Library item deleted from a filled slot leaves it empty, not
 gone.
 
+### Adding from the Library
+
+**Add from the Library** (`plan-add`, `_AddFromLibrary` in
+`lib/lyrics/plan_panel.dart`) is a full-width button under the rows, and under the
+buttons of an empty plan. It opens the same chooser a slot uses
+(`_ChooseDialog`, `showAddFromLibraryDialog` in `plan_templates_ui.dart`) with
+no slot: every kind, not archived, expired or not yet due, last used first, a
+search box (title, credit and words) and a row of kinds narrowing the list
+(`plan-add-kind-song`, `-scripture`, `-announcement`, `-sermon`, `-picture`,
+`-all`; only kinds the Library holds are offered; one row that scrolls
+sideways on a phone). A row for something already in the plan reads "In the
+plan" and is off; otherwise it reads **Add**, and choosing it closes the box
+and adds it at the end through `TodaysPlan.addLibraryWithUndo`, with "Added
+“X” to today’s plan." and Undo. Enter in the search box takes the first row
+that can be added.
+
+A full plan (`planLimit`, 40) lets go of its first entry already shown, else
+its first (`TodaysPlan.letGo`), as it always has. The box says so before the
+choice ("Today’s plan holds 40 things. Adding one lets go of “X”."), the
+message after says so too, and Undo (`addLibraryWithUndo`'s `undo`) takes the
+addition back and puts that entry back where it was. On a short window (a
+phone sideways) the box leaves out its explanation, and at large text on one
+the kinds as well. The wide page takes `planAddRowHeight` off the box the rows
+scroll in, so the slides under the plan stay where they were.
+
+### Starting with empty slots
+
+Starting the service from Live (`startFirst` in `lib/live/live_actions.dart`:
+the **Start first segment** button on every layout, and the same command in
+Commands) asks first when Today's plan has empty slots
+(`confirmEmptySlots`, key `empty-slots`), after the question about starting
+before a scheduled time. The title counts them ("1 slot is still empty", "4
+slots are still empty"), the text names up to three and then "and N more"
+(`emptySlotsList`): “Opening song”, “Worship song 1” and “Sermon” have nothing
+chosen yet. Empty slots are skipped on the screens. **Start anyway** starts
+and remembers that for this service (`TodaysPlan.startedAnyway`, by the
+session's id, kept in memory only), so an **Undo start** and a second start do
+not ask again; another service asks again. **Fill them first** goes to the Slides
+page and, through `PlanFocus`, scrolls to the first empty slot's **Choose**
+button and puts the keyboard on it. Closing the box (Escape, a tap outside)
+does nothing. **Fill them first** has the keyboard to begin with, so Enter
+never answers **Start anyway**. On a phone the two buttons are stacked.
+
+No plan, or no empty slot, asks nothing. Nothing starts a service by itself: a
+start time (`startsAtWall`) only drives the pre-service countdown, a paired
+phone cannot start (`PairedCommandBridge` has no start), and the Quick timer,
+the test service and practice have no plan. So there is no automatic start to
+leave unblocked; if one is ever added it must not call `confirmEmptySlots`,
+and should say what `slotsToWarnAbout` returns in a note instead.
+
 ### Stage notes and the live note
 
 **Stage note…** in a row's menu: a line for the whole item and one per
@@ -1681,8 +1731,9 @@ as for 22, 17 and 3. Without pictures everything is written as before.
 
 ### Not in this
 
-Dragging a picture onto the window, cropping or rotating in the app, and
-more than one Standby picture. Video is the next section.
+More than one Standby picture. Dropping a file on the window and rotate
+and crop came after (see "Rotate and crop" and "Dropping files on the
+window" below). Video is the next section.
 
 ## Videos as slides (0.41)
 
@@ -1823,8 +1874,31 @@ The pane, under the status line ("Sunrise · Video", and "no sound" or
 soft sides · plays once** opens Fit or Fill, **Repeat** (Loop, Play once)
 and **Sound** (On, Off), each saved with the item; **Pause**/**Play**,
 **Restart**, and "0:03 of 0:24" with "0:21 left", read once a second while
-it plays. The mockup's position slider and "When it ends: Go to Standby,
-Next in plan" are not here: the owner chose the last frame.
+it plays. Between them, the position slider (below). "When it ends: Go
+to Standby, Next in plan" is not here: the owner chose the last frame.
+
+### Moving to a place
+
+The mockup's position slider sits under Pause/Play and Restart, over the
+time (`VideoTransport`; the held-value slider is `HeldSlider`, which
+`PercentSlider` is made of too). Dragged, it shows the place it is held at
+("0:12 of 0:24 · Jumps there when let go") and **nothing is sent until it
+is let go**; then `LyricsController.seekVideo` moves the host's count
+(`VideoRun.seek`: playing on from there if it was playing, still there if
+it was paused or had ended; past the end is the end, its last frame, and a
+loop goes round). The `vid` field's `at` and `t` change once, as on Pause
+and Play, and each screen that plays it seeks its own player: the second
+screen (another copy of the app) included. The arrow keys, once it has the
+keyboard (Tab; a click leaves the arrow keys to the slides), step 5
+seconds, each step sent. The knob and the time move once a second while it
+plays, as the time did: no per-frame Dart work.
+
+`StageVideoView` now puts a player moved to the end, or paused at the end,
+on its last frame (a moment before the end) and still, where before it
+would play on; and a screen that opens after the operator has paused or
+moved the video (`at` past the start) is put exactly there, even within
+the first 1.5 s. Paired phones and web screens show the first frame, as
+before.
 
 ### Backups, Library files and another device
 
@@ -1854,6 +1928,123 @@ files made box by box in the tests. A video filmed upright is turned by
 the Android player itself; on Windows, a player that reports the sides
 swapped is turned a quarter in the view, but one turned upside down is
 not.
+
+## Rotate and crop (0.41)
+
+In the picture editor of a picture of the Library (not a video), **Crop
+and rotate** above Shape on the screens: the whole picture as it is
+turned, the part that shows outlined in the accent colour with grips at
+its corners and the middles of its edges and the rest dimmed (lines of
+thirds while it is dragged); **Rotate** Left and Right, a quarter turn at
+a time; **Crop** Free, 16:9 (the shape of a screen; its tooltip says so),
+4:3 and Square; **Reset**. The box is dragged whole or by a corner or an
+edge (held to the shape when one is chosen, about the opposite corner or
+the middle of the opposite edge), stops at the picture's edges and is
+never smaller than a twentieth of the picture or 32 px
+(`pictureCropDragged`); the arrow keys move it a hundredth (Shift: a
+tenth). Choosing a shape takes the largest box of it about the crop's
+middle; turning keeps the same part of the picture in view and a chosen
+shape (`slidePictureCropTurned`). A drag is handed over when it is let
+go; the screens in the editor show it then.
+
+### Data
+
+Nothing is changed in the kept copy. `SlidePicture` has `turn` (quarter
+turns clockwise, 0 to 3) and `crop` (`[left, top, width, height]`, 0 to 1
+of the picture after its turn, to four places), each left out at its
+default; a turn or crop that is not one reads as none, and a crop outside
+the picture or too small is not a picture (the slide shows its words).
+`aspect`, `shape`, `shownWidth` and `shownHeight` are of the part that
+shows, and Fit, Fill and the point that stays in view work on it. A video
+is never turned or cropped (`LyricItem.validate`). The editor's file line
+says "1600 × 900 · cropped from 1920 × 1280 · rotated". Only the picture
+editor offers it; the Standby picture and Picture with caption are drawn
+turned and cropped if they ever are, but offer no crop yet.
+
+### On the screens
+
+**This computer's screens** (previews, cards, the simulator, host full
+screen and the second screen, which is sent `path` of the kept copy and
+`softPath` of the cropped soft copy) turn and crop as they draw:
+`SlidePictureCut` lays the whole picture out at the size it would be,
+turns it as it is laid out (`RotatedBox`) and cuts it to the box with a
+plain clip, decoded at about the size it is drawn. A fixed transform and a
+clip, never a layer: a cropped picture costs a frame no more than a whole
+one.
+
+**The copy of the part that shows** (`SlidePictureStore.makeShown`) is
+made once, when the crop is saved, as a picture added is kept: under
+`SlidePicture.shownId` (`p` and 16 hex letters of the SHA-256 of the
+picture's id, turn and crop), `<shownId>.img` (JPEG 90, PNG when the
+picture is PNG), `<shownId>-soft.img` (the soft copy of the part that
+shows: the soft sides) and `-pair.img` when it is too large for one
+pairing message. While a crop is chosen in the editor its soft copy is
+made in memory only (`softPreview`); until the copy is here a screen uses
+the whole picture's soft copy, blurred alike.
+
+**Paired phones and web screens, of any version**, are sent the picture
+as that copy (`SlidePicture.shownJson`: the copy's id and size, Fit or
+Fill as they are, no turn or crop), so they draw it as any picture and an
+older phone or page shows it exactly as a newer one. The copy is made then
+if it is not here yet (`noteShown`, then `pairCopy` and `readShown`).
+
+At each start the copies of the cropped pictures the library and its
+earlier versions show are kept, others removed with the pictures; a copy
+not here (a library restored or carried from another device) is made in
+the background, and a restore or an import makes them before the library
+comes back.
+
+### Backups, Library files and older versions
+
+A backup and a Library file carry the picture as it was added, with the
+turn and crop beside it in the item. Saved state is **version 27**, a
+backup **schema 22** and a Library file **version 6** only while a turn or
+crop is in use (`LyricsLibrary.usesCrops`: a picture of the Library, a
+Picture with caption slide or the Standby picture turned or cropped; for a
+Library file, an item that shows one). An earlier version refuses them and
+changes nothing; without a turn or crop everything is written as before.
+
+## Dropping files on the window (0.41)
+
+**On Windows**, pictures and videos dragged from Explorer onto the window:
+the runner registers an OLE drop target on the app window
+(`windows/runner/file_drop_target.cpp`, part of Windows: no plugin and
+nothing new in the installer) and tells the app on its window channel:
+`dragEntered` with the paths, `dragExited`, `filesDropped` (the same call
+the program-file drop used). Where OLE cannot be set up the window takes
+plain dropped files as before (no highlight). Android has no window to
+drop on: nothing changes there.
+
+The app hands them to the page in front (`WindowDrops`): the Slides page,
+or an open picture editor over it; with none, the program-file drop as
+before (pictures dropped on another page are told to go to the Slides
+page). `DevicePort.setFileDragHandler` and `slideMediaAt` are the port
+(a fake in tests); `slideMediaAt` reads a dropped file exactly as the file
+window's picked one is read (Windows: the same code).
+
+- **While files are over the window** the page is washed over, outlined
+  in the accent colour (amber when nothing can be taken), with a card:
+  "Drop to add 2 pictures and 1 video to the Library · 1 file is not a
+  picture or a video and will be left out", or "Only pictures and videos
+  can be added here", or "Controls are locked".
+- **One picture or video** opens its editor exactly as + Picture does
+  after the file window (the same checks, heavy-file notes and refusals;
+  nothing is added until Save).
+- **Several** are each checked and kept the same way and added at once,
+  named after their files, while a small window counts them; then one
+  message: "Added 3 pictures to the Library. 2 were not added: Notes.docx
+  is not a picture or a video; Panorama.jpg: Choose a picture no larger
+  than 30 MB." with a heavy file named ("Hall is a heavy file (2.4 MB):
+  open it to make it lighter.", "Sunrise may stutter on this computer:
+  open it to keep it or remove it."). A heavy video dropped with others is
+  added marked heavy (its row says "may stutter here") rather than asked
+  about one by one. What was added is chosen, on the Pictures tab.
+- **On a picture editor**, the first picture or video replaces its file as
+  Change picture… does (Fit or Fill and the sides kept, the crop started
+  again); any others are named as not used.
+
+Not checked on this computer: the drop itself needs Windows (an app run
+as administrator does not get drops from Explorer, as before).
 
 ## The bottom band (0.41)
 
@@ -2173,11 +2364,12 @@ Phase 2 (not this branch):
 
 ## The Save button and the Library tabs (0.41)
 
-### The Save button (`lib/lyrics/editor_save.dart`)
+### The Save button (`lib/shared/editor_save.dart`)
 
-The song, slide (sermon and announcement) and picture or video editors share
-one top-bar button, `EditorSaveButton`, and one page wrapper,
-`EditorSavePage`; none draws its own. The button is a normal-height pill
+The song, slide (sermon and announcement) and picture or video editors, and
+the four pages outside Slides described under "The same Save elsewhere"
+below, share one top-bar button, `EditorSaveButton`, one top bar,
+`editorAppBar`, and one page wrapper, `EditorSavePage`; none draws its own. The button is a normal-height pill
 level with Undo and the menu (a pill in Flat; in a finish it takes that
 finish's own button shape, from the filled-button theme). While nothing has
 changed it is outlined, cannot be pressed, and a muted "Saved" stands to its
@@ -2203,6 +2395,57 @@ missing) stays in the editor with the problem shown. The song editor had no
 such question before; the slide and picture editors asked only Keep editing
 or Leave. The song editor's second Save at the foot of its form is gone: the
 bar is always in view.
+
+### The same Save elsewhere
+
+The program editor (`lib/programs/template_editor.dart`), the automatic
+warning editor (`lib/settings/warning_editor.dart`), Church profile
+(`lib/settings/church_profile_page.dart`) and the Appearance page
+(`AppearancePage` in `lib/settings/settings_views.dart`) use the same three
+shared widgets, so the top bar is the same in every finish and on a phone: the
+back arrow, the title one line long from the same inset, the page's own
+actions (the warning's **⋮** menu with Delete), then Save 16 px from the edge.
+Each decides "changed" by comparing with what the page opened with, not by a
+flag: the program's name, group, segments and end screen (as JSON; a kept
+draft that is reopened is compared with the saved program, so it counts as
+unsaved), the warning (as JSON), the church name, logo and banner, and the
+theme and appearance settings. A new program counts as unsaved once anything
+differs from an empty one; a new warning is unsaved from the start when its
+time is free (it is valid as it is).
+
+Saving never closes the page before it worked. The program editor and the
+warning editor are given an `onSave` by their caller (the program's commit,
+`saveWarningsWithUndo`) that says whether it worked; on failure the page stays,
+with the reason shown (under the form, and in a message) and the same Save
+works again once the cause is gone. Church profile and Appearance commit
+themselves and show the reason above the form. Validation problems (a program
+name already used, a warning time another warning has, text that does not fit)
+stay in the page the same way.
+
+The leave question says it in the page's own words (`question` and
+`discardNote` on `EditorSavePage`; the defaults are the Slides editors', "the
+Library and the screens stay as they were"): "Save the changes to this
+program?", "...to this warning?", "...to this church profile?", "...to the
+appearance?", each with what Discard means for that page.
+
+Discard in the program editor also drops the draft the app was keeping
+(`onDiscard` on `EditorSavePage`); the draft is also dropped as soon as the
+page equals the saved program again. The program editor shows "draft saved"
+beside its running length while there are changes. Appearance previews changes
+live; Discard, like Back, puts the app back as it was.
+
+The warning editor became a page (a box on a computer before; the phone had a
+full-screen box): two columns from 980 wide, one below, on a panel of the
+finish. Its Delete is in the menu beside Save, as in the picture editor.
+
+Left as they were, on purpose: the upcoming segments of a running service (the
+program editor's `upcomingOnly` form, a dialog on a computer) keeps its bottom
+**Review rundown changes** button, because it opens a second question before
+anything is applied; the segment editor, the end screen, text composer, scene
+name, look name and quick-message boxes are dialogs with their own Save/Cancel
+row; the quick-message preset page keeps its **Save preset** because the same
+composer sends messages and has Test; Segment library, Program details and
+Service reports are not edit-then-save pages.
 
 ### The Library tabs (`lib/lyrics/library_tabs.dart`)
 

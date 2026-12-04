@@ -654,12 +654,16 @@ class AppState {
     // which the notices' version would show as still pictures and lose.
     // 26 while the words of verses are in the bottom band (0.41), which the
     // videos' version would draw across the screen and lose on saving.
+    // 27 while a picture is turned or cropped (0.41), which the band's
+    // version would show whole and lose on saving.
     // 30 while a song has a CCLI number or a copyright line, the church
     // has a CCLI licence number or the copyright switch is on, which the
-    // bottom band's version (and the ones built beside it, 27 to 29) would
-    // lose.
+    // versions before it (and the ones built beside it, 28 and 29) would
+    // lose. The highest version in use wins.
     'version': usesSongImport
         ? 30
+        : lyrics.usesCrops
+        ? 27
         : lyrics.look.usesBand
         ? 26
         : lyrics.usesVideos

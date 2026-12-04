@@ -488,7 +488,19 @@ class _SaveTemplateDialogState extends State<_SaveTemplateDialog> {
   }
 }
 
-// ---- Choosing what fills a slot ---------------------------------------------------
+// ---- Choosing what fills a slot, or what is added ---------------------------------
+
+/// The word on a kind's button in the chooser.
+String _kindButton(String kind) => switch (kind) {
+  'scripture' => 'Bible',
+  _ => '${planKindName(kind)}s',
+};
+
+/// What the Library's items of [kind] are called in the chooser's words.
+String _kindsWords(String kind) => switch (kind) {
+  'scripture' => 'saved Bible readings',
+  _ => '${planKindName(kind).toLowerCase()}s',
+};
 
 /// "Choose a song": the Library's items of the slot's kind, last used
 /// first, with a search box; one already in the plan is shown but cannot be
@@ -503,15 +515,25 @@ Future<void> showChooseForSlotDialog(
   builder: (_) => _ChooseDialog(app: app, entry: entry, outer: context),
 );
 
+/// "Add from the Library": the same list for every kind, last used first,
+/// with the search box and a row of kinds to narrow it. Choosing an item
+/// puts it at the end of Today's plan, with Undo; one already in the plan
+/// is shown but cannot be added twice.
+Future<void> showAddFromLibraryDialog(
+  BuildContext context,
+  AppController app,
+) => showDialog<void>(
+  context: context,
+  builder: (_) => _ChooseDialog(app: app, outer: context),
+);
+
 class _ChooseDialog extends StatefulWidget {
   final AppController app;
-  final PlanEntry entry;
+
+  /// The slot being filled; null when an item is added to the plan.
+  final PlanEntry? entry;
   final BuildContext outer;
-  const _ChooseDialog({
-    required this.app,
-    required this.entry,
-    required this.outer,
-  });
+  const _ChooseDialog({required this.app, this.entry, required this.outer});
 
   @override
   State<_ChooseDialog> createState() => _ChooseDialogState();
@@ -520,21 +542,28 @@ class _ChooseDialog extends StatefulWidget {
 class _ChooseDialogState extends State<_ChooseDialog> {
   final _search = TextEditingController();
 
+  /// The kind the added items are narrowed to; null for every kind.
+  String? _narrowed;
+
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
   }
 
-  String get _kind => widget.entry.slotKind;
+  /// The kind of a slot; null when adding, which offers every kind.
+  String? get _kind => widget.entry?.slotKind;
 
+  /// The Library items that can be chosen, last used first.
   List<LyricItem> _found() {
     final library = widget.app.state.lyrics;
+    final today = planDay(widget.app.now.wall);
+    final kind = _kind ?? _narrowed;
     final q = _search.text.trim().toLowerCase();
     final list = [
       for (final i in library.items)
-        if (i.kind == _kind &&
-            !i.archived &&
+        if ((kind == null || i.kind == kind) &&
+            !i.hiddenOn(today) &&
             (q.isEmpty ||
                 i.title.toLowerCase().contains(q) ||
                 i.by.toLowerCase().contains(q) ||
@@ -554,10 +583,26 @@ class _ChooseDialogState extends State<_ChooseDialog> {
 
   void _choose(LyricItem item) {
     final plan = TodaysPlan.of(widget.app);
-    final before = plan.byNumber(widget.entry.number);
-    if (!plan.fill(widget.entry.number, item.id)) return;
-    Navigator.of(context).pop();
+    final slot = widget.entry;
     final outer = widget.outer;
+    if (slot == null) {
+      final added = plan.addLibraryWithUndo(item);
+      if (added == null) return;
+      Navigator.of(context).pop();
+      if (!outer.mounted) return;
+      final gone = added.letGo == null ? '' : plan.titleOf(added.letGo!);
+      planSay(
+        outer,
+        gone.isEmpty
+            ? 'Added “${item.title}” to today’s plan.'
+            : 'Added “${item.title}” to today’s plan. It holds $planLimit things, so “$gone” was let go.',
+        undo: added.undo,
+      );
+      return;
+    }
+    final before = plan.byNumber(slot.number);
+    if (!plan.fill(slot.number, item.id)) return;
+    Navigator.of(context).pop();
     if (!outer.mounted || before == null) return;
     planSay(
       outer,
@@ -568,44 +613,135 @@ class _ChooseDialogState extends State<_ChooseDialog> {
     );
   }
 
+  /// The kinds the Library holds, in the order the Library lists them.
+  List<String> get _kinds => [
+    for (final k in const [
+      'song',
+      'scripture',
+      'announcement',
+      'sermon',
+      'picture',
+    ])
+      if (widget.app.state.lyrics.items.any((i) => i.kind == k)) k,
+  ];
+
+  /// "Songs", "Bible readings": the kinds that narrow the list. A phone has
+  /// no room to stack them above the list, so there they are one row that
+  /// scrolls sideways.
+  Widget _kindChips() {
+    final kinds = _kinds;
+    if (kinds.length < 2) return const SizedBox.shrink();
+    Widget chip(String? kind, String label) => ChoiceChip(
+      key: ValueKey('plan-add-kind-${kind ?? 'all'}'),
+      label: Text(label),
+      selected: _narrowed == kind,
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: const StadiumBorder(),
+      onSelected: (_) => setState(() => _narrowed = kind),
+    );
+    final chips = [
+      chip(null, 'All'),
+      for (final k in kinds) chip(k, _kindButton(k)),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: MediaQuery.sizeOf(context).width < 480
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (i, c) in chips.indexed) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    c,
+                  ],
+                ],
+              ),
+            )
+          : Wrap(spacing: 6, runSpacing: 6, children: chips),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = appColors(context);
     final plan = TodaysPlan.of(widget.app);
+    final slot = widget.entry;
     final inPlan = {
       for (final e in plan.items)
-        if (e.number != widget.entry.number && e.itemId != null) e.itemId!,
+        if (e.number != slot?.number && e.itemId != null) e.itemId!,
     };
     final mode = widget.app.lyrics.look.cutMode;
-    final kinds = planKindName(_kind).toLowerCase();
+    final height = MediaQuery.sizeOf(context).height;
+    final short = height < 520;
+    // Large text on a short window has no room for the kinds either; the
+    // search still narrows the list.
+    final squeezed = height / MediaQuery.textScalerOf(context).scale(1) < 300;
+    final what = _kind ?? _narrowed;
+    final kinds = what == null ? 'everything' : _kindsWords(what);
+    final showing =
+        'Showing $kinds${what == null ? '' : ' only'}, last used first.';
+    final nothing = what == null
+        ? 'There is nothing in the Library yet.'
+        : 'There are no $kinds in the Library yet.';
+    // A full plan lets go of its first shown item for one more: said before
+    // the choice, as well as after.
+    final letGo = slot == null ? plan.letGo : null;
+    final letGoTitle = letGo == null ? '' : plan.titleOf(letGo);
     return ListenableBuilder(
       listenable: _search,
       builder: (context, _) {
         final found = _found();
         return AlertDialog(
-          key: const ValueKey('slot-choose-dialog'),
-          title: Text(chooseWords(_kind)),
+          key: ValueKey(
+            slot == null ? 'plan-add-dialog' : 'slot-choose-dialog',
+          ),
+          title: Text(
+            slot == null ? 'Add from the Library' : chooseWords(_kind!),
+          ),
           content: SizedBox(
-            width: 480,
+            // Wide enough for the kinds in one row; the slot's has none.
+            width: slot == null ? 512 : 480,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'For the slot “${widget.entry.slotLabel}”. Showing ${kinds == 'bible reading' ? 'saved Bible readings' : '${kinds}s'} only, last used first.',
-                  style: TextStyle(color: colors.muted, fontSize: 13),
-                ),
+                // A phone held sideways has no room for the explanation.
+                if (!short)
+                  Text(
+                    slot == null
+                        ? '$showing It goes at the end of today’s plan.'
+                        : 'For the slot “${slot.slotLabel}”. $showing',
+                    style: TextStyle(color: colors.muted, fontSize: 13),
+                  ),
+                if (letGoTitle.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Today’s plan holds $planLimit things. Adding one lets go of “$letGoTitle”.',
+                    key: const ValueKey('plan-add-full'),
+                    style: TextStyle(color: colors.warning, fontSize: 13),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   key: const ValueKey('slot-choose-search'),
                   controller: _search,
                   autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  // Enter takes the first one that can be chosen.
+                  onSubmitted: (_) {
+                    for (final i in _found()) {
+                      if (!inPlan.contains(i.id)) return _choose(i);
+                    }
+                  },
                   decoration: const InputDecoration(
                     hintText: 'Search the Library',
                     prefixIcon: Icon(Icons.search),
                     isDense: true,
                   ),
                 ),
+                if (slot == null && !squeezed) _kindChips(),
                 const SizedBox(height: 8),
                 Flexible(
                   child: found.isEmpty
@@ -613,7 +749,7 @@ class _ChooseDialogState extends State<_ChooseDialog> {
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           child: Text(
                             _search.text.trim().isEmpty
-                                ? 'There are no ${kinds == 'bible reading' ? 'saved Bible readings' : '${kinds}s'} in the Library yet.'
+                                ? nothing
                                 : 'Nothing matches.',
                             style: TextStyle(color: colors.muted),
                           ),
@@ -642,6 +778,8 @@ class _ChooseDialogState extends State<_ChooseDialog> {
                                   trailing: Text(
                                     inPlan.contains(i.id)
                                         ? 'In the plan'
+                                        : slot == null
+                                        ? 'Add'
                                         : 'Choose',
                                     style: TextStyle(
                                       color: inPlan.contains(i.id)

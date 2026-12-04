@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// A percentage slider that moves smoothly: a name on the left, the slider,
 /// and the value on the right. It slides in 1% steps with no marks, and
@@ -70,15 +73,133 @@ class PercentSlider extends StatefulWidget {
 }
 
 class _PercentSliderState extends State<PercentSlider> {
+  @override
+  Widget build(BuildContext context) {
+    final off = widget.shownWhenOff;
+    final on = widget.onSave != null && off == null;
+    return HeldSlider(
+      sliderKey: widget.sliderKey,
+      value: (off ?? widget.value).toDouble(),
+      min: widget.min.toDouble(),
+      max: widget.max.toDouble(),
+      // Whole percents, so what is shown is what is saved.
+      tidy: (v) => v.roundToDouble(),
+      label: (v) => '${v.round()}%',
+      onSave: on ? (v) => widget.onSave!(v.round()) : null,
+      builder: (context, slider, shown) {
+        final readout = Text(
+          off == null ? '${shown.round()}%' : '—',
+          textAlign: TextAlign.right,
+        );
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        return LayoutBuilder(
+          builder: (context, space) {
+            // Little room (a phone, or large text): the name and the value
+            // on one line, and the slider the whole width under them,
+            // rather than a track a thumb wide.
+            if (space.maxWidth < 330 || scale > 1.3) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(widget.name)),
+                      readout,
+                    ],
+                  ),
+                  slider,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                widget.labelWidth == null
+                    ? Text(widget.name)
+                    : SizedBox(
+                        width: widget.labelWidth,
+                        child: Text(widget.name),
+                      ),
+                Expanded(child: slider),
+                SizedBox(width: 48, child: readout),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// A slider that holds where it is moved: while it is dragged the value is
+/// held here, so only what [builder] makes is drawn again, not the page.
+/// Nothing is saved until the knob is let go, and then [onSave] is called
+/// once. The knob stays where it was let go until the saved value
+/// ([value]) arrives, so it never flicks back to the old value in between;
+/// whatever value arrives (what was let go, a clamped one, or one changed
+/// elsewhere) is then the one shown. [PercentSlider] is one; the video's
+/// position in the screens pane is another.
+class HeldSlider extends StatefulWidget {
+  /// The key of the slider itself.
+  final Key sliderKey;
+
+  /// The saved value, and the ends of the track.
+  final double value, min, max;
+
+  /// The value a place on the track stands for (whole percents, tenths of
+  /// a second): what is shown while dragging is what is saved.
+  final double Function(double value) tidy;
+
+  /// The value in words, for a screen reader.
+  final String Function(double value) label;
+
+  /// Saves the value let go at; true when it was kept. Null: switched off.
+  final Future<bool> Function(double value)? onSave;
+
+  /// When set, the arrow keys move the knob this far each press, and each
+  /// press is saved; otherwise they move it as a slider does, about a
+  /// twentieth of the track.
+  final double? keyStep;
+
+  /// What is drawn: [slider], and anything that shows [shown], the value
+  /// held while it is dragged, else the saved one.
+  final Widget Function(BuildContext context, Widget slider, double shown)
+  builder;
+  const HeldSlider({
+    super.key,
+    required this.sliderKey,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.tidy,
+    required this.label,
+    required this.onSave,
+    required this.builder,
+    this.keyStep,
+  });
+
+  @override
+  State<HeldSlider> createState() => _HeldSliderState();
+}
+
+class _HeldSliderState extends State<HeldSlider> {
   /// Where the knob was last moved or let go, until the saved value matches.
   double? _held;
 
+  /// Takes the arrow keys first, when they step by [HeldSlider.keyStep].
+  late final _focus = FocusNode(debugLabel: 'Held slider', onKeyEvent: _keys);
+
   @override
-  void didUpdateWidget(PercentSlider old) {
+  void didUpdateWidget(HeldSlider old) {
     super.didUpdateWidget(old);
     // A new saved value (what was let go, a clamped one, or another place
     // changed it) is the one to show, unless the knob is being dragged.
     if (widget.value != old.value && !_dragging) _held = null;
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
   }
 
   bool _dragging = false;
@@ -91,7 +212,7 @@ class _PercentSliderState extends State<PercentSlider> {
     _dragging = false;
     final save = widget.onSave;
     if (save == null) return;
-    final at = v.round(), mine = ++_releases;
+    final at = widget.tidy(v), mine = ++_releases;
     final kept = await save(at);
     if (!mounted || mine != _releases) return;
     // Not saved, or nothing to change: the knob goes back to the saved
@@ -111,59 +232,46 @@ class _PercentSliderState extends State<PercentSlider> {
       ..scheduleFrame();
   }
 
+  KeyEventResult _keys(FocusNode _, KeyEvent e) {
+    final step = widget.keyStep;
+    if (step == null || widget.onSave == null) return KeyEventResult.ignored;
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final sign = switch (e.logicalKey) {
+      LogicalKeyboardKey.arrowUp => 1,
+      LogicalKeyboardKey.arrowDown => -1,
+      LogicalKeyboardKey.arrowRight => rtl ? -1 : 1,
+      LogicalKeyboardKey.arrowLeft => rtl ? 1 : -1,
+      _ => 0,
+    };
+    if (sign == 0) return KeyEventResult.ignored;
+    final from = _held ?? widget.value;
+    final to = widget.tidy(
+      (from + sign * step).clamp(widget.min, widget.max).toDouble(),
+    );
+    setState(() => _held = to);
+    unawaited(_save(to));
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final off = widget.shownWhenOff;
-    final on = widget.onSave != null && off == null;
-    final shown = off != null
-        ? off.toDouble()
-        : (_held ?? widget.value.toDouble());
+    final on = widget.onSave != null;
+    final shown = _held ?? widget.value;
     final slider = Slider(
       key: widget.sliderKey,
-      value: shown.clamp(widget.min.toDouble(), widget.max.toDouble()),
-      min: widget.min.toDouble(),
-      max: widget.max.toDouble(),
-      label: '${shown.round()}%',
-      semanticFormatterCallback: (v) => '${v.round()}%',
+      focusNode: _focus,
+      value: shown.clamp(widget.min, widget.max).toDouble(),
+      min: widget.min,
+      max: widget.max,
+      label: widget.label(shown),
+      semanticFormatterCallback: widget.label,
       onChangeStart: on ? (_) => _dragging = true : null,
-      // Whole percents, so what is shown is what is saved.
-      onChanged: on ? (v) => setState(() => _held = v.roundToDouble()) : null,
+      onChanged: on ? (v) => setState(() => _held = widget.tidy(v)) : null,
       onChangeEnd: on ? _save : null,
     );
-    final readout = Text(
-      off == null ? '${shown.round()}%' : '—',
-      textAlign: TextAlign.right,
-    );
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    return LayoutBuilder(
-      builder: (context, space) {
-        // Little room (a phone, or large text): the name and the value on
-        // one line, and the slider the whole width under them, rather than
-        // a track a thumb wide.
-        if (space.maxWidth < 330 || scale > 1.3) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text(widget.name)),
-                  readout,
-                ],
-              ),
-              slider,
-            ],
-          );
-        }
-        return Row(
-          children: [
-            widget.labelWidth == null
-                ? Text(widget.name)
-                : SizedBox(width: widget.labelWidth, child: Text(widget.name)),
-            Expanded(child: slider),
-            SizedBox(width: 48, child: readout),
-          ],
-        );
-      },
-    );
+    return widget.builder(context, slider, shown);
   }
 }

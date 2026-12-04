@@ -450,6 +450,16 @@ class LyricItem {
       if (d.picture != null) d.picture!.id,
   ];
 
+  /// The pictures it shows, with their turn and crop.
+  Iterable<SlidePicture> get pictures => [
+    ?picture,
+    for (final d in deck) ?d.picture,
+  ];
+
+  /// Whether a picture it shows is turned or cropped, which a version of
+  /// the app from before crops would show whole and lose.
+  bool get usesCrops => pictures.any((p) => p.cropped);
+
   /// The section names in the order they play.
   List<String> get playOrder =>
       order.isNotEmpty ? order : [for (final s in sections) s.name];
@@ -579,6 +589,11 @@ class LyricItem {
     require(
       video == null || kind == 'picture',
       'Only a picture of the Library can be a video.',
+    );
+    // A video plays whole: its first frame is not turned or cropped.
+    require(
+      video == null || !(picture?.cropped ?? false),
+      'A video cannot be turned or cropped.',
     );
     video?.validate();
     if (kind == 'sermon') {
@@ -1478,6 +1493,10 @@ class LyricsLook {
   /// from before videos would lose.
   bool get usesVideos => standbyVideo != null;
 
+  /// Whether the Standby picture is turned or cropped, which a version of
+  /// the app from before crops would show whole and lose.
+  bool get usesCrops => standbyPicture?.cropped ?? false;
+
   /// Whether the words are in the bottom band, which a version of the app
   /// from before it would draw across the screen and, saving it again,
   /// lose.
@@ -1809,6 +1828,19 @@ class LyricsLibrary {
   /// Whether it plays videos (a video of the Library, or the Standby
   /// video), which a version of the app from before them would lose.
   bool get usesVideos => look.usesVideos || items.any((i) => i.usesVideos);
+
+  /// Whether a picture it shows is turned or cropped (0.41), which a
+  /// version of the app from before crops would show whole and lose.
+  bool get usesCrops => look.usesCrops || items.any((i) => i.usesCrops);
+
+  /// The pictures it shows that are turned or cropped: each has a copy of
+  /// the part that shows ([SlidePicture.shownId]) on this device.
+  Iterable<SlidePicture> get croppedPictures => [
+    if (look.standbyPicture case final p? when p.cropped) p,
+    for (final i in items)
+      for (final p in i.pictures)
+        if (p.cropped) p,
+  ];
 
   /// Every video it plays, by id: the files kept on this device. A backup
   /// carries only their first frames (in [pictureIds]).

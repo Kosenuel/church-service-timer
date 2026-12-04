@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:church_service_timer/display/native_fonts.dart';
-import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:church_service_timer/display/pixels.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/cue_preview.dart';
 import 'package:church_service_timer/live/text_composer.dart';
+import 'package:church_service_timer/shared/app_menu.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
+import 'package:church_service_timer/shared/editor_save.dart';
+import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:church_service_timer/shared/time_picker.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
 import 'package:flutter/material.dart';
@@ -45,9 +48,10 @@ String warningLookSummary(TextLayout cue) => [
 
 /// The editor for one automatic warning, opened from Warnings & alerts:
 /// when it fires, what it shows, where, for how long, and whether it is
-/// on. Two columns in a wide window, one in a narrower one, and the
-/// whole screen on a phone. It returns the edited warning; nothing is
-/// saved until Save.
+/// on. A page of its own with the Save button in the top bar, like the
+/// Slides editors: two columns in a wide window, one in a narrower one.
+/// Nothing is saved until Save; Ctrl+S saves, and leaving with changes asks
+/// first. It returns the edited warning.
 class WarningEditor extends StatefulWidget {
   final WarningRule initial;
 
@@ -63,6 +67,11 @@ class WarningEditor extends StatefulWidget {
   /// Deletes this warning, after asking; true when it was deleted. Null
   /// for a new warning.
   final Future<bool> Function()? onDelete;
+
+  /// Saves the warning for good; false when it could not be. The editor
+  /// closes when it is saved and stays, with the problem shown, when not.
+  /// Without it the editor closes with the warning and the caller saves.
+  final Future<bool> Function(WarningRule rule)? onSave;
   const WarningEditor({
     super.key,
     required this.initial,
@@ -70,6 +79,7 @@ class WarningEditor extends StatefulWidget {
     this.stagePreviewFirst,
     this.isNew = false,
     this.onDelete,
+    this.onSave,
   });
   @override
   State<WarningEditor> createState() => _WarningEditorState();
@@ -83,8 +93,13 @@ class _WarningEditorState extends State<WarningEditor> {
   late int duration;
   late TextLayout cue;
   late bool previewStage = widget.stagePreviewFirst ?? false;
-  bool deleting = false;
+  bool deleting = false, saving = false;
   String? error;
+
+  /// The warning as it opened, to compare with.
+  late final String _opened = _snapshot(widget.initial);
+  static String _snapshot(WarningRule r) => jsonEncode(r.toJson());
+
   @override
   void initState() {
     super.initState();
@@ -97,8 +112,15 @@ class _WarningEditorState extends State<WarningEditor> {
   }
 
   bool get clash => widget.usedThresholds.contains(threshold);
-  bool get canSave => !clash && !deleting;
-  String get title => widget.isNew ? 'New warning' : 'Edit warning';
+
+  /// Whether there is anything to save: a change from how it opened (putting
+  /// it back is no change), or a new warning that is whole as it is.
+  bool get unsaved => _snapshot(rule) != _opened || (widget.isNew && !clash);
+  String get title {
+    final text = cue.text.trim();
+    final what = widget.isNew ? 'New warning' : 'Edit warning';
+    return widget.isNew || text.isEmpty ? what : '$what · $text';
+  }
 
   WarningRule get rule => WarningRule(
     threshold,
@@ -109,9 +131,16 @@ class _WarningEditorState extends State<WarningEditor> {
     scrollOnce: scrollOnce,
   );
 
-  void save() {
-    if (!canSave) return;
+  void _say(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> save() async {
+    if (saving || deleting) return;
     try {
+      require(
+        !clash,
+        'Another warning already fires at ${formatTime(threshold * 1000)}. Choose a different time.',
+      );
       require(
         threshold >= 0 && threshold <= 3599,
         'Choose a time up to 59:59.',
@@ -121,10 +150,30 @@ class _WarningEditorState extends State<WarningEditor> {
         duration >= 1 && duration <= 120,
         'Choose from 1 to 120 seconds.',
       );
-      Navigator.pop(context, rule);
     } catch (e) {
       setState(() => error = '$e');
+      _say('$e');
+      return;
     }
+    final saved = rule, onSave = widget.onSave;
+    if (onSave != null) {
+      setState(() {
+        saving = true;
+        error = null;
+      });
+      final ok = await onSave(saved);
+      if (!mounted) return;
+      if (!ok) {
+        const why = 'The warning could not be saved. Try again.';
+        setState(() {
+          saving = false;
+          error = why;
+        });
+        _say(why);
+        return;
+      }
+    }
+    Navigator.pop(context, saved);
   }
 
   Future<void> delete() async {
@@ -571,14 +620,6 @@ class _WarningEditorState extends State<WarningEditor> {
           ),
         );
 
-  Widget deleteButton() => TextButton.icon(
-    key: const ValueKey('warning-delete'),
-    onPressed: deleting ? null : delete,
-    icon: const Icon(Icons.delete_outline, size: 20),
-    label: const Text('Delete warning'),
-    style: TextButton.styleFrom(foregroundColor: appColors(context).error),
-  );
-
   // Layouts ------------------------------------------------------------
 
   static const _gap = SizedBox(height: 24);
@@ -615,120 +656,86 @@ class _WarningEditorState extends State<WarningEditor> {
     ],
   );
 
-  Widget phone() {
-    final colors = appColors(context);
-    return Dialog.fullscreen(
-      key: const ValueKey('warning-editor-full-screen'),
-      backgroundColor: Theme.of(context).dialogTheme.backgroundColor,
+  @override
+  Widget build(BuildContext context) {
+    final unsaved = this.unsaved;
+    return EditorSavePage(
+      unsaved: unsaved,
+      saving: saving,
+      onSave: save,
+      keyPrefix: 'warning-editor',
+      what: 'warning',
+      discardNote: 'If you discard them, the warning stays as it was saved.',
       child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          flexibleSpace: finishBar(context),
-          backgroundColor: Colors.transparent,
-          automaticallyImplyLeading: false,
-          titleSpacing: 0,
-          leading: IconButton(
-            tooltip: 'Cancel',
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close),
-          ),
-          title: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-          ),
+        appBar: editorAppBar(
+          context,
+          title: title,
+          titleKey: const ValueKey('warning-editor-title'),
           actions: [
-            Center(
-              child: FilledButton(
-                key: const ValueKey('warning-save'),
-                onPressed: canSave ? save : null,
-                child: const Text('Save'),
+            if (widget.onDelete != null)
+              PopupMenuButton<String>(
+                key: const ValueKey('warning-menu'),
+                tooltip: 'More',
+                enabled: !saving && !deleting,
+                onSelected: (_) => unawaited(delete()),
+                itemBuilder: (ctx) => appMenuEntries<String>(ctx, [
+                  AppMenuAction(
+                    'delete',
+                    'Delete this warning…',
+                    destructive: true,
+                    key: const ValueKey('warning-delete'),
+                  ),
+                ]),
               ),
-            ),
-            const SizedBox(width: 12),
           ],
+          save: EditorSaveButton(
+            buttonKey: const ValueKey('warning-save'),
+            unsaved: unsaved,
+            fresh: widget.isNew,
+            saving: saving,
+            onSave: save,
+            what: 'warning',
+          ),
         ),
         body: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ...oneColumn(previewWidth: double.infinity),
-                if (widget.onDelete != null) ...[
-                  const SizedBox(height: 16),
-                  Divider(color: colors.border, height: 1),
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: deleteButton(),
+          child: LayoutBuilder(
+            builder: (context, space) {
+              // Two columns from the width they fit in without scrolling.
+              final wide = space.maxWidth >= 980;
+              final phone = space.maxWidth < 600;
+              return KeyedSubtree(
+                key: ValueKey(
+                  wide
+                      ? 'warning-editor-two-columns'
+                      : phone
+                      ? 'warning-editor-full-screen'
+                      : 'warning-editor',
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: wide ? 940 : 620),
+                      child: AppPanel(
+                        padding: EdgeInsets.all(phone ? 14 : 24),
+                        child: wide
+                            ? twoColumns()
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: oneColumn(
+                                  previewWidth: phone ? double.infinity : 340,
+                                ),
+                              ),
+                      ),
+                    ),
                   ),
-                ],
-              ],
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
     );
-  }
-
-  Widget dialog({required bool wide}) => Dialog(
-    key: ValueKey(wide ? 'warning-editor-two-columns' : 'warning-editor'),
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: wide ? 908 : 568),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 20),
-            Flexible(
-              child: SingleChildScrollView(
-                child: wide
-                    ? twoColumns()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: oneColumn(previewWidth: 340),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                if (widget.onDelete != null) deleteButton(),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 12),
-                FilledButton(
-                  key: const ValueKey('warning-save'),
-                  onPressed: canSave ? save : null,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 54),
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                  ),
-                  child: const Text('Save warning'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    if (width < 600) return phone();
-    // The room a dialog has, inside its margins at either side.
-    return dialog(wide: width - 80 >= 900);
   }
 }
 

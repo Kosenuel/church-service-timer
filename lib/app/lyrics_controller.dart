@@ -786,6 +786,12 @@ class LyricsController {
   void pauseVideo() => _setRun((r, v, now) => r.pause(now, v.ms, loop: v.loop));
   void restartVideo() => _setRun((r, v, now) => r.restart(now));
 
+  /// Jumps the video on the screens to [ms] into it (the pane's position
+  /// slider, let go): every screen that plays it seeks there once, as on
+  /// Pause and Play; nothing is sent while the slider is dragged.
+  void seekVideo(int ms) =>
+      _setRun((r, v, now) => r.seek(now, v.ms, ms, loop: v.loop));
+
   /// Play or Pause, as the pane's first button does.
   void toggleVideo() => videoPlaying ? pauseVideo() : playVideo();
 
@@ -982,9 +988,10 @@ class LyricsController {
           picturePath != null &&
           (_black || slide?.bg == null))
         'picture': picturePath,
-      // This computer's second screen reads the picture's files by path.
-      if (!_black && target == LyricTarget.second && slide?.pic != null)
-        'pic': _picFor(slide!.pic!, target),
+      // This computer's second screen reads the picture's files by path;
+      // paired and web screens are sent a turned or cropped picture as
+      // the copy of the part that shows.
+      if (!_black && slide?.pic != null) 'pic': _picFor(slide!.pic!, target),
       // And plays a video from its file; every other screen draws its
       // first frame, which is the picture.
       if (target == LyricTarget.second && shownVideo != null)
@@ -1041,12 +1048,23 @@ class LyricsController {
     };
   }
 
-  /// The `pic` field of [pic] for [target]: the second screen (another
+  /// The `pic` field of [pic] for [target]. This computer's screens turn
+  /// and crop the picture as they draw it, and the second screen (another
   /// copy of the app on this computer) is also told where the files are.
-  Json _picFor(SlidePicture pic, LyricTarget target) => {
-    ...pic.toJson(),
-    if (target == LyricTarget.second) ...pictures.paths(pic.id),
-  };
+  /// Paired phones and web screens, which may be of a version from before
+  /// crops, are sent a turned or cropped picture as the copy of the part
+  /// that shows ([SlidePicture.shownJson]), made once when it was cropped:
+  /// they draw it as any picture, so every version shows it as it is.
+  Json _picFor(SlidePicture pic, LyricTarget target) {
+    if (target != LyricTarget.second && pic.cropped) {
+      pictures.noteShown(pic);
+      return pic.shownJson();
+    }
+    return {
+      ...pic.toJson(),
+      if (target == LyricTarget.second) ...pictures.paths(pic),
+    };
+  }
 
   /// The most of the church logo's picture data a paired screen is sent in
   /// each picture (the pairing message holds half a megabyte): a bigger
@@ -1404,8 +1422,18 @@ class LyricsController {
     await pictures.load(
       keep: app.corrupt
           ? null
-          : {...library.pictureIds, ...app.state.lyricHistory.pictureIds},
+          : {
+              ...library.pictureIds,
+              ...app.state.lyricHistory.pictureIds,
+              // The copies of the part that shows of turned or cropped
+              // pictures.
+              for (final p in library.croppedPictures) p.shownId,
+              ...app.state.lyricHistory.shownPictureIds,
+            },
     );
+    // Those copies not here yet (a library restored or carried from
+    // another device) are made once now, in the background.
+    unawaited(pictures.makeShownAll(library.croppedPictures));
     await videos.load(
       keep: app.corrupt
           ? null

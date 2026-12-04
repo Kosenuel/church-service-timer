@@ -69,7 +69,11 @@ class SlidePictureView extends StatelessWidget {
           fy: p.fy,
         );
         final w = place.width * size.width, h = place.height * size.height;
-        final most = slidePictureDecodeSize(math.max(w, h) * dpr);
+        // Decoded at about the size the whole picture is drawn: a cropped
+        // one is drawn larger than the part that shows.
+        final most = slidePictureDecodeSize(
+          math.max(w / p.crop.width, h / p.crop.height) * dpr,
+        );
         final soft = !p.fills && p.sides == 'soft'
             ? SlidePictureImages.of(pic, soft: true)
             : null;
@@ -95,8 +99,10 @@ class SlidePictureView extends StatelessWidget {
                 top: place.top * size.height,
                 width: w,
                 height: h,
-                child: Image(
+                child: SlidePictureCut(
                   key: const ValueKey('slide-picture-image'),
+                  picture: p,
+                  size: Size(w, h),
                   image: ResizeImage(
                     image,
                     width: most,
@@ -104,17 +110,69 @@ class SlidePictureView extends StatelessWidget {
                     policy: ResizeImagePolicy.fit,
                     allowUpscaling: false,
                   ),
-                  fit: BoxFit.fill,
-                  filterQuality: FilterQuality.medium,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) =>
-                      fallback ?? const SizedBox.shrink(),
+                  quality: FilterQuality.medium,
+                  fallback: fallback,
                 ),
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// [image] (a picture's kept copy) as [picture] shows it, filling a box of
+/// [size]: turned by its quarter turns and cropped to the part that
+/// shows. The whole picture is laid out at the size it would be, turned
+/// as it is laid out ([RotatedBox]) and cut to the box by a plain clip:
+/// a fixed transform and a clip, never a layer, so a cropped picture costs
+/// a frame no more than a whole one.
+class SlidePictureCut extends StatelessWidget {
+  final ImageProvider image;
+  final SlidePicture picture;
+  final Size size;
+  final FilterQuality quality;
+
+  /// Drawn where the picture cannot be read.
+  final Widget? fallback;
+  const SlidePictureCut({
+    super.key,
+    required this.image,
+    required this.picture,
+    required this.size,
+    this.quality = FilterQuality.medium,
+    this.fallback,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final drawn = Image(
+      image: image,
+      fit: BoxFit.fill,
+      filterQuality: quality,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => fallback ?? const SizedBox.shrink(),
+    );
+    if (!picture.cropped) return drawn;
+    final c = picture.crop;
+    final w = size.width / c.width, h = size.height / c.height;
+    return SizedBox.fromSize(
+      size: size,
+      child: ClipRect(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: -c.left * w,
+              top: -c.top * h,
+              width: w,
+              height: h,
+              child: RotatedBox(quarterTurns: picture.turn, child: drawn),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

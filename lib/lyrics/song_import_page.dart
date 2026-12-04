@@ -6,6 +6,7 @@ import 'package:church_service_timer/app/platform.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
+import 'package:church_service_timer/shared/editor_save.dart';
 import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
@@ -165,7 +166,16 @@ class _SongImportPageState extends State<SongImportPage> {
     try {
       // The pictures a Library file carries are kept first, so the items
       // that show them do as soon as they are added.
-      if (plan.pictures.isNotEmpty) await l.pictures.adopt(plan.pictures);
+      if (plan.pictures.isNotEmpty) {
+        await l.pictures.adopt(plan.pictures);
+        // A turned or cropped one travels as it was added: the copy of the
+        // part that shows is made here, once.
+        await l.pictures.makeShownAll([
+          for (final e in plan.entries)
+            for (final p in e.item.pictures)
+              if (p.cropped) p,
+        ]);
+      }
       final wall = c.now.wall;
       final noun = plan.entries.every((e) => e.item.kind == 'song')
           ? 'song'
@@ -259,15 +269,16 @@ class _SongImportPageState extends State<SongImportPage> {
     final colors = appColors(context);
     final narrow = MediaQuery.sizeOf(context).width < 640;
     return Scaffold(
-      appBar: AppBar(
-        flexibleSpace: finishBar(context),
-        // The title starts where the editors' titles do, 56 px in.
-        titleSpacing: 0,
-        title: const Text('Import songs'),
+      // The editors' top bar, so the title starts where theirs do; there is
+      // nothing to save here, so no Save button.
+      appBar: editorAppBar(
+        context,
+        title: 'Import songs',
+        save: null,
         // The steps are in the bar beside the title where there is room, and
         // under it on a phone.
         actions: narrow
-            ? null
+            ? const []
             : [_Steps(step: _step, compact: false), const SizedBox(width: 16)],
         bottom: narrow
             ? PreferredSize(

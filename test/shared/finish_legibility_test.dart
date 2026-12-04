@@ -670,6 +670,64 @@ void main() {
         expect(find.byType(PictureEditorPage), findsOneWidget);
         expect(bare(t), isEmpty);
       });
+      // The pages that took the Save button of the Slides editors: all of
+      // their words are on the bar or on a panel.
+      for (final (what, opens) in <(String, Finder Function(WidgetTester))>[
+        (
+          'the program editor',
+          (t) {
+            unawaited(
+              t.state<HomeState>(find.byType(Home)).editTemplate(index: 0),
+            );
+            return find.byType(TemplateEditor);
+          },
+        ),
+        (
+          'the warning editor',
+          (t) {
+            final home = t.state<HomeState>(find.byType(Home));
+            unawaited(
+              home.openSettingsDetail(
+                'Warnings & alerts',
+                home.warningsSettings,
+              ),
+            );
+            return find.byKey(const ValueKey('warning-rule-0'));
+          },
+        ),
+        (
+          'Church profile',
+          (t) {
+            unawaited(
+              t
+                  .state<NavigatorState>(find.byType(Navigator).first)
+                  .push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ChurchProfilePage(
+                        controller: t.state<HomeState>(find.byType(Home)).c,
+                      ),
+                    ),
+                  ),
+            );
+            return find.byType(ChurchProfilePage);
+          },
+        ),
+      ]) {
+        testWidgets('$what on $name', (t) async {
+          await open(t, size, nothing);
+          final shown = opens(t);
+          await t.pumpAndSettle();
+          if (what == 'the warning editor') {
+            await t.ensureVisible(shown);
+            await t.tap(shown);
+            await t.pumpAndSettle();
+            expect(find.byType(WarningEditor), findsOneWidget);
+          } else {
+            expect(shown, findsOneWidget);
+          }
+          expect(bare(t), isEmpty);
+        });
+      }
       for (final (what, page) in [
         (
           'Service templates',
