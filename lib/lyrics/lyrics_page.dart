@@ -1913,6 +1913,8 @@ class _LyricsPanelState extends State<LyricsPanel>
         ? 'Running · ends when the service starts'
         : loop.config.entries.length == loop.missing.length
         ? 'Nothing in it yet · add items in Standby'
+        : loop.stopped
+        ? 'Stopped · it will not start by itself again'
         : loop.config.auto && starts != null
         ? 'Not running · starts at ${stageClockText(starts - loop.config.autoMinutes * 60000, c.state.clockFormat)}'
         : loop.config.auto

@@ -338,6 +338,7 @@ void main() {
       expect(l.running, isFalse);
       setClock(c, clock(10, 5));
       expect(l.running, isFalse, reason: 'stopped for this start time');
+      expect(l.stopped, isTrue);
       // A different start time starts it by itself again.
       await c.act('schedule', value: clock(10, 35));
       setClock(c, clock(10, 6));

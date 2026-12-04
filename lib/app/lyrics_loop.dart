@@ -60,6 +60,16 @@ class PreServiceLoopController {
   /// nothing is put up over it.
   bool get showing => running && lyrics.nothingUp;
 
+  /// Whether Stop was pressed for this start time: it does not start by
+  /// itself again until the start time changes.
+  bool get stopped {
+    final run = app.state.loopRun;
+    return run != null &&
+        !run.started &&
+        run.startsAt == startsAt &&
+        (app.now.wall - run.at).abs() < loopStartedMs;
+  }
+
   /// Set to A loop and before the service, whether it runs or not: when
   /// the pane shows the loop's bar.
   bool get armed => config.on && beforeService;
