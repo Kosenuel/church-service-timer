@@ -20,6 +20,7 @@ import 'package:image/image.dart' as img;
 
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
+import '../support/look_edit.dart';
 
 // Standby screens (what the screens showing Slides show after Clear), the
 // panic key, Go back and the preview of what Next shows. See
@@ -205,7 +206,7 @@ void main() {
         'Slides, with the slide look', () async {
       final c = await open(logo: true);
       await c.lyrics.setLook(
-        c.lyrics.look.copyWith(background: 'ocean', dim: 55),
+        c.lyrics.look.edited(background: 'ocean', dim: 55),
       );
       c.lyrics.setSermonTitle('Walking to and fro: Zechariah 1');
       for (final (choice, kind) in const [

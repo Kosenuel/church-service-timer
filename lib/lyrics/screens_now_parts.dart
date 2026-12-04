@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/slides_parts.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
@@ -312,11 +313,23 @@ class SlidesStatusLine extends StatelessWidget {
 
   /// Past the end of the passage that was asked for.
   final bool beyond;
+
+  /// With the look different for songs and Bible passages, the look in
+  /// force ("Songs look", "Bible look", or "No look" for a picture), as a
+  /// small gold tag that opens it ([onLook]); null without the switch.
+  final String? look;
+  final VoidCallback? onLook;
+
+  /// "No look": the tag is quiet and opens nothing.
+  final bool lookQuiet;
   const SlidesStatusLine({
     super.key,
     required this.text,
     this.position = '',
     this.beyond = false,
+    this.look,
+    this.onLook,
+    this.lookQuiet = false,
   });
 
   /// The tag's full sentence, kept as its tooltip.
@@ -362,6 +375,10 @@ class SlidesStatusLine extends StatelessWidget {
               ),
             ),
           ),
+        ],
+        if (look case final look?) ...[
+          const SizedBox(width: 8),
+          LookTag(name: look, onTap: onLook, quiet: lookQuiet),
         ],
         if (position.isNotEmpty) ...[
           const SizedBox(width: 8),
@@ -784,4 +801,228 @@ class SlidesSettingsStrip extends StatelessWidget {
       },
     );
   }
+}
+
+/// The look in force, as a small tag on the status line: gold for a look
+/// (a tap opens Look on its tab), quiet for "No look" (a picture or a
+/// video, shown as it is).
+class LookTag extends StatelessWidget {
+  final String name;
+  final VoidCallback? onTap;
+  final bool quiet;
+  const LookTag({
+    super.key,
+    required this.name,
+    this.onTap,
+    this.quiet = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = appColors(context);
+    final gold = !quiet;
+    final color = gold ? colors.warning : colors.muted;
+    final shape = StadiumBorder(
+      side: BorderSide(
+        color: gold ? colors.warning.withValues(alpha: .45) : colors.border,
+      ),
+    );
+    return Tooltip(
+      message: gold ? 'Open the $name' : 'Shown as it is, with no look',
+      child: Semantics(
+        button: onTap != null,
+        label: onTap != null ? '$name. Open it' : name,
+        excludeSemantics: true,
+        child: Material(
+          key: const ValueKey('lyrics-look-tag'),
+          color: gold ? colors.warning.withValues(alpha: .12) : null,
+          type: gold ? MaterialType.canvas : MaterialType.transparency,
+          shape: shape,
+          child: InkWell(
+            customBorder: shape,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              child: Text(
+                name,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The two tabs of Look and Background while the look is different for
+/// songs and Bible passages: Songs and Bible passages, with a dot on the
+/// one on the screens now ([onScreens]).
+class LookKindTabs extends StatelessWidget {
+  final LookKind selected;
+  final LookKind? onScreens;
+  final ValueChanged<LookKind>? onSelect;
+
+  /// Keeps the keys of Look's tabs and Background's apart.
+  final String keyPrefix;
+  const LookKindTabs({
+    super.key,
+    required this.selected,
+    required this.onScreens,
+    required this.onSelect,
+    required this.keyPrefix,
+  });
+
+  static const names = {
+    LookKind.songs: 'Songs',
+    LookKind.bible: 'Bible passages',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = appColors(context);
+    Widget tab(LookKind kind) {
+      final on = kind == selected;
+      final live = kind == onScreens;
+      return Semantics(
+        selected: on,
+        button: true,
+        label: '${names[kind]}${live ? ', on the screens now' : ''}',
+        excludeSemantics: true,
+        child: InkWell(
+          key: ValueKey('$keyPrefix-tab-${kind.name}'),
+          onTap: onSelect == null ? null : () => onSelect!(kind),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: on ? colors.accent : Colors.transparent,
+                  width: 2,
+                ),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  // A name that does not fit (a phone, large text) goes on
+                  // two lines rather than being cut.
+                  child: Text(
+                    names[kind]!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                      color: on ? colors.text : colors.muted,
+                    ),
+                  ),
+                ),
+                if (live) ...[
+                  const SizedBox(width: 7),
+                  Container(
+                    key: ValueKey('$keyPrefix-tab-dot-${kind.name}'),
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: paneStateColor(colors, PaneState.live),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      key: ValueKey('$keyPrefix-tabs'),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        // Songs is short and keeps its width; Bible passages takes the rest.
+        children: [
+          tab(LookKind.songs),
+          Flexible(child: tab(LookKind.bible)),
+        ],
+      ),
+    );
+  }
+}
+
+/// What a tab's look is for, under the tabs: who else uses the Songs look,
+/// and that the Bible look is every Bible passage's.
+class LookKindNote extends StatelessWidget {
+  final LookKind kind;
+  const LookKindNote({super.key, required this.kind});
+
+  static const words = {
+    LookKind.songs:
+        'Also used by announcements and sermons where they have not chosen their own, and by Standby and Panic.',
+    LookKind.bible:
+        'For every Bible passage: looked up, pasted, saved, and Bible slides in a sermon.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = appColors(context);
+    return Container(
+      key: const ValueKey('lyrics-look-kind-note'),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        words[kind]!,
+        style: TextStyle(fontSize: 12, color: colors.muted),
+      ),
+    );
+  }
+}
+
+/// A thin dashed line across: what the two kinds of look share starts
+/// under it.
+class DashedDivider extends StatelessWidget {
+  final Color color;
+  const DashedDivider({super.key, required this.color});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 1,
+    width: double.infinity,
+    child: CustomPaint(painter: _Dashes(color)),
+  );
+}
+
+class _Dashes extends CustomPainter {
+  final Color color;
+  const _Dashes(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    for (var x = 0.0; x < size.width; x += 7) {
+      canvas.drawLine(
+        Offset(x, .5),
+        Offset(math.min(x + 4, size.width), .5),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes old) => old.color != color;
 }

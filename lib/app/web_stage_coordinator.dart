@@ -79,7 +79,8 @@ class WebStageCoordinator {
         return null;
       }
     }
-    return app.lyrics.look.background == 'custom:$id'
+    // Your picture, while a look in use shows it.
+    return app.lyrics.look.backgrounds.contains('custom:$id')
         ? app.lyrics.pictureBytes
         : null;
   }

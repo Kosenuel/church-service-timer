@@ -443,6 +443,20 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
                         } catch (e: Exception) { pending = null; result.error("PICKER", e.message, null) }
                     }
                 }
+                "pickSongFiles" -> {
+                    // Song files for the Library import: several at once, of any kind.
+                    if (pending != null) result.error("BUSY", "A document picker is already open", null)
+                    else {
+                        pending = result
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            }, 51)
+                        } catch (e: Exception) { pending = null; result.error("PICKER", e.message, null) }
+                    }
+                }
                 "pick" -> {
                     if (pending != null) result.error("BUSY", "A document picker is already open", null)
                     else {
@@ -493,10 +507,20 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
 
     @Deprecated("Activity result bridge for Flutter's method channel")
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != 41 && requestCode != 42 && requestCode != 45 && requestCode != 47 && requestCode != 48 && requestCode != 49 && requestCode != 50) return
+        if (requestCode != 41 && requestCode != 42 && requestCode != 45 && requestCode != 47 && requestCode != 48 && requestCode != 49 && requestCode != 50 && requestCode != 51) return
         val result = pending ?: return
         val maxBytes = importLimit
         pending = null
+        if (requestCode == 51) {
+            // Several song files: the picker gives them as a clip, or one as data.
+            val uris = mutableListOf<android.net.Uri>()
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                data.clipData?.let { clip -> for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri) }
+                if (uris.isEmpty()) data.data?.let { uris.add(it) }
+            }
+            if (uris.isEmpty()) result.success(null) else background(result) { readSongFiles(uris) }
+            return
+        }
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) {
             exportContent = null
@@ -581,6 +605,28 @@ class DeviceBridge(private val context: Context, engine: FlutterEngine) {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
         } catch (_: java.nio.charset.CharacterCodingException) { String(bytes, charset("windows-1252")) }
         return mapOf("name" to name, "content" to text.removePrefix("\uFEFF"))
+    }
+
+    /** Reads picked song files as they are: each file's name and its bytes, at most 16 MiB and one byte more, so the app can say a file is too big without reading all of it. */
+    private fun readSongFiles(uris: List<android.net.Uri>): List<Map<String, Any>> = uris.map { uri ->
+        var name = "song"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val ni = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (ni >= 0 && !cursor.isNull(ni)) name = cursor.getString(ni)
+            }
+        }
+        val limit = 16 * 1024 * 1024 + 1
+        val out = ByteArrayOutputStream()
+        (contentResolver.openInputStream(uri) ?: error("Cannot open selected file")).use { input ->
+            val buffer = ByteArray(8192)
+            while (out.size() < limit) {
+                val count = input.read(buffer, 0, minOf(buffer.size, limit - out.size()))
+                if (count < 0) break
+                out.write(buffer, 0, count)
+            }
+        }
+        mapOf("name" to name, "bytes" to out.toByteArray())
     }
 
     /** Reads a picked or received CSV/JSON document as UTF-8 text. */

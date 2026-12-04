@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/picture_crop.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/versions.dart';
 
 // Rotate and crop in the data: how a turn and a crop are saved and read,
 // the part that shows and its shape, the copy paired and web screens are
@@ -350,12 +351,15 @@ void main() {
       final json = a.toJson();
       expect(json['version'], 27);
       expect(
-        () => AppState.fromJson({...json, 'version': 99}),
+        () => AppState.fromJson({...json, 'version': newerState}),
         throwsA(isA<RuleError>()),
       );
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
       expect(
-        () => importBackup(jsonEncode({...raw, 'schemaVersion': 99}), epoch),
+        () => importBackup(
+          jsonEncode({...raw, 'schemaVersion': newerBackup}),
+          epoch,
+        ),
         throwsA(isA<RuleError>()),
       );
     });
@@ -372,7 +376,9 @@ void main() {
       expect((j['pictures'] as Json).keys, [church.id]);
       expect(readLibraryFile(file).items.single.picture, turned);
       expect(
-        () => readLibraryFile(jsonEncode({...j, 'schemaVersion': 99})),
+        () => readLibraryFile(
+          jsonEncode({...j, 'schemaVersion': newerLibraryFile}),
+        ),
         throwsA(isA<RuleError>()),
       );
     });

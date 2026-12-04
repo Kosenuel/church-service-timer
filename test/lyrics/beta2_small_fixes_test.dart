@@ -15,6 +15,7 @@ import '../support/widget_setup.dart';
 import 'library_page_test.dart' show openSheet;
 import 'lyrics_page_test.dart';
 import 'picture_page_test.dart' show letPickingFinish, picked;
+import '../support/look_edit.dart';
 
 // Four small fixes after 0.41.0-beta.2: the file chosen in the Panic box,
 // a right-click on a row opens its menu, the Dim and Band opacity sliders,
@@ -242,7 +243,7 @@ void main() {
         size: const Size(1366, 1500),
         running: false,
       );
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
       await openRow(t, 'lyrics-look');
       return c;
     }
@@ -251,8 +252,8 @@ void main() {
         t.widget<Slider>(find.byKey(k(key)));
 
     for (final (key, read) in <(String, int Function(LyricsLook))>[
-      ('lyrics-dim', (l) => l.dim),
-      ('lyrics-band-opacity', (l) => l.bandOpacity),
+      ('lyrics-dim', (l) => l.songs.dim),
+      ('lyrics-band-opacity', (l) => l.songs.bandOpacity),
     ]) {
       testWidgets('$key slides in whole percents, saves once on release and '
           'stays where it was let go', (t) async {
@@ -332,7 +333,7 @@ void main() {
           textScale: scale,
           running: false,
         );
-        await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+        await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
         await settle(t);
         await openRow(t, 'lyrics-look');
         final band = t.getRect(find.byKey(k('lyrics-band-opacity')));

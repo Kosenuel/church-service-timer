@@ -157,13 +157,15 @@ class EditorSaveButton extends StatelessWidget {
 /// The top bar of a full-page editor, the same in each: the back arrow,
 /// the [title] one line long from the same inset, the editor's own
 /// [actions] (Undo, a menu, Delete), then [save]. A [bottom] is the
-/// running-service bar a page shows while a service runs.
+/// running-service bar a page shows while a service runs. A page with
+/// nothing to save (Import songs) leaves [save] out and keeps the same
+/// title and insets.
 AppBar editorAppBar(
   BuildContext context, {
   required String title,
   Key? titleKey,
   List<Widget> actions = const [],
-  required EditorSaveButton save,
+  required EditorSaveButton? save,
   PreferredSizeWidget? bottom,
 }) => AppBar(
   bottom: bottom,
@@ -175,7 +177,10 @@ AppBar editorAppBar(
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
   ),
-  actions: [...actions, const SizedBox(width: 4), save],
+  actions: [
+    ...actions,
+    if (save != null) ...[const SizedBox(width: 4), save],
+  ],
 );
 
 /// What the person chose when asked about leaving with unsaved changes.

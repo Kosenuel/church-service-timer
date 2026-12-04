@@ -6,6 +6,43 @@ import 'dart:typed_data';
 
 import 'package:church_service_timer/domain/domain.dart';
 
+/// The saved-state versions this version reads; a newer one is refused, so
+/// what it holds is never lost by saving it back. 27 is crop and turn's, 28
+/// a look per kind's, 29 the pre-service loop's and 30 song import's: a
+/// version this one reads is read whichever feature wrote it.
+const readableStateVersions = {
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30,
+};
+
 class AppState {
   AppearancePreferences appearance;
   ProgramLibrary programLibrary;
@@ -49,6 +86,20 @@ class AppState {
   String pixelShape;
   bool groupTemplates;
   String churchName, themeId, churchBanner;
+
+  /// The church's own CCLI licence number (digits), and whether the first
+  /// slide of a song shows its writers, copyright and the CCLI numbers in
+  /// small print along the bottom of the screens. Off, and no number, as
+  /// every church starts. In backups.
+  String ccliLicence;
+  bool showCopyright;
+
+  /// Whether this holds what a version of the app from before song import
+  /// would lose on saving: a song's CCLI number or copyright, the church's
+  /// licence number, or the switch that shows them. Saved state and
+  /// backups are then marked as newer (30 and 25).
+  bool get usesSongImport =>
+      showCopyright || ccliLicence.isNotEmpty || lyrics.usesSongDetails;
 
   /// Layout and theme combinations saved under a name.
   List<SavedLook> savedLooks;
@@ -201,6 +252,8 @@ class AppState {
     this.pixelShape = 'square',
     this.groupTemplates = true,
     this.churchName = '',
+    this.ccliLicence = '',
+    this.showCopyright = false,
     this.churchBanner = '',
     this.churchLogo = '',
     this.themeId = 'midnight_lime',
@@ -343,35 +396,7 @@ class AppState {
   );
   factory AppState.fromJson(Json j, {Stamp? now}) {
     require(
-      {
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12,
-        13,
-        14,
-        15,
-        16,
-        17,
-        18,
-        19,
-        20,
-        21,
-        22,
-        23,
-        24,
-        25,
-        26,
-        27,
-      }.contains(j['version']),
+      readableStateVersions.contains(j['version']),
       'Unsupported saved-state version.',
     );
     require(
@@ -423,6 +448,8 @@ class AppState {
           ? true
           : j['groupTemplates'] ?? true,
       churchName: churchNameValue(j['churchName'] ?? ''),
+      ccliLicence: ccliLicenceValue(j['ccliLicence']),
+      showCopyright: j['showCopyright'] == true,
       churchBanner: churchBannerValue(j['churchBanner'] ?? ''),
       churchLogo: churchLogoValue(j['churchLogo'] ?? ''),
       themeId: themeIdValue(j['themeId'] ?? 'midnight_lime'),
@@ -635,7 +662,17 @@ class AppState {
     // videos' version would draw across the screen and lose on saving.
     // 27 while a picture is turned or cropped (0.41), which the band's
     // version would show whole and lose on saving.
-    'version': lyrics.usesCrops
+    // 28 while the look is different for songs and Bible passages, which an
+    // earlier version would draw with one look and lose on saving.
+    // 30 while a song has a CCLI number or a copyright line, the church
+    // has a CCLI licence number or the copyright switch is on, which the
+    // versions before it would lose (29 is a version built beside it).
+    // The highest version in use wins.
+    'version': usesSongImport
+        ? 30
+        : lyrics.look.usesPerKind
+        ? 28
+        : lyrics.usesCrops
         ? 27
         : lyrics.look.usesBand
         ? 26
@@ -676,6 +713,8 @@ class AppState {
     'pixelShape': pixelShape,
     'groupTemplates': groupTemplates,
     'churchName': churchName,
+    if (ccliLicence.isNotEmpty) 'ccliLicence': ccliLicence,
+    if (showCopyright) 'showCopyright': true,
     'churchBanner': churchBanner,
     'churchLogo': churchLogo,
     'themeId': themeId,

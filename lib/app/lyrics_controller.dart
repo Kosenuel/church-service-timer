@@ -218,12 +218,45 @@ class LyricsController {
       ? 'announcement'
       : i.kind;
 
-  /// The slides of [i] as Verses per slide cuts them.
-  List<LyricSlide> slidesOf(LyricItem i) => i.slidesFor(look.cutMode);
+  /// The slides of [i] as its look cuts them (Verses per slide, the band):
+  /// see [LyricsLook.cutModeFor].
+  List<LyricSlide> slidesOf(LyricItem i) => i.slidesFor(look.cutModeFor(i));
 
-  /// The looked-up passage of the bundled Bible [i] is, cut as Verses per
-  /// slide says, or null for anything else.
-  ScripturePassage? passageOf(LyricItem? i) => i?.passageFor(look.cutMode);
+  /// The looked-up passage of the bundled Bible [i] is, cut as the Bible
+  /// look says, or null for anything else.
+  ScripturePassage? passageOf(LyricItem? i) =>
+      i?.passageFor(look.cutModeFor(i));
+
+  /// The look the screens draw now, for the pane (its tag, the dot on the
+  /// tab, the strip's cells, the tab Look and Background open on): a slide's
+  /// kind's look, the Songs look on a standby screen that has words (Logo,
+  /// Welcome, Sermon title). Null while Black is on, for a picture or a
+  /// video (shown as they are, see [noLookOnScreens]), and for the
+  /// countdown, the clock or nothing.
+  LookKind? get lookOnScreens {
+    if (_black) return null;
+    final s = slide;
+    if (s != null) {
+      return _picture(s) ? null : LyricsLook.kindOf(item, s);
+    }
+    if (standingBy && standbyDrawn.contains(standbyKind)) {
+      return LookKind.songs;
+    }
+    return null;
+  }
+
+  /// Whether the screens show a picture or a video as it is, with no look:
+  /// one of the Library, or the Standby picture.
+  bool get noLookOnScreens {
+    if (_black) return false;
+    final s = slide;
+    if (s != null) return _picture(s);
+    return standingBy && standbyKind == 'picture';
+  }
+
+  /// A picture full screen; a Picture with caption slide (which has a
+  /// layout) sits on the look.
+  static bool _picture(LyricSlide s) => s.pic != null && s.deck == null;
 
   /// The slide on the screens, if any (also while Black hides it). Null
   /// while a verse beyond the passage shows, which is no slide of it.
@@ -406,17 +439,19 @@ class LyricsController {
   Json? nextField(String? selected) {
     final n = upNext(selected);
     if (n == null) return null;
+    // Drawn in its own kind's look, as the screens will draw it.
+    final k = look.forSlide(n.item, n.slide);
     return {
       'v': 1,
       'key': 'next:${n.item.id}:${n.slide.label}',
       'kind': screenKind(n.item, n.slide),
       ...n.slide.toJson(),
-      'bg': n.slide.bg ?? backgroundFor(LyricTarget.second),
-      'dim': look.dim,
-      'size': look.size,
-      'align': n.slide.align ?? look.align,
+      'bg': n.slide.bg ?? backgroundFor(LyricTarget.second, k),
+      'dim': k.dim,
+      'size': k.size,
+      'align': n.slide.align ?? k.align,
       'motion': false,
-      'shadow': look.shadow,
+      'shadow': k.shadow,
     };
   }
 
@@ -932,10 +967,11 @@ class LyricsController {
 
   // ---- What screens get --------------------------------------------------
 
-  /// The background [target] gets: Your picture is not sent to paired
-  /// stage screens in phase 1, which show Midnight instead.
-  String backgroundFor(LyricTarget target) {
-    final bg = look.background;
+  /// The background of [kind] (a look from [LyricsLook.forSlide]) that
+  /// [target] gets: Your picture is not sent to paired stage screens in
+  /// phase 1, which show Midnight instead.
+  String backgroundFor(LyricTarget target, KindLook kind) {
+    final bg = kind.background;
     if (bg.startsWith('custom:') &&
         (target == LyricTarget.stage || pictureBytes == null)) {
       return lyricPictureStandIn;
@@ -961,10 +997,16 @@ class LyricsController {
   Json? field(LyricTarget target) {
     if (!app.ready || !showing) return null;
     final s = app.state.session, now = app.now;
-    final bg = backgroundFor(target);
     final slide = this.slide;
+    // The look of what is showing (under Black, of the slide Black hides),
+    // resolved here: every screen, of any version, is sent the background,
+    // Dim, size, Align, shadow and band it draws, and never needs to know
+    // which kind it is.
+    final k = look.forSlide(item, slide);
+    final bg = backgroundFor(target, k);
     final band = _black ? null : bandField(target, item!, slide);
-    final green = look.usesBand && look.bandOnGreen && target.keysBand;
+    final credit = _black ? null : creditField(item!, slide);
+    final green = k.usesBand && look.bandOnGreen && target.keysBand;
     return {
       'v': 1,
       'key': '$_itemId:$_position:$_black',
@@ -974,6 +1016,7 @@ class LyricsController {
         'kind': screenKind(item!, slide),
         ...slide!.toJson(),
         'band': ?band,
+        'credit': ?credit,
       },
       // Black is plain green too, where the band is: the mixer then shows
       // the camera alone.
@@ -994,11 +1037,11 @@ class LyricsController {
       // first frame, which is the picture.
       if (target == LyricTarget.second && shownVideo != null)
         'vid': ?_vidFor(shownVideo!, standby: false),
-      'dim': look.dim,
-      'size': look.size,
-      'align': (_black ? null : slide?.align) ?? look.align,
+      'dim': k.dim,
+      'size': k.size,
+      'align': (_black ? null : slide?.align) ?? k.align,
       'motion': look.moving,
-      'shadow': look.shadow,
+      'shadow': k.shadow,
       // A small countdown on the slide while a service runs.
       if (look.chip && s.active && !(green && (band != null || _black))) ...{
         'chip': s.overtime(now) > 0
@@ -1007,6 +1050,19 @@ class LyricsController {
         'chipOver': s.overtime(now) > 0,
       },
     };
+  }
+
+  /// The `credit` of [slide]'s picture: the copyright line, on the first
+  /// slide of a song only, and only where Church profile says to show it.
+  /// A screen that does not know it shows the slide as before.
+  String? creditField(LyricItem item, LyricSlide? slide) {
+    if (!app.state.showCopyright || slide == null || slide.pic != null) {
+      return null;
+    }
+    if (_out != null || index != 0 || screenKind(item, slide) != 'song') {
+      return null;
+    }
+    return copyrightLine(item, app.state.ccliLicence);
   }
 
   /// The `band` of [slide]'s picture for [target], or null where the words
@@ -1018,15 +1074,16 @@ class LyricsController {
   /// and `sub` the two lines at its left, and `green` that it is drawn on
   /// plain green, for a video mixer (only this computer's second screen).
   Json? bandField(LyricTarget target, LyricItem item, LyricSlide? slide) {
-    if (!look.usesBand || slide == null || slide.pic != null) return null;
+    final k = look.forSlide(item, slide);
+    if (!k.usesBand || slide == null || slide.pic != null) return null;
     final kind = screenKind(item, slide);
     if (kind != 'song' && kind != 'scripture') return null;
-    final shape = look.band;
+    final shape = k.band;
     final ref = bandReference(slide, item.title, song: kind == 'song');
     return {
       'h': shape.height,
       'lines': shape.lines,
-      'op': look.bandOpacity,
+      'op': k.bandOpacity,
       if (look.bandOnGreen && target.keysBand) 'green': true,
       'ref': ref.ref,
       'sub': ref.sub,
@@ -1067,7 +1124,9 @@ class LyricsController {
     if (!app.ready || !standingBy) return null;
     final kind = standbyKind;
     if (kind == 'countdown') return null;
-    final bg = backgroundFor(target);
+    // Standby and Panic are the room's everyday look: the Songs look.
+    final k = look.of(LookKind.songs);
+    final bg = backgroundFor(target, k);
     final logo = app.state.churchLogo;
     final picture = kind == 'picture' ? look.standbyPicture : null;
     return {
@@ -1095,11 +1154,11 @@ class LyricsController {
           bg.startsWith('custom:') &&
           picturePath != null)
         'picture': picturePath,
-      'dim': look.dim,
-      'size': look.size,
-      'align': look.align,
+      'dim': k.dim,
+      'size': k.size,
+      'align': k.align,
       'motion': look.moving,
-      'shadow': look.shadow,
+      'shadow': k.shadow,
     };
   }
 
@@ -1194,8 +1253,12 @@ class LyricsController {
   Future<bool> setLook(LyricsLook next) async {
     if (jsonEncode(next.toJson()) == jsonEncode(look.toJson())) return true;
     // The band, its height and its lines cut songs into other slides: the
-    // slide on the screens is kept as the part of the song it is in.
-    final cuts = next.cutMode != look.cutMode;
+    // slide on the screens is kept as the part of the song it is in. Only a
+    // change to the look of what is showing cuts it again (a change to the
+    // Bible look leaves a song where it is).
+    final shown = item;
+    final cuts =
+        shown != null && next.cutModeFor(shown) != look.cutModeFor(shown);
     final place = cuts ? _sectionPlace() : null;
     final saved = await _commit(
       (draft, _) => draft.lyrics = draft.lyrics.withLook(next),
@@ -1434,9 +1497,12 @@ class LyricsController {
     }
   }
 
-  /// Picks a picture, keeps it on this device and makes it the
+  /// Picks a picture, keeps it on this device and makes it [kind]'s
   /// background. Returns false when nothing was picked or it failed.
-  Future<bool> pickPicture() async {
+  ///
+  /// Your picture is one file on this device: a look of the other kind that
+  /// shows it is given the new name too, so every screen sees the new one.
+  Future<bool> pickPicture([LookKind kind = LookKind.songs]) async {
     final picked = await app.port.pickChurchPhoto();
     if (picked == null) return false;
     final bytes = base64Decode(picked);
@@ -1448,10 +1514,17 @@ class LyricsController {
     for (var i = 0; i < bytes.length; i += 97) {
       hash = (hash * 31 + bytes[i]) & 0x7fffffff;
     }
+    final name =
+        'custom:${hash.toRadixString(36)}${bytes.length.toRadixString(36)}';
+    KindLook named(KindLook k) => k.copyWith(background: name);
+    KindLook follow(KindLook k) =>
+        k.background.startsWith('custom:') ? named(k) : k;
+    final next = look.withKind(kind, named(look.of(kind)));
+    final bible = next.bible;
     return setLook(
-      look.copyWith(
-        background:
-            'custom:${hash.toRadixString(36)}${bytes.length.toRadixString(36)}',
+      next.copyWith(
+        songs: follow(next.songs),
+        bible: bible == null ? null : follow(bible),
       ),
     );
   }

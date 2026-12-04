@@ -1,6 +1,7 @@
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/look_edit.dart';
 
 List<(String, String)> slides(String words, {int lines = 0}) => [
   for (final s in parseSongSlides(words, linesPerSlide: lines))
@@ -149,12 +150,16 @@ void main() {
           .saved(song('b', 'Be Thou My Vision', updated: 2))
           .usedAt('a', 50)
           .withLook(
-            const LyricsLook(background: 'linen', dim: 40, toStage: true),
+            const LyricsLook().edited(
+              background: 'linen',
+              dim: 40,
+              toStage: true,
+            ),
           );
       final back = LyricsLibrary.fromJson(lib.toJson());
       expect([for (final i in back.ordered) i.id], ['a', 'b']);
-      expect(back.look.background, 'linen');
-      expect(back.look.dim, 40);
+      expect(back.look.songs.background, 'linen');
+      expect(back.look.songs.dim, 40);
       expect(back.look.toStage, isTrue);
       lib = back.without('a');
       expect(lib.items.single.id, 'b');
@@ -164,7 +169,7 @@ void main() {
     test('nothing saved reads as an empty library with the default look', () {
       final lib = LyricsLibrary.fromJson(null);
       expect(lib.isEmpty, isTrue);
-      expect(lib.look.dim, 70);
+      expect(lib.look.songs.dim, 70);
       expect(lib.look.toSecond, isTrue);
       expect(lib.look.toWeb, isTrue);
       expect(
@@ -179,9 +184,9 @@ void main() {
         'background': 'nowhere',
         'stage': 'yes',
       });
-      expect(odd.dim, 70);
-      expect(odd.size, 'm');
-      expect(odd.background, 'mountain_dusk');
+      expect(odd.songs.dim, 70);
+      expect(odd.songs.size, 'm');
+      expect(odd.songs.background, 'mountain_dusk');
       expect(odd.toStage, isFalse);
     });
 

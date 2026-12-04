@@ -722,7 +722,7 @@ void main() {
 
   group('the church profile', () {
     const save = 'save-church-profile';
-    final nameField = find.byType(TextField);
+    final nameField = find.byType(TextField).first;
 
     testWidgets('grey when clean, bright when changed, grey again when put '
         'back', (t) async {

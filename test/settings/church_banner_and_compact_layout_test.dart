@@ -73,6 +73,9 @@ void main() {
   }
 
   Future<void> pick(WidgetTester t) async {
+    // The banner is further down the page since Songs and copyright.
+    await t.ensureVisible(find.byKey(const ValueKey('choose-church-banner')));
+    await t.pumpAndSettle();
     // Image codecs complete outside the fake widget-test clock.
     await t.runAsync(() async {
       await t.tap(find.byKey(const ValueKey('choose-church-banner')));
@@ -236,7 +239,7 @@ void main() {
       await t.tap(find.text('Church profile'));
       await t.pumpAndSettle();
       await pick(t);
-      await t.enterText(find.byType(TextField), 'Grace Chapel');
+      await t.enterText(find.byType(TextField).first, 'Grace Chapel');
       t.testTextInput.hide();
       await settleBanner(t);
       await expectLater(

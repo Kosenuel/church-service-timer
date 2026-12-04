@@ -5,6 +5,7 @@ import 'package:church_service_timer/domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/videos.dart';
+import '../support/versions.dart';
 
 // Videos as slides and as the Standby screen in the data: the MP4 check
 // (on tiny files made here), a video's id and how it is saved, where it is
@@ -462,7 +463,9 @@ void main() {
       expect(readLibraryFile(file).items.last.video, sunrise);
       // A file from a newer version still is refused.
       expect(
-        () => readLibraryFile(jsonEncode({...j, 'schemaVersion': 99})),
+        () => readLibraryFile(
+          jsonEncode({...j, 'schemaVersion': newerLibraryFile}),
+        ),
         throwsA(isA<RuleError>()),
       );
     });
@@ -471,11 +474,17 @@ void main() {
       final a = AppState.fresh(epoch)..lyrics = LyricsLibrary(items: [item]);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
       expect(
-        () => importBackup(jsonEncode({...raw, 'schemaVersion': 99}), epoch),
+        () => importBackup(
+          jsonEncode({...raw, 'schemaVersion': newerBackup}),
+          epoch,
+        ),
         throwsA(isA<RuleError>()),
       );
       expect(
-        () => AppState.fromJson({...a.toJson(), 'version': 99}, now: epoch),
+        () => AppState.fromJson({
+          ...a.toJson(),
+          'version': newerState,
+        }, now: epoch),
         throwsA(isA<RuleError>()),
       );
     });

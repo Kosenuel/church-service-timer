@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
+import '../support/look_edit.dart';
 
 late Bible kjv;
 
@@ -291,7 +292,7 @@ void main() {
     ]) {
       testWidgets('long verses, three at once, $name', (t) async {
         final c = await open();
-        await c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '3'));
+        await c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: '3'));
         // Three of the longest verses a chapter has on one slide.
         c.lyrics.showTransient(passage('Esther 8:8-10'));
         expect(c.lyrics.slide!.shown, 'verses 8-10');

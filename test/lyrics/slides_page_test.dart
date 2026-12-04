@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show openLyrics, settle, home, tapTab;
+import '../support/look_edit.dart';
 
 // The tidied Slides page: one row of four buttons, a one-line status,
 // Screens, Background and Look as rows that fold open, and Library tabs.
@@ -388,7 +389,7 @@ void main() {
         'control', (t) async {
       final c = await openLyrics(t, size: tall, running: false);
       await c.lyrics.setLook(
-        c.lyrics.look.copyWith(
+        c.lyrics.look.edited(
           dim: 50,
           size: 'l',
           align: 'left',
@@ -413,13 +414,13 @@ void main() {
       expect(c.lyrics.look.chip, isTrue);
       await t.tap(find.text('S'));
       await settle(t);
-      expect(c.lyrics.look.size, 's');
+      expect(c.lyrics.look.songs.size, 's');
       expect(
         find.text('Dim 50% · Small · Left · Still · Countdown'),
         findsOneWidget,
       );
       // Linen is never dimmed, and the row says so.
-      await c.lyrics.setLook(c.lyrics.look.copyWith(background: 'linen'));
+      await c.lyrics.setLook(c.lyrics.look.edited(background: 'linen'));
       await settle(t);
       expect(
         find.text('Not dimmed · Small · Left · Still · Countdown'),
@@ -448,7 +449,7 @@ void main() {
       await t.ensureVisible(find.byKey(k('lyrics-bg-photo:candle')));
       await t.tap(find.byKey(k('lyrics-bg-photo:candle')));
       await settle(t);
-      expect(c.lyrics.look.background, 'photo:candle');
+      expect(c.lyrics.look.songs.background, 'photo:candle');
       expect(
         find.descendant(
           of: find.byKey(k('lyrics-background-row-header')),
@@ -939,6 +940,10 @@ void main() {
       );
       await settle(t);
       await t.tap(find.byKey(k('lyrics-look-header')));
+      await settle(t);
+      // The open Look (one line taller with its switch) is scrolled into
+      // view: bring the strip back before choosing Background.
+      await t.ensureVisible(find.byKey(k('lyrics-background-row-header')));
       await settle(t);
       await t.tap(find.byKey(k('lyrics-background-row-header')));
       await settle(t);

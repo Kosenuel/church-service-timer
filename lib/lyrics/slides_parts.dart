@@ -31,30 +31,44 @@ String lyricBackgroundGroup(String id) {
 
 /// The closed Look row: "Dim 70% · Medium · Centre · Gentle", and the
 /// corner countdown when it is on. Built from the look as it is, so it
-/// never says something the screens do not show.
-String lyricLookSummary(LyricsLook look) => [
-  // The bottom band first, as the biggest change to how the words look.
-  if (look.usesBand)
-    'Bottom band · ${look.band.height == 'quarter' ? 'a quarter' : 'a third'}'
-        '${look.bandOnGreen ? ' · green' : ''}',
-  look.darkInk ? 'Not dimmed' : 'Dim ${look.dim}%',
-  switch (look.size) {
-    's' => 'Small',
-    'l' => 'Large',
-    _ => 'Medium',
-  },
-  look.align == 'left' ? 'Left' : 'Centre',
-  look.moving ? 'Gentle' : 'Still',
-  // Said only when it is not the usual.
-  if (look.versesPerSlide != 'fill')
-    switch (look.versesPerSlide) {
-      '1' => 'One verse',
-      '2' => 'Two verses',
-      _ => 'Three verses',
+/// never says something the screens do not show. With the look different
+/// for songs and Bible passages, [kind]'s look ("Songs: …", "Bible: …").
+String lyricLookSummary(LyricsLook look, {LookKind kind = LookKind.songs}) {
+  final k = look.of(kind);
+  final words = [
+    // The bottom band first, as the biggest change to how the words look.
+    if (k.usesBand)
+      'Bottom band · ${k.band.height == 'quarter' ? 'a quarter' : 'a third'}'
+          '${look.bandOnGreen ? ' · green' : ''}',
+    k.darkInk ? 'Not dimmed' : 'Dim ${k.dim}%',
+    switch (k.size) {
+      's' => 'Small',
+      'l' => 'Large',
+      _ => 'Medium',
     },
-  if (!look.shadow) 'No shadow',
-  if (look.chip) 'Countdown',
-].join(' · ');
+    k.align == 'left' ? 'Left' : 'Centre',
+    look.moving ? 'Gentle' : 'Still',
+    // Said only when it is not the usual, and only of a look Bible
+    // passages use.
+    if (k.versesPerSlide != 'fill' && (!look.perKind || kind == LookKind.bible))
+      switch (k.versesPerSlide) {
+        '1' => 'One verse',
+        '2' => 'Two verses',
+        _ => 'Three verses',
+      },
+    if (!k.shadow) 'No shadow',
+    if (look.chip) 'Countdown',
+  ].join(' · ');
+  return look.perKind ? '${lookKindShort(kind)}: $words' : words;
+}
+
+/// "Songs" or "Bible", as the strip's cells name a look.
+String lookKindShort(LookKind kind) =>
+    kind == LookKind.bible ? 'Bible' : 'Songs';
+
+/// "Songs look" or "Bible look", as the pane's tag names the look in force.
+String lookKindName(LookKind kind) =>
+    kind == LookKind.bible ? 'Bible look' : 'Songs look';
 
 /// Marks a cell of the strip of settings, so the page's keys can leave Space
 /// to it: Space opens and closes a focused cell instead of moving on a

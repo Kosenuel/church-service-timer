@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:church_service_timer/domain/domain.dart';
 import '../domain/feature_cases.dart' show epoch, at, service, equal, rejects;
+import '../support/versions.dart';
 
 final revision07Cases = <String, void Function()>{
   'Version 6 migration keeps saved content and uses optional profile defaults':
@@ -120,7 +121,7 @@ final revision07Cases = <String, void Function()>{
       rejects(() => importBackup(jsonEncode(j), epoch));
     }
     final j = jsonDecode(raw) as Json;
-    j['schemaVersion'] = 99;
+    j['schemaVersion'] = newerBackup;
     rejects(() => importBackup(jsonEncode(j), epoch));
     j['schemaVersion'] = 1;
     j['data']['themeId'] = 'missing';
