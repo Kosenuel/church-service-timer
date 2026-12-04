@@ -169,9 +169,10 @@ void main() {
       find.byType(TimerApp),
       matchesGoldenFile('../goldens/desktop-appearance-layout.png'),
     );
-    // Save is an ordinary button, not one the width of the window.
+    // Save is an ordinary button in the top bar, not one the width of the
+    // window.
     expect(
-      t.getSize(find.widgetWithText(FilledButton, 'Save appearance')).width,
+      t.getSize(find.byKey(const ValueKey('appearance-save'))).width,
       lessThan(400),
     );
   });

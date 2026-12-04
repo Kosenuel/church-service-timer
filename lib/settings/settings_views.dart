@@ -1,5 +1,6 @@
 import 'package:church_service_timer/settings/finish_views.dart';
 import 'package:church_service_timer/shared/finish_widgets.dart';
+import 'package:church_service_timer/shared/editor_save.dart';
 import 'package:church_service_timer/settings/desktop_layout_views.dart';
 import 'package:church_service_timer/shared/device_words.dart';
 import 'package:church_service_timer/shared/layout_device.dart';
@@ -870,6 +871,16 @@ class AppearancePage extends StatefulWidget {
 class _AppearancePageState extends State<AppearancePage> {
   late String selected = widget.controller.state.themeId;
   late AppearancePreferences appearance = widget.controller.state.appearance;
+
+  /// The theme and settings as the page opened, to tell what has changed.
+  late final String _openedTheme = widget.controller.state.themeId;
+  late final AppearancePreferences _openedAppearance =
+      widget.controller.state.appearance;
+
+  /// Whether the theme or any setting differs from when the page opened.
+  /// Choosing the old theme back is no change.
+  bool get unsaved =>
+      selected != _openedTheme || appearance != _openedAppearance;
   late List<SavedLook> looks = [...widget.controller.state.savedLooks];
   bool saving = false;
   String? error;
@@ -948,7 +959,7 @@ class _AppearancePageState extends State<AppearancePage> {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            'Back to ${desktopLayoutName(defaultLook.layout)} with ${paletteFor(defaultLook.themeId).name} and ${finishName(defaultLook.finish)}. Save appearance to keep it.',
+            'Back to ${desktopLayoutName(defaultLook.layout)} with ${paletteFor(defaultLook.themeId).name} and ${finishName(defaultLook.finish)}. Save to keep it.',
           ),
         ),
       );
@@ -1263,161 +1274,126 @@ class _AppearancePageState extends State<AppearancePage> {
     return DefaultTabController(
       length: 2,
       initialIndex: widget.initialTab,
-      child: Scaffold(
-        appBar: AppBar(
-          flexibleSpace: finishBar(context),
-          title: const Text('Appearance'),
-          bottom: widget.controller.liveSession.active
-              ? RunningServiceBar.forContext(
-                  context,
-                  controller: widget.controller,
-                )
-              : null,
-        ),
-        body: SafeArea(
-          bottom: false,
-          child: wide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1100),
-                          child: tabsAndSettings,
-                        ),
-                      ),
-                    ),
-                    finishRule(
-                      context,
-                      VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: colors.border,
-                      ),
-                    ),
-                    SizedBox(
-                      width: (MediaQuery.sizeOf(context).width * .32).clamp(
-                        400.0,
-                        640.0,
-                      ),
-                      // A panel of the finish when there is one, not the
-                      // theme's background over its wall.
-                      child: FinishBackdrop(
-                        child: ListView(
-                          key: const ValueKey('appearance-preview-pane'),
-                          padding: const EdgeInsets.all(24),
-                          children: [
-                            Text(
-                              'PREVIEW',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: colors.muted,
-                                    letterSpacing: 1.4,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Changes show here and behind this page straight away. Nothing is kept until you save.',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: colors.muted),
-                            ),
-                            const SizedBox(height: 16),
-                            ThemePreviewCard(
-                              key: const ValueKey('preview-theme'),
-                              name: palette.name,
-                            ),
-                            const SizedBox(height: 16),
-                            const AppearanceSample(
-                              key: ValueKey('preview-layout'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: tabsAndSettings,
+      child: EditorSavePage(
+        unsaved: unsaved,
+        saving: saving,
+        onSave: save,
+        keyPrefix: 'appearance',
+        what: 'appearance',
+        question: 'Save the changes to the appearance?',
+        discardNote:
+            'If you discard them, the app goes back to how it looked when you opened this page.',
+        child: Scaffold(
+          appBar: editorAppBar(
+            context,
+            title: 'Appearance',
+            save: EditorSaveButton(
+              buttonKey: const ValueKey('appearance-save'),
+              unsaved: unsaved,
+              saving: saving,
+              onSave: save,
+              what: 'appearance',
+            ),
+            bottom: widget.controller.liveSession.active
+                ? RunningServiceBar.forContext(
+                    context,
+                    controller: widget.controller,
+                  )
+                : null,
+          ),
+          body: Column(
+            children: [
+              // What went wrong in saving, in view above the settings.
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Text(
+                    error!,
+                    key: const ValueKey('appearance-error'),
+                    style: TextStyle(color: colors.error),
                   ),
                 ),
-        ),
-        bottomNavigationBar: FinishBarPlate(
-          child: SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: colors.border)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        error!,
-                        style: TextStyle(color: colors.error),
-                      ),
-                    ),
-                  if (wide)
-                    // Ordinary buttons at the right, not one the width of
-                    // the window.
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(120, 46),
-                          ),
-                          onPressed: saving
-                              ? null
-                              : () => Navigator.pop(context),
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 10),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(220, 46),
-                          ),
-                          onPressed: saving ? null : save,
-                          child: const Text('Save appearance'),
-                        ),
-                      ],
-                    )
-                  else
-                    Row(
-                      children: [
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 52),
-                          ),
-                          onPressed: saving
-                              ? null
-                              : () => Navigator.pop(context),
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(52),
+              Expanded(
+                child: SafeArea(
+                  bottom: false,
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 1100,
+                                  ),
+                                  child: tabsAndSettings,
+                                ),
+                              ),
                             ),
-                            onPressed: saving ? null : save,
-                            child: const Text('Save appearance'),
+                            finishRule(
+                              context,
+                              VerticalDivider(
+                                width: 1,
+                                thickness: 1,
+                                color: colors.border,
+                              ),
+                            ),
+                            SizedBox(
+                              width: (MediaQuery.sizeOf(context).width * .32)
+                                  .clamp(400.0, 640.0),
+                              // A panel of the finish when there is one, not the
+                              // theme's background over its wall.
+                              child: FinishBackdrop(
+                                child: ListView(
+                                  key: const ValueKey(
+                                    'appearance-preview-pane',
+                                  ),
+                                  padding: const EdgeInsets.all(24),
+                                  children: [
+                                    Text(
+                                      'PREVIEW',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: colors.muted,
+                                            letterSpacing: 1.4,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Changes show here and behind this page straight away. Nothing is kept until you save.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(color: colors.muted),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    ThemePreviewCard(
+                                      key: const ValueKey('preview-theme'),
+                                      name: palette.name,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    const AppearanceSample(
+                                      key: ValueKey('preview-layout'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 720),
+                            child: tabsAndSettings,
                           ),
                         ),
-                      ],
-                    ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),

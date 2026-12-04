@@ -2063,11 +2063,12 @@ Phase 2 (not this branch):
 
 ## The Save button and the Library tabs (0.41)
 
-### The Save button (`lib/lyrics/editor_save.dart`)
+### The Save button (`lib/shared/editor_save.dart`)
 
-The song, slide (sermon and announcement) and picture or video editors share
-one top-bar button, `EditorSaveButton`, and one page wrapper,
-`EditorSavePage`; none draws its own. The button is a normal-height pill
+The song, slide (sermon and announcement) and picture or video editors, and
+the four pages outside Slides described under "The same Save elsewhere"
+below, share one top-bar button, `EditorSaveButton`, one top bar,
+`editorAppBar`, and one page wrapper, `EditorSavePage`; none draws its own. The button is a normal-height pill
 level with Undo and the menu (a pill in Flat; in a finish it takes that
 finish's own button shape, from the filled-button theme). While nothing has
 changed it is outlined, cannot be pressed, and a muted "Saved" stands to its
@@ -2093,6 +2094,57 @@ missing) stays in the editor with the problem shown. The song editor had no
 such question before; the slide and picture editors asked only Keep editing
 or Leave. The song editor's second Save at the foot of its form is gone: the
 bar is always in view.
+
+### The same Save elsewhere
+
+The program editor (`lib/programs/template_editor.dart`), the automatic
+warning editor (`lib/settings/warning_editor.dart`), Church profile
+(`lib/settings/church_profile_page.dart`) and the Appearance page
+(`AppearancePage` in `lib/settings/settings_views.dart`) use the same three
+shared widgets, so the top bar is the same in every finish and on a phone: the
+back arrow, the title one line long from the same inset, the page's own
+actions (the warning's **⋮** menu with Delete), then Save 16 px from the edge.
+Each decides "changed" by comparing with what the page opened with, not by a
+flag: the program's name, group, segments and end screen (as JSON; a kept
+draft that is reopened is compared with the saved program, so it counts as
+unsaved), the warning (as JSON), the church name, logo and banner, and the
+theme and appearance settings. A new program counts as unsaved once anything
+differs from an empty one; a new warning is unsaved from the start when its
+time is free (it is valid as it is).
+
+Saving never closes the page before it worked. The program editor and the
+warning editor are given an `onSave` by their caller (the program's commit,
+`saveWarningsWithUndo`) that says whether it worked; on failure the page stays,
+with the reason shown (under the form, and in a message) and the same Save
+works again once the cause is gone. Church profile and Appearance commit
+themselves and show the reason above the form. Validation problems (a program
+name already used, a warning time another warning has, text that does not fit)
+stay in the page the same way.
+
+The leave question says it in the page's own words (`question` and
+`discardNote` on `EditorSavePage`; the defaults are the Slides editors', "the
+Library and the screens stay as they were"): "Save the changes to this
+program?", "...to this warning?", "...to this church profile?", "...to the
+appearance?", each with what Discard means for that page.
+
+Discard in the program editor also drops the draft the app was keeping
+(`onDiscard` on `EditorSavePage`); the draft is also dropped as soon as the
+page equals the saved program again. The program editor shows "draft saved"
+beside its running length while there are changes. Appearance previews changes
+live; Discard, like Back, puts the app back as it was.
+
+The warning editor became a page (a box on a computer before; the phone had a
+full-screen box): two columns from 980 wide, one below, on a panel of the
+finish. Its Delete is in the menu beside Save, as in the picture editor.
+
+Left as they were, on purpose: the upcoming segments of a running service (the
+program editor's `upcomingOnly` form, a dialog on a computer) keeps its bottom
+**Review rundown changes** button, because it opens a second question before
+anything is applied; the segment editor, the end screen, text composer, scene
+name, look name and quick-message boxes are dialogs with their own Save/Cancel
+row; the quick-message preset page keeps its **Save preset** because the same
+composer sends messages and has Test; Segment library, Program details and
+Service reports are not edit-then-save pages.
 
 ### The Library tabs (`lib/lyrics/library_tabs.dart`)
 
