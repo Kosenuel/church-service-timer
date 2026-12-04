@@ -13,8 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show settle;
-import 'plan_templates_page_test.dart'
-    show golden, open, sundayTemplate, welcome;
+import 'plan_templates_page_test.dart' show golden, open, sundayTemplate;
 import 'todays_plan_test.dart' show planTitles, reveal;
 
 // "Add from the Library" under Today's plan: the chooser, what it adds, and
