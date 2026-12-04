@@ -222,13 +222,16 @@ void main() {
         await t.tap(field('lyrics-editor-title'));
         await t.pump();
         final seen = <String?>[focusedKey(t)];
-        for (var i = 0; i < 4; i++) {
+        for (var i = 0; i < 6; i++) {
           await press(t, LogicalKeyboardKey.tab);
           seen.add(focusedKey(t));
         }
         expect(seen, [
           'lyrics-editor-title',
           'lyrics-editor-by',
+          // Then the song's CCLI number and copyright.
+          'lyrics-editor-ccli',
+          'lyrics-editor-copyright',
           // A song is typed in sections: the first one's name, then its words.
           'lyrics-editor-section-name-0',
           'lyrics-editor-words',

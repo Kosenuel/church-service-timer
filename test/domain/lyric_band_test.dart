@@ -177,13 +177,13 @@ void main() {
       final json = c.state.toJson();
       expect(json['version'], 26);
       expect(
-        () => AppState.fromJson({...json, 'version': 27}),
+        () => AppState.fromJson({...json, 'version': 31}),
         throwsA(isA<RuleError>()),
       );
       final backup =
           jsonDecode(exportBackup(c.state, c.now)) as Map<String, dynamic>;
       expect(
-        () => importBackup(jsonEncode({...backup, 'schemaVersion': 22}), c.now),
+        () => importBackup(jsonEncode({...backup, 'schemaVersion': 26}), c.now),
         throwsA(isA<RuleError>()),
       );
     });

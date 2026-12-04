@@ -245,7 +245,8 @@ void main() {
     await settings(t);
     await t.tap(find.text('Church profile'));
     await t.pumpAndSettle();
-    await t.enterText(find.byType(TextField), 'Grace Chapel');
+    await t.enterText(find.byType(TextField).first, 'Grace Chapel');
+    await t.ensureVisible(find.text('Save church profile'));
     await t.tap(find.text('Save church profile'));
     await t.pumpAndSettle();
     expect(c.state.churchName, 'Grace Chapel');

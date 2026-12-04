@@ -144,7 +144,7 @@ void main() {
     expectOrdinaryButtons(t);
     await shot(t, 'church-profile');
     // Save keeps the name and goes back.
-    await t.enterText(find.byType(TextField), 'Hope Chapel');
+    await t.enterText(find.byType(TextField).first, 'Hope Chapel');
     await t.pumpAndSettle();
     expect(find.text('Hope Chapel'), findsNWidgets(2));
     await t.tap(find.byKey(const ValueKey('save-church-profile')));
