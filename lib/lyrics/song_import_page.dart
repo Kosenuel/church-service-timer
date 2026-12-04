@@ -174,6 +174,7 @@ class _SongImportPageState extends State<SongImportPage> {
         if (plan.toAdd > 0) '${_count(plan.toAdd, noun)} added',
         if (plan.toReplace > 0) '${plan.toReplace} replaced',
         if (plan.skipped > 0) '${plan.skipped} skipped',
+        if (plan.leftOut.isNotEmpty) '${plan.leftOut.length} left out',
       ].join(', ');
       // One Library change, so Undo and Ctrl+Z take the whole import back.
       final undo = LibraryUndo(
@@ -260,12 +261,14 @@ class _SongImportPageState extends State<SongImportPage> {
     return Scaffold(
       appBar: AppBar(
         flexibleSpace: finishBar(context),
+        // The title starts where the editors' titles do, 56 px in.
+        titleSpacing: 0,
         title: const Text('Import songs'),
         // The steps are in the bar beside the title where there is room, and
         // under it on a phone.
         actions: narrow
             ? null
-            : [_Steps(step: _step, compact: false), const SizedBox(width: 12)],
+            : [_Steps(step: _step, compact: false), const SizedBox(width: 16)],
         bottom: narrow
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(38),
@@ -563,6 +566,21 @@ class _SongImportPageState extends State<SongImportPage> {
       lastFile = e.candidate.file;
       rows.add(() => _row(plan, e, narrow));
     }
+    if (plan.leftOut.isNotEmpty) {
+      rows.add(
+        () => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 2),
+          child: Text(
+            'Left out',
+            style: muted.copyWith(fontSize: 12),
+            key: const ValueKey('song-import-left-out'),
+          ),
+        ),
+      );
+      for (final c in plan.leftOut) {
+        rows.add(() => _leftOutRow(c));
+      }
+    }
     final problems = plan.problems;
     if (problems.isNotEmpty) {
       rows.add(
@@ -708,6 +726,7 @@ class _SongImportPageState extends State<SongImportPage> {
           if (plan.toReplace > 0)
             n(plan.toReplace, 'to replace', colors.warning),
           n(plan.skipped, 'skipped'),
+          if (plan.leftOut.isNotEmpty) n(plan.leftOut.length, 'left out'),
           n(
             plan.unreadable,
             narrow ? 'not read' : 'could not be read',
@@ -1037,6 +1056,45 @@ class _SongImportPageState extends State<SongImportPage> {
     );
   }
 
+  Widget _leftOutRow(ImportCandidate c) {
+    final colors = appColors(context);
+    return AppPanel(
+      key: ValueKey('song-import-left-out-${c.key}'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.content_copy_outlined, size: 18, color: colors.muted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  c.item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'The same song is in this import twice: only one is added.',
+                  style: TextStyle(fontSize: 13, color: colors.muted),
+                ),
+                Text(
+                  c.file,
+                  style: TextStyle(fontSize: 12, color: colors.muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          const _Chip('Left out', strong: true, small: true),
+        ],
+      ),
+    );
+  }
+
   Widget _problemRow(ImportProblem p) {
     final colors = appColors(context);
     return AppPanel(
@@ -1096,6 +1154,7 @@ class _SongImportPageState extends State<SongImportPage> {
       if (r.added.isNotEmpty) '${_count(r.added.length, noun)} added',
       if (r.replaced.isNotEmpty) '${r.replaced.length} replaced',
       if (r.skipped > 0) '${r.skipped} skipped',
+      if (r.leftOut > 0) '${r.leftOut} left out',
     ].join(', ');
     final tag = importTagValue(_tag.text);
     final sub = [

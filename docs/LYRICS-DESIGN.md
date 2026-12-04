@@ -2028,6 +2028,11 @@ EasyWorship, pictures, archives, Rich Text).
   into the words with no blank line, when the file's name is the title (and
   it says so). Sections are `splitSongSections`: blank lines, headings, a
   repeated part plays again. A pasted song's first line is always its title.
+  Chords are taken out and counted (`stripPlainChords`): a line of chords above
+  the words (every piece a chord symbol, bar line, slash, N.C. or x2, so "Add",
+  "Bad", "Egg" and "Am I…" stay), and `[G]`-style chords inside a line (not
+  `[Chorus]`). A line of one piece ("A", "Am") goes only when the song has
+  other lines of chords and the next line with words on it is not chords.
 - **SongSelect lyrics text.** The layout is the one OpenLP's importer
   documents, newer and older: the title, the parts, then a block with the
   writers, `CCLI Song # n`, the copyright (a line with © or Public Domain),
@@ -2075,7 +2080,9 @@ the song's id (Today's plan finds it), takes the file's words and details, and
 unites the tags; the old words are kept as an earlier version by
 `LyricsController.changeLibrary`. Every song added or replaced is given the
 tag (**imported**; empty for none; a word or two, at most 24 letters), up to
-12 tags. The same song twice among the files is left out once. A song too
+12 tags. The same song twice among the files is added once; the other is a row under
+**Left out** ("The same song is in this import twice: only one is added", with
+its file name), counted in the summary and on Done. A song too
 long for the Library, or a file over a limit, is a problem row, not a crash.
 Adding is one `changeLibrary` with one `LibraryUndo`, so Undo, Ctrl+Z and the
 Library's Undo button all take the whole import back; the Library is
@@ -2125,8 +2132,7 @@ brings them back; one from before them leaves this device's as they are.
 ### Not in this
 
 ProPresenter 7 (a closed binary format), EasyWorship's database, Word, PDF
-and PowerPoint (said plainly, with the step that works today); chords above
-the words in plain text; keeping chords; fetching anything from SongSelect or
+and PowerPoint (said plainly, with the step that works today); keeping chords; fetching anything from SongSelect or
 the internet.
 
 ## Phase split

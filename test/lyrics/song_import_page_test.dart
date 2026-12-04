@@ -292,6 +292,61 @@ void main() {
     });
   });
 
+  group('the same song twice in one import', () {
+    List<PickedFile> twice() => [
+      picked('amazing-grace.txt', 'Amazing Grace.txt'),
+      picked('amazing-grace.txt', 'Amazing Grace copy.txt'),
+      picked('be-thou-my-vision.cho'),
+    ];
+
+    testWidgets('one is added, the other is a row under Left out', (t) async {
+      final c = await openImport(
+        t,
+        size: const Size(1366, 1200),
+        files: twice(),
+        seeded: false,
+      );
+      await choose(t);
+      expect(says(t, 'song-import-found-count'), '2');
+      expect(find.text('Left out'), findsWidgets);
+      expect(find.byKey(k('song-import-left-out')), findsOneWidget);
+      expect(
+        find.text('The same song is in this import twice: only one is added.'),
+        findsOneWidget,
+      );
+      expect(find.text('Amazing Grace copy.txt'), findsOneWidget);
+      expect(find.text('1'), findsWidgets);
+      await tapKey(t, 'song-import-add');
+      expect(says(t, 'song-import-done-head'), '2 songs added, 1 left out.');
+      expect(
+        c.state.lyrics.items.where((i) => i.title == 'Amazing Grace'),
+        hasLength(1),
+      );
+      expect(c.lyrics.undoWhat, 'Imported: 2 songs added, 1 left out.');
+    });
+
+    testWidgets('on a computer', (t) async {
+      await openImport(
+        t,
+        size: const Size(1366, 768),
+        files: twice().take(2).toList(),
+        seeded: false,
+      );
+      await choose(t);
+      await golden(t, 'song-import-left-out-1366');
+    });
+  });
+
+  group('the top bar', () {
+    testWidgets('the title starts 56 px in and the steps end 16 px in', (
+      t,
+    ) async {
+      await openImport(t, size: const Size(1366, 768));
+      expect(t.getTopLeft(find.text('Import songs')).dx, 56);
+      expect(t.getTopRight(find.byKey(k('song-import-steps'))).dx, 1366 - 16);
+    });
+  });
+
   group('adding', () {
     testWidgets('tags every song, one Undo takes the whole import back', (
       t,

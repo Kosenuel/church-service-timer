@@ -18,7 +18,7 @@ import 'package:church_service_timer/domain/song_import_usr.dart';
 import 'package:church_service_timer/domain/song_import_xml.dart';
 
 export 'package:church_service_timer/domain/song_import_plain.dart'
-    show pastedSongCount, readPlainSongs, splitPastedSongs;
+    show isChordSymbol, pastedSongCount, readPlainSongs, splitPastedSongs;
 export 'package:church_service_timer/domain/song_import_types.dart'
     show
         ImportNote,

@@ -163,12 +163,20 @@ ReadSong? _chunk(List<String> raw, {String? fileName, required bool paste}) {
     }
   }
 
+  // Chords above the words, and [G] chords inside them, are not words.
+  final stripped = stripPlainChords(words);
+  words = stripped.lines;
   final text = words.join('\n');
   final parts = splitSongSections(text);
   if (parts.sections.isEmpty) return null;
   final named = songBlocks(text).any((b) => b.heading != null);
   final copyright = songCopyright(copyrights.join(' '));
   final notes = <ImportNote>[
+    if (stripped.chords > 0)
+      ImportNote(
+        true,
+        '${stripped.chords} chords taken out. The screens show the words only.',
+      ),
     if (songSelect)
       const ImportNote(
         true,
@@ -192,6 +200,107 @@ ReadSong? _chunk(List<String> raw, {String? fileName, required bool paste}) {
     ccli: ccli,
     sections: parts.sections,
     order: parts.order,
+    chords: stripped.chords,
+    chordBefore: stripped.before,
+    chordAfter: stripped.after,
     notes: notes,
   );
+}
+
+// ---- Chords in plain text ------------------------------------------------------
+
+/// A chord symbol: a root A to G with an optional sharp or flat, a quality
+/// (m, maj7, sus4, dim, aug, add9, 7, 6/9 and so on) and an optional bass
+/// note after a slash. Capitals only, so "add", "bad" and "egg" are words.
+final _chordSymbol = RegExp(
+  r'^[A-G][#b♯♭]?(?:maj|min|dim|aug|sus|add|m|M|\+|°|ø|-|[#b♯♭]?\d{1,2}|\([^)]*\))*(?:/[A-G][#b♯♭]?)?$',
+);
+
+/// Bar lines, a lone slash, "N.C." and "x2" sit between chords on a line of
+/// them.
+final _chordFiller = RegExp(r'^(?:\|+|/|%|N\.?C\.?|x\d+)$');
+
+/// Whether [token] is a chord symbol.
+bool isChordSymbol(String token) => _chordSymbol.hasMatch(token);
+
+/// How many chords [line] holds when it is made of nothing else but chords
+/// and the marks between them, otherwise null. [tokens] is how many pieces it
+/// has, the filler counted.
+({int chords, int tokens})? _chordLine(String line) {
+  final pieces = line
+      .replaceAll('|', ' | ')
+      .split(RegExp(r'\s+'))
+      .where((t) => t.isNotEmpty)
+      .toList();
+  if (pieces.isEmpty) return null;
+  var chords = 0;
+  for (final t in pieces) {
+    if (isChordSymbol(t)) {
+      chords++;
+    } else if (!_chordFiller.hasMatch(t)) {
+      return null;
+    }
+  }
+  return chords == 0 ? null : (chords: chords, tokens: pieces.length);
+}
+
+/// [lines] without the lines of chords above the words and without
+/// `[G]`-style chords inside them, and how many chords that was. Careful
+/// that no word is lost: a line goes only if every piece of it is a chord;
+/// a line of one piece ("A", "Am") goes only when the song has other lines
+/// of chords and the next line with anything on it is words.
+({List<String> lines, int chords, String before, String after})
+stripPlainChords(List<String> lines) {
+  final found = [for (final l in lines) _chordLine(l)];
+  final anySure = found.any((f) => f != null && f.tokens >= 2);
+  bool isChords(int i) {
+    final f = found[i];
+    if (f == null) return false;
+    if (f.tokens >= 2) return true;
+    if (!anySure) return false;
+    for (var j = i + 1; j < lines.length; j++) {
+      if (lines[j].trim().isEmpty) continue;
+      return found[j] == null;
+    }
+    return true;
+  }
+
+  final out = <String>[];
+  var chords = 0;
+  var before = '', after = '';
+  void sample(String was, String now) {
+    if (before.isEmpty) {
+      before = was;
+      after = now;
+    }
+  }
+
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    if (isChords(i)) {
+      chords += found[i]!.chords;
+      // The words under it show what the screens will have.
+      final next = lines
+          .skip(i + 1)
+          .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
+      sample('$line\n$next', next);
+      continue;
+    }
+    var inline = 0;
+    final clean = line.replaceAllMapped(RegExp(r'\[([^\]]*)\]'), (m) {
+      if (!isChordSymbol(m[1]!.trim())) return m[0]!;
+      inline++;
+      return '';
+    });
+    if (inline == 0) {
+      out.add(line);
+      continue;
+    }
+    chords += inline;
+    final tidy = clean.replaceAll(RegExp(r' {2,}'), ' ').trim();
+    sample(line, tidy);
+    // A line of nothing but chords has no words left.
+    if (tidy.isNotEmpty) out.add(tidy);
+  }
+  return (lines: out, chords: chords, before: before, after: after);
 }

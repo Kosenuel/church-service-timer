@@ -145,6 +145,149 @@ void main() {
     });
   });
 
+  group('chords in plain text', () {
+    SongFileReading plain(String text, {String name = 'song.txt'}) =>
+        readSongFile(name, utf8Bytes(text));
+
+    test('a hymn sheet with chords above the words keeps the words only', () {
+      const sheet = '''Amazing Grace
+
+Verse 1
+G          G7       C       G
+Amazing grace! How sweet the sound
+G              Em7   A7  D
+That saved a wretch like me!
+G         D/F#     Em7    Cadd9
+I once was lost, but now am found;
+G     D     G
+Was blind, but now I see.
+
+Verse 2
+G            C       G
+’Twas grace that taught my heart to fear,
+''';
+      final r = plain(sheet);
+      final i = only(r);
+      expect(i.sections.first.words, startsWith('Amazing grace! How sweet'));
+      expect(wordsOf(i), isNot(contains('G7')));
+      expect(wordsOf(i), isNot(contains('Em7')));
+      expect(wordsOf(i), isNot(contains('Cadd9')));
+      expect(i.sections.first.words.split('\n'), hasLength(4));
+      final c = r.songs.single;
+      // 4 + 4 + 4 + 3 chords in the first verse, 3 in the second.
+      expect(c.chords, 18);
+      expect(
+        c.notes.first.text,
+        '18 chords taken out. The screens show the words only.',
+      );
+      expect(c.chordBefore, startsWith('G          G7'));
+      expect(c.chordAfter, 'Amazing grace! How sweet the sound');
+    });
+
+    test('words that look like chords stay', () {
+      const text = '''Title
+
+A
+Add
+Bad
+Egg
+Am I lost
+Be Thou my Vision
+Dad and Gran
+''';
+      final i = only(plain(text));
+      expect(wordsOf(i), contains('A\nAdd\nBad\nEgg\nAm I lost'));
+      expect(plain(text).songs.single.chords, 0);
+      for (final word in [
+        'A',
+        'Add',
+        'Bad',
+        'Egg',
+        'Am',
+        'Dad',
+        'Be',
+        'Amen',
+        'Dim',
+        'Cab',
+      ]) {
+        expect(isChordSymbol(word), word == 'A' || word == 'Am', reason: word);
+      }
+    });
+
+    test(
+      'a single chord goes only beside lines of chords, and above words',
+      () {
+        const sheet = '''Title
+
+Verse 1
+G   D   Em
+Words of the first line
+Am
+Words after a lone chord
+
+Verse 2
+A
+Words only here
+''';
+        final i = only(plain(sheet));
+        expect(wordsOf(i), isNot(contains('Am\n')));
+        expect(
+          i.sections[0].words,
+          'Words of the first line\nWords after a lone chord',
+        );
+        // With no other line of chords, a lone "A" is a word.
+        final lone = only(plain('Title\n\nA\nWords here\n'));
+        expect(wordsOf(lone), 'A\nWords here');
+        // A lone chord above another line of chords is not taken alone.
+        final two = plain('Title\n\nG   D\nAm\nD\nWords\n');
+        expect(wordsOf(only(two)), contains('Am'));
+      },
+    );
+
+    test('tabs or spaces, bar lines, slashes, N.C. and a heading between', () {
+      const sheet =
+          'Title\n\nVerse 1\nG\tD\tEm\nFirst words\n\n'
+          'Chorus\n| A | E |\nChorus words\nN.C.  D/F#  x2\nMore words\n\n'
+          'Bridge\nBb   F/A  Gsus4  C+\nBridge words\n';
+      final r = plain(sheet);
+      final i = only(r);
+      expect(i.sections.map((s) => s.name), ['Verse 1', 'Chorus', 'Bridge']);
+      expect(i.sections[0].words, 'First words');
+      expect(i.sections[1].words, 'Chorus words\nMore words');
+      expect(i.sections[2].words, 'Bridge words');
+      expect(r.songs.single.chords, 3 + 2 + 1 + 4);
+    });
+
+    test('inline [G] chords go; [Chorus] stays a heading', () {
+      const text = '''Title
+
+[Verse 1]
+Be Thou my [D]Vision, O [G]Lord of my [Em7]heart;
+[A] [D]
+
+[Chorus]
+High King of [A/C#]Heaven
+''';
+      final r = plain(text);
+      final i = only(r);
+      expect(i.sections.map((s) => s.name), ['Verse 1', 'Chorus']);
+      expect(i.sections[0].words, 'Be Thou my Vision, O Lord of my heart;');
+      expect(i.sections[1].words, 'High King of Heaven');
+      expect(r.songs.single.chords, 6);
+    });
+
+    test('pasted songs lose their chords too', () {
+      final r = readPastedSongs(
+        'One\n\nC   G\nWords of one\n---\nTwo\n\nWords of [Am]two\n',
+      );
+      expect(r.songs.map((s) => s.item.sections.first.words), [
+        'Words of one',
+        'Words of two',
+      ]);
+      expect(r.songs.map((s) => s.chords), [2, 1]);
+    });
+  });
+
   group('SongSelect lyrics text', () {
     test('the licence lines are the song\'s details, not words', () {
       final r = read('come-thou-fount-songselect.txt');

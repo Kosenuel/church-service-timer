@@ -101,7 +101,7 @@ class SongImportResult {
   final List<String> added;
   final List<LyricItem> replaced;
   final List<PlanTemplate> templates;
-  final int skipped;
+  final int skipped, leftOut;
   final List<LyricItem> brought;
   SongImportResult({
     required this.library,
@@ -109,6 +109,7 @@ class SongImportResult {
     required this.replaced,
     required this.templates,
     required this.skipped,
+    required this.leftOut,
     required this.brought,
   });
 
@@ -136,8 +137,9 @@ class SongImportPlan {
   final LyricsLibrary library;
   final List<ImportEntry> entries = [];
 
-  /// How many copies of a song already in the list were left out.
-  int repeats = 0;
+  /// The songs left out because the same song is in this import already
+  /// (the one before it is the one that is added).
+  final leftOut = <ImportCandidate>[];
 
   /// The tag every song brought in is given; empty for none.
   String tag;
@@ -149,7 +151,7 @@ class SongImportPlan {
             '${c.item.kind}|${c.item.title.trim().toLowerCase()}|${songWordsKey(c.item)}';
         final first = seen[key];
         if (first != null) {
-          repeats++;
+          leftOut.add(c);
           continue;
         }
         final existing =
@@ -289,6 +291,7 @@ class SongImportPlan {
       replaced: replaced,
       templates: templates,
       skipped: skipped,
+      leftOut: leftOut.length,
       brought: brought,
     );
   }
