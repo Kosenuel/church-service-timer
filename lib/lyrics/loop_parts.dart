@@ -676,29 +676,27 @@ class _LoopBuilderState extends State<LoopBuilder> {
       'monitor' => 'Slides and timer: keeps its countdown',
       _ => '${screenShows[g.show] ?? 'Countdown'}: shows no slides',
     };
-    return Opacity(
-      opacity: slides ? 1 : .55,
-      child: _line(
-        Checkbox(
-          key: ValueKey('loop-group-${g.id}'),
-          value: on,
-          visualDensity: VisualDensity.compact,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          onChanged: enabled && slides ? (v) => _leaveOut(g, v != true) : null,
-        ),
-        [
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: g.name),
-                TextSpan(text: '  ·  $why', style: muted),
-              ],
-            ),
-            style: const TextStyle(fontSize: 13),
-          ),
-        ],
-        onTap: enabled && slides ? () => _leaveOut(g, on) : null,
+    // A group that shows no slides is greyed by its colours (no layer).
+    return _line(
+      Checkbox(
+        key: ValueKey('loop-group-${g.id}'),
+        value: on,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        onChanged: enabled && slides ? (v) => _leaveOut(g, v != true) : null,
       ),
+      [
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: g.name),
+              TextSpan(text: '  ·  $why', style: muted),
+            ],
+          ),
+          style: TextStyle(fontSize: 13, color: slides ? null : muted.color),
+        ),
+      ],
+      onTap: enabled && slides ? () => _leaveOut(g, on) : null,
     );
   }
 
