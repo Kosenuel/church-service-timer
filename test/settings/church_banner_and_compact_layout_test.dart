@@ -73,6 +73,9 @@ void main() {
   }
 
   Future<void> pick(WidgetTester t) async {
+    // The banner is further down the page since Songs and copyright.
+    await t.ensureVisible(find.byKey(const ValueKey('choose-church-banner')));
+    await t.pumpAndSettle();
     // Image codecs complete outside the fake widget-test clock.
     await t.runAsync(() async {
       await t.tap(find.byKey(const ValueKey('choose-church-banner')));
@@ -92,9 +95,9 @@ void main() {
   }
 
   Future<void> saveProfile(WidgetTester t) async {
-    await t.ensureVisible(find.text('Save church profile'));
+    await t.ensureVisible(find.byKey(const ValueKey('save-church-profile')));
     await t.runAsync(() async {
-      await t.tap(find.text('Save church profile'));
+      await t.tap(find.byKey(const ValueKey('save-church-profile')));
       await Future<void>.delayed(const Duration(milliseconds: 150));
     });
     await t.pumpAndSettle();
@@ -227,13 +230,16 @@ void main() {
       expect(cropped, isNotEmpty);
       expect(churchBannerValue(cropped), cropped);
       expect(c.state.churchBanner, '');
+      // Leaving asks; Discard keeps nothing.
       await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Discard'));
       await t.pumpAndSettle();
       expect(c.state.churchBanner, '');
       await t.tap(find.text('Church profile'));
       await t.pumpAndSettle();
       await pick(t);
-      await t.enterText(find.byType(TextField), 'Grace Chapel');
+      await t.enterText(find.byType(TextField).first, 'Grace Chapel');
       t.testTextInput.hide();
       await settleBanner(t);
       await expectLater(
@@ -393,7 +399,7 @@ void main() {
       expect(t.takeException(), isNull);
       await t.tap(find.text('Church profile'));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('Save church profile'));
+      expect(find.byKey(const ValueKey('save-church-profile')), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pageBack();
       await t.pumpAndSettle();

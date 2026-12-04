@@ -290,7 +290,7 @@ void main() {
     test('a newer library file, backup or saved state is still refused', () {
       final file = jsonEncode({
         'type': libraryFileType,
-        'schemaVersion': 6,
+        'schemaVersion': newerLibraryFile,
         'items': const [],
       });
       expect(() => readLibraryFile(file), throwsA(isA<RuleError>()));
@@ -447,6 +447,19 @@ void main() {
           times: 10,
         ),
         greaterThan(1),
+      );
+    });
+  });
+
+  group('empty slots in words', () {
+    test('up to three slots by name, then how many more', () {
+      expect(emptySlotsList(['A']), '“A”');
+      expect(emptySlotsList(['A', 'B']), '“A” and “B”');
+      expect(emptySlotsList(['A', 'B', 'C']), '“A”, “B” and “C”');
+      expect(emptySlotsList(['A', 'B', 'C', 'D']), '“A”, “B”, “C” and 1 more');
+      expect(
+        emptySlotsList(['A', 'B', 'C', 'D', 'E', 'F']),
+        '“A”, “B”, “C” and 3 more',
       );
     });
   });

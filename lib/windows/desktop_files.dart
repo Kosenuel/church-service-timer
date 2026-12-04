@@ -18,6 +18,17 @@ abstract class FileDialogs {
     required List<String> extensions,
   });
   Future<String?> folder();
+
+  /// An Open window that takes several files, of the kinds in [extensions]
+  /// first and every kind under All files. The paths, or none when the
+  /// window was closed. Where a window takes one file only, that one.
+  Future<List<String>> openMany({
+    required String label,
+    required List<String> extensions,
+  }) async {
+    final one = await open(label: label, extensions: extensions);
+    return one == null ? const [] : [one];
+  }
 }
 
 /// The standard Windows dialogs, through the file_selector plugin.
@@ -30,6 +41,20 @@ class SystemFileDialogs implements FileDialogs {
   }) async => (await FileSelectorPlatform.instance.openFile(
     acceptedTypeGroups: [XTypeGroup(label: label, extensions: extensions)],
   ))?.path;
+
+  @override
+  Future<List<String>> openMany({
+    required String label,
+    required List<String> extensions,
+  }) async => [
+    for (final f in await FileSelectorPlatform.instance.openFiles(
+      acceptedTypeGroups: [
+        XTypeGroup(label: label, extensions: extensions),
+        const XTypeGroup(label: 'All files'),
+      ],
+    ))
+      f.path,
+  ];
 
   @override
   Future<String?> save({
@@ -110,6 +135,20 @@ Future<void> writeWhole(String path, Uint8List bytes) async {
   final next = File('$path.part');
   await next.writeAsBytes(bytes, flush: true);
   await next.rename(path);
+}
+
+/// A chosen file's name and its first [limit] + 1 bytes: a file bigger than
+/// [limit] is known to be, without a gigabyte being read.
+Future<({String name, Uint8List bytes})> readPickedBytes(
+  String path,
+  int limit,
+) async {
+  final file = await File(path).open();
+  try {
+    return (name: fileName(path), bytes: await file.read(limit + 1));
+  } finally {
+    await file.close();
+  }
 }
 
 /// A song's words from a text file: UTF-8 (with or without a byte order

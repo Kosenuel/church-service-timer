@@ -55,13 +55,39 @@ String _kindWords(String kind) => switch (kind) {
   _ => 'Song',
 };
 
+/// How much room "Add from the Library" takes under the rows: the button
+/// and the gap above it. The wide page takes it off the rows' own box, so
+/// the slides under the plan stay where they were.
+const planAddRowHeight = 48.0;
+
+/// Asks the plan to put the keyboard on its first empty slot's Choose
+/// button: from "Fill them first" when starting the service. If the page is
+/// not showing, the next plan built answers.
+class PlanFocus {
+  PlanFocus._();
+  static final requests = ValueNotifier<int>(0);
+  static var _pending = false;
+
+  static void request({bool pageShowing = true}) {
+    _pending = !pageShowing;
+    requests.value++;
+  }
+
+  static bool takePending() {
+    final p = _pending;
+    _pending = false;
+    return p;
+  }
+}
+
 /// Today's plan on the Slides page: the items of this service in order, one
 /// line each, with up, down, a "more" menu and Send (and a drag handle on a
 /// computer). A row's menu holds what is done less often: for a Bible
 /// passage the next verse, the whole chapter and Save to Library, for the
 /// rest Edit, and for all Remove. The panel's own menu, at the top right,
 /// holds Paste the preacher's references, Save as a sermon and Clear the plan;
-/// an empty plan keeps a Paste button in view for someone new to it.
+/// an empty plan keeps a Paste button in view for someone new to it. Under the
+/// rows, "Add from the Library" chooses an item to put at the end.
 class TodaysPlanPanel extends StatelessWidget {
   final AppController controller;
 
@@ -216,13 +242,18 @@ class TodaysPlanPanel extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _PlanFocusScope(builder: _plan);
+
+  /// The plan, with [firstEmpty] on the Choose button of its first empty
+  /// slot.
+  Widget _plan(BuildContext context, FocusNode firstEmpty) {
     final plan = TodaysPlan.of(controller);
     return ListenableBuilder(
       listenable: Listenable.merge([plan, controller]),
       builder: (context, _) {
         final colors = appColors(context);
         final items = plan.items;
+        final firstEmptyNumber = plan.emptySlots.firstOrNull?.number;
         final upNext = plan.nextUp();
         final templates = controller.state.lyrics;
         final body = Column(
@@ -334,16 +365,92 @@ class TodaysPlanPanel extends StatelessWidget {
                       enabled: enabled,
                       drag: drag && enabled,
                       scrollIntoView: maxListHeight != null,
+                      chooseFocus: e.number == firstEmptyNumber
+                          ? firstEmpty
+                          : null,
                     );
                   },
                 ),
               ),
+            const SizedBox(height: 8),
+            _AddFromLibrary(controller: controller, enabled: enabled),
           ],
         );
         return bare ? body : AppPanel(child: body);
       },
     );
   }
+}
+
+/// Holds the focus node of the first empty slot's Choose button, and moves
+/// the keyboard to it when [PlanFocus] asks.
+class _PlanFocusScope extends StatefulWidget {
+  final Widget Function(BuildContext context, FocusNode firstEmpty) builder;
+  const _PlanFocusScope({required this.builder});
+
+  @override
+  State<_PlanFocusScope> createState() => _PlanFocusScopeState();
+}
+
+class _PlanFocusScopeState extends State<_PlanFocusScope> {
+  final _firstEmpty = FocusNode(debugLabel: 'first empty slot');
+
+  @override
+  void initState() {
+    super.initState();
+    PlanFocus.requests.addListener(_requested);
+    if (PlanFocus.takePending()) _focusSoon();
+  }
+
+  @override
+  void dispose() {
+    PlanFocus.requests.removeListener(_requested);
+    _firstEmpty.dispose();
+    super.dispose();
+  }
+
+  void _requested() {
+    if (!mounted) return;
+    PlanFocus.takePending();
+    _focusSoon();
+  }
+
+  /// Once the page has been laid out: scroll the button into view and put
+  /// the keyboard on it. A plan with no empty slot has nothing to focus.
+  void _focusSoon() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final at = _firstEmpty.context;
+    if (!mounted || at == null) return;
+    unawaited(Scrollable.ensureVisible(at).catchError((_) {}));
+    _firstEmpty.requestFocus();
+  });
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _firstEmpty);
+}
+
+/// "Add from the Library": opens the chooser of every kind of item, to put
+/// one at the end of the plan. Under the rows, or under the buttons of the
+/// empty plan.
+class _AddFromLibrary extends StatelessWidget {
+  final AppController controller;
+  final bool enabled;
+  const _AddFromLibrary({required this.controller, required this.enabled});
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    key: const ValueKey('plan-add'),
+    // A little lower than the other buttons, so the empty plan, whose box
+    // does not scroll, still fits a laptop screen with the slides under it.
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size.fromHeight(40),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: enabled
+        ? () => showAddFromLibraryDialog(context, controller)
+        : null,
+    icon: const Icon(Icons.add, size: 18),
+    label: const Text('Add from the Library'),
+  );
 }
 
 /// "From Sunday morning · 2 slots are still empty": the template the plan
@@ -468,6 +575,10 @@ class PlanRow extends StatelessWidget {
   /// Whether the row scrolls itself into view in a box of its own when it
   /// goes on the screens.
   final bool scrollIntoView;
+
+  /// The focus of the Choose button of an empty slot, for "Fill them first"
+  /// to put the keyboard on.
+  final FocusNode? chooseFocus;
   const PlanRow({
     super.key,
     required this.plan,
@@ -479,6 +590,7 @@ class PlanRow extends StatelessWidget {
     required this.enabled,
     required this.drag,
     this.scrollIntoView = false,
+    this.chooseFocus,
   });
 
   Future<void> _extend(BuildContext context, {bool whole = false}) async {
@@ -854,6 +966,7 @@ class PlanRow extends StatelessWidget {
     final send = empty
         ? OutlinedButton(
             key: ValueKey('plan-choose-${entry.number}'),
+            focusNode: chooseFocus,
             style: OutlinedButton.styleFrom(
               visualDensity: VisualDensity.compact,
               minimumSize: const Size(0, 32),

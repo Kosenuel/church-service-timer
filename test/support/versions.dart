@@ -9,3 +9,6 @@ int get newerState => readableStateVersions.reduce(math.max) + 1;
 
 /// A backup schema version newer than any this version reads.
 int get newerBackup => backupSchemaVersions.reduce(math.max) + 1;
+
+/// A Library file version newer than any this version reads.
+int get newerLibraryFile => libraryFileVersion + 1;

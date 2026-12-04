@@ -245,8 +245,10 @@ void main() {
     await settings(t);
     await t.tap(find.text('Church profile'));
     await t.pumpAndSettle();
-    await t.enterText(find.byType(TextField), 'Grace Chapel');
-    await t.tap(find.text('Save church profile'));
+    await t.enterText(find.byType(TextField).first, 'Grace Chapel');
+    // Save turns bright on the frame after the change.
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('save-church-profile')));
     await t.pumpAndSettle();
     expect(c.state.churchName, 'Grace Chapel');
     expect(find.text('Grace Chapel'), findsNWidgets(2));
@@ -254,6 +256,57 @@ void main() {
     await t.pumpWidget(const SizedBox());
     final restored = await setup(port);
     expect(restored.state.churchName, 'Grace Chapel');
+    restored.dispose();
+  });
+  testWidgets('Church profile: the CCLI licence number and the copyright '
+      'switch light Save, and are kept after restart', (t) async {
+    size(t);
+    final port = SettingsPort();
+    final c = await setup(port);
+    await t.pumpWidget(TimerApp(controller: c));
+    await t.pumpAndSettle();
+    await settings(t);
+    await t.tap(find.text('Church profile'));
+    await t.pumpAndSettle();
+    final save = find.byKey(const ValueKey('save-church-profile'));
+    // A bright Save can be pressed; on a phone it is the round tick.
+    bool canSave() => switch (t.widget(save)) {
+      ButtonStyleButton(:final onPressed) => onPressed != null,
+      IconButton(:final onPressed) => onPressed != null,
+      final other => throw StateError('Save is a ${other.runtimeType}'),
+    };
+    final licence = find.byKey(const ValueKey('ccli-licence-field'));
+    final copyright = find.byKey(const ValueKey('show-copyright-switch'));
+    expect(canSave(), isFalse);
+    // The licence number alone is a change, and typing it away is not.
+    await t.ensureVisible(licence);
+    await t.enterText(licence, '1234567');
+    await t.pump();
+    expect(canSave(), isTrue);
+    await t.enterText(licence, '');
+    await t.pump();
+    expect(canSave(), isFalse);
+    // So is the switch alone, and turning it back is not.
+    await t.ensureVisible(copyright);
+    await t.tap(copyright);
+    await t.pump();
+    expect(canSave(), isTrue);
+    await t.tap(copyright);
+    await t.pump();
+    expect(canSave(), isFalse);
+    await t.enterText(licence, '1234567');
+    await t.tap(copyright);
+    await t.pump();
+    expect(canSave(), isTrue);
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(c.state.ccliLicence, '1234567');
+    expect(c.state.showCopyright, isTrue);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    final restored = await setup(port);
+    expect(restored.state.ccliLicence, '1234567');
+    expect(restored.state.showCopyright, isTrue);
     restored.dispose();
   });
   testWidgets(
@@ -277,7 +330,10 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('../goldens/appearance-phone.png'),
       );
+      // Leaving asks; Discard puts the theme back.
       await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Discard'));
       await t.pumpAndSettle();
       expect(c.themeSelection.value, 'midnight_lime');
       await t.tap(find.text('Appearance'));
@@ -286,9 +342,9 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('theme-slate_teal')));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('Save appearance'));
+      await t.ensureVisible(find.byKey(const ValueKey('appearance-save')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Save appearance'));
+      await t.tap(find.byKey(const ValueKey('appearance-save')));
       await t.pumpAndSettle();
       expect(c.state.themeId, 'slate_teal');
       expect(c.themeSelection.value, 'slate_teal');

@@ -463,7 +463,9 @@ void main() {
       expect(readLibraryFile(file).items.last.video, sunrise);
       // A file from a newer version still is refused.
       expect(
-        () => readLibraryFile(jsonEncode({...j, 'schemaVersion': 6})),
+        () => readLibraryFile(
+          jsonEncode({...j, 'schemaVersion': newerLibraryFile}),
+        ),
         throwsA(isA<RuleError>()),
       );
     });

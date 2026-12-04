@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/plan_panel.dart';
+import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/main.dart';
 
 /// Starting, advancing and cueing the service from Live.
@@ -170,8 +172,68 @@ extension LiveActions on HomeState {
     return start == true;
   }
 
+  /// Starting while Today's plan still has empty template slots asks first,
+  /// once for this service: Start anyway is remembered, so an Undo start and
+  /// a second start do not ask again. Fill them first goes to the plan on
+  /// the Slides page, with the keyboard on the first empty slot. Only the
+  /// operator's own Start asks: nothing starts a service by itself.
+  Future<bool> confirmEmptySlots() async {
+    final plan = TodaysPlan.of(c), service = c.state.session.id;
+    final empty = plan.slotsToWarnAbout(service);
+    if (empty.isEmpty) return true;
+    final start = await showDialog<bool>(
+      context: context,
+      animationStyle: reduceAppMotion(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      builder: (ctx) {
+        final fill = TextButton(
+          key: const ValueKey('empty-slots-fill'),
+          // The key that asked for the start must not also answer it with
+          // Start anyway.
+          autofocus: true,
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Fill them first'),
+        );
+        final anyway = FilledButton(
+          key: const ValueKey('empty-slots-start'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Start anyway'),
+        );
+        return AlertDialog(
+          key: const ValueKey('empty-slots'),
+          title: Text(
+            empty.length == 1
+                ? '1 slot is still empty'
+                : '${empty.length} slots are still empty',
+          ),
+          content: Text(
+            '${emptySlotsList([for (final e in empty) e.slotLabel])} ${empty.length == 1 ? 'has' : 'have'} nothing chosen yet. Empty slots are skipped on the screens.',
+          ),
+          // Two buttons do not fit side by side on a phone.
+          actions: MediaQuery.sizeOf(ctx).width < 480
+              ? [
+                  StackedDialogActions(children: [anyway, fill]),
+                ]
+              : [fill, anyway],
+        );
+      },
+    );
+    if (start == true) {
+      plan.startedAnyway(service);
+      return true;
+    }
+    if (start == false && mounted) {
+      final there = page == lyricsPage;
+      await goToPage(lyricsPage);
+      PlanFocus.request(pageShowing: there);
+    }
+    return false;
+  }
+
   Future<void> startFirst() async {
     if (!await confirmEarlyStart() || !mounted) return;
+    if (!await confirmEmptySlots() || !mounted) return;
     final s = c.state.session, revision = c.state.session.revision;
     final problems = readinessChecks()
         .where((x) => !x.ok && x.key != 'program')

@@ -7,8 +7,9 @@ import 'dart:typed_data';
 import 'package:church_service_timer/domain/domain.dart';
 
 /// The saved-state versions this version reads; a newer one is refused, so
-/// what it holds is never lost by saving it back. 27 is another feature's,
-/// built alongside this one's 28: it is read as any version is.
+/// what it holds is never lost by saving it back. 27 is crop and turn's, 28
+/// a look per kind's, 29 the pre-service loop's and 30 song import's: a
+/// version this one reads is read whichever feature wrote it.
 const readableStateVersions = {
   1,
   2,
@@ -38,6 +39,8 @@ const readableStateVersions = {
   26,
   27,
   28,
+  29,
+  30,
 };
 
 class AppState {
@@ -83,6 +86,20 @@ class AppState {
   String pixelShape;
   bool groupTemplates;
   String churchName, themeId, churchBanner;
+
+  /// The church's own CCLI licence number (digits), and whether the first
+  /// slide of a song shows its writers, copyright and the CCLI numbers in
+  /// small print along the bottom of the screens. Off, and no number, as
+  /// every church starts. In backups.
+  String ccliLicence;
+  bool showCopyright;
+
+  /// Whether this holds what a version of the app from before song import
+  /// would lose on saving: a song's CCLI number or copyright, the church's
+  /// licence number, or the switch that shows them. Saved state and
+  /// backups are then marked as newer (30 and 25).
+  bool get usesSongImport =>
+      showCopyright || ccliLicence.isNotEmpty || lyrics.usesSongDetails;
 
   /// Layout and theme combinations saved under a name.
   List<SavedLook> savedLooks;
@@ -235,6 +252,8 @@ class AppState {
     this.pixelShape = 'square',
     this.groupTemplates = true,
     this.churchName = '',
+    this.ccliLicence = '',
+    this.showCopyright = false,
     this.churchBanner = '',
     this.churchLogo = '',
     this.themeId = 'midnight_lime',
@@ -429,6 +448,8 @@ class AppState {
           ? true
           : j['groupTemplates'] ?? true,
       churchName: churchNameValue(j['churchName'] ?? ''),
+      ccliLicence: ccliLicenceValue(j['ccliLicence']),
+      showCopyright: j['showCopyright'] == true,
       churchBanner: churchBannerValue(j['churchBanner'] ?? ''),
       churchLogo: churchLogoValue(j['churchLogo'] ?? ''),
       themeId: themeIdValue(j['themeId'] ?? 'midnight_lime'),
@@ -638,12 +659,21 @@ class AppState {
     // 25 while it plays videos (a video of the Library, the Standby video),
     // which the notices' version would show as still pictures and lose.
     // 26 while the words of verses are in the bottom band (0.41), which the
-    // videos' version would draw across the screen and lose on saving. 28
-    // while the look is different for songs and Bible passages, which an
-    // earlier version would draw with one look and lose on saving (27 is
-    // another feature's).
-    'version': lyrics.look.usesPerKind
+    // videos' version would draw across the screen and lose on saving.
+    // 27 while a picture is turned or cropped (0.41), which the band's
+    // version would show whole and lose on saving.
+    // 28 while the look is different for songs and Bible passages, which an
+    // earlier version would draw with one look and lose on saving.
+    // 30 while a song has a CCLI number or a copyright line, the church
+    // has a CCLI licence number or the copyright switch is on, which the
+    // versions before it would lose (29 is a version built beside it).
+    // The highest version in use wins.
+    'version': usesSongImport
+        ? 30
+        : lyrics.look.usesPerKind
         ? 28
+        : lyrics.usesCrops
+        ? 27
         : lyrics.look.usesBand
         ? 26
         : lyrics.usesVideos
@@ -683,6 +713,8 @@ class AppState {
     'pixelShape': pixelShape,
     'groupTemplates': groupTemplates,
     'churchName': churchName,
+    if (ccliLicence.isNotEmpty) 'ccliLicence': ccliLicence,
+    if (showCopyright) 'showCopyright': true,
     'churchBanner': churchBanner,
     'churchLogo': churchLogo,
     'themeId': themeId,

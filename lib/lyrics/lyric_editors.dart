@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
-import 'package:church_service_timer/lyrics/editor_save.dart';
+import 'package:church_service_timer/shared/editor_save.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
@@ -13,6 +13,7 @@ import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/home_widgets.dart';
 import 'package:church_service_timer/shared/ui_tools.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// One section of a song as it is being edited: its name and its words.
 class _SectionDraft {
@@ -54,6 +55,10 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
   late final _title = TextEditingController(text: widget.item?.title ?? '');
   late final _words = TextEditingController(text: widget.item?.words ?? '');
   late final _by = TextEditingController(text: widget.item?.by ?? '');
+  late final _ccli = TextEditingController(text: widget.item?.ccli ?? '');
+  late final _copyright = TextEditingController(
+    text: widget.item?.copyright ?? '',
+  );
   late final _tags = TextEditingController(
     text: widget.item?.tags.join(', ') ?? '',
   );
@@ -112,7 +117,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
     if (kind == 'song') _loadSections(widget.item);
     _opened = _draft;
     // The Save button follows what is typed, in any box.
-    for (final t in [_title, _words, _by, _tags, _version]) {
+    for (final t in [_title, _words, _by, _ccli, _copyright, _tags, _version]) {
       t.addListener(_typed);
     }
   }
@@ -159,7 +164,7 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
 
   @override
   void dispose() {
-    for (final t in [_title, _words, _by, _tags, _version]) {
+    for (final t in [_title, _words, _by, _ccli, _copyright, _tags, _version]) {
       t
         ..removeListener(_typed)
         ..dispose();
@@ -207,6 +212,8 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
           : _words.text,
       linesPerSlide: kind == 'song' ? _lines : 0,
       by: kind == 'song' ? _by.text.trim() : '',
+      ccli: kind == 'song' ? ccliDigits(_ccli.text) : '',
+      copyright: kind == 'song' ? _copyright.text.trim() : '',
       version: kind != 'scripture'
           ? ''
           : _pasted
@@ -243,6 +250,8 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
       _title.text = v.title;
       _words.text = v.words;
       _by.text = v.by;
+      _ccli.text = v.ccli;
+      _copyright.text = v.copyright;
       _tags.text = v.tags.join(', ');
       _lines = v.linesPerSlide;
       _archived = v.archived;
@@ -745,14 +754,61 @@ class _LyricEditorPageState extends State<LyricEditorPage> {
           ),
         ),
         const SizedBox(height: 12),
+        // Written by and the CCLI song number side by side where there is
+        // room, one under the other on a phone.
+        LayoutBuilder(
+          builder: (context, space) {
+            final by = TextField(
+              key: const ValueKey('lyrics-editor-by'),
+              controller: _by,
+              maxLength: 80,
+              decoration: const InputDecoration(
+                labelText: 'Written by (optional)',
+                counterText: '',
+              ),
+            );
+            final ccli = TextField(
+              key: const ValueKey('lyrics-editor-ccli'),
+              controller: _ccli,
+              maxLength: lyricCcliDigits,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'CCLI song number (optional)',
+                counterText: '',
+              ),
+            );
+            return space.maxWidth >= 520
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: by),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 2, child: ccli),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [by, const SizedBox(height: 12), ccli],
+                  );
+          },
+        ),
+        const SizedBox(height: 12),
         TextField(
-          key: const ValueKey('lyrics-editor-by'),
-          controller: _by,
-          maxLength: 80,
+          key: const ValueKey('lyrics-editor-copyright'),
+          controller: _copyright,
+          maxLength: lyricCopyrightLimit,
           decoration: const InputDecoration(
-            labelText: 'Written by (optional, shown in the list only)',
+            labelText: 'Copyright (optional)',
             counterText: '',
           ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          c.state.showCopyright
+              ? 'Shown in small print under the first slide of the song. Your church’s own CCLI licence number is in Settings › Church profile.'
+              : 'Kept with the song. Your church’s own CCLI licence number goes once in Settings › Church profile, where you can also show these on the screens.',
+          style: muted,
         ),
         const SizedBox(height: 16),
         Text('SECTIONS', style: sectionLabelStyle(context)),

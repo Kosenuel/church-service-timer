@@ -7,6 +7,8 @@ import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/desktop_live.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/library_tabs.dart';
+import 'package:church_service_timer/lyrics/media_drop.dart';
+import 'package:church_service_timer/lyrics/picture_editor.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
@@ -447,25 +449,78 @@ class _LyricsPanelState extends State<LyricsPanel>
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _focus,
-    autofocus: true,
-    onKeyEvent: _keys,
-    child: AnimatedBuilder(
-      animation: Listenable.merge([
+  /// Whether files dropped on the page are being added now: a second drop
+  /// waits for the first.
+  bool _dropping = false;
+
+  /// Pictures and videos dropped on the page (a computer): see
+  /// [dropOnSlides]. What was added is chosen in the Library, on a tab
+  /// that shows it.
+  Future<void> _dropped(List<String> paths) async {
+    if (_dropping) {
+      showAppSnack(
+        ScaffoldMessenger.of(context),
+        appSnackBar(
+          content: const Text(
+            'Still adding the files dropped before. Drop these again in a moment.',
+          ),
+        ),
+      );
+      return;
+    }
+    _dropping = true;
+    try {
+      final added = await dropOnSlides(
+        context,
         c,
-        c.liveClock,
-        TodaysPlan.of(c),
-        LibraryBrowse.of(c),
-      ]),
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, space) => space.maxWidth >= LyricsPanel.wideWidth
-            ? _wide(space)
-            : _narrow(space),
+        paths,
+        locked: widget.locked,
+        openEditor: (pick) => openPictureEditor(context, c, pick: pick),
+      );
+      if (!mounted || added.isEmpty) return;
+      if (_kind != 'picture' && _kind != 'all') {
+        _tab.index = _tabs.indexOf('picture');
+      }
+      setState(() => c.lyrics.selectedId = added.last);
+    } finally {
+      _dropping = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _dropArea(
+    Focus(
+      focusNode: _focus,
+      autofocus: true,
+      onKeyEvent: _keys,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([
+          c,
+          c.liveClock,
+          TodaysPlan.of(c),
+          LibraryBrowse.of(c),
+        ]),
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, space) => space.maxWidth >= LyricsPanel.wideWidth
+              ? _wide(space)
+              : _narrow(space),
+        ),
       ),
     ),
   );
+
+  /// On a computer, pictures and videos dropped on the window are added to
+  /// the Library, and while files are dragged over it the page says what a
+  /// drop would do.
+  Widget _dropArea(Widget child) => widget.desktop
+      ? MediaDropArea(
+          keyPrefix: 'slides-drop',
+          busy: () => _dropping,
+          describe: (paths) => slidesDropWords(paths, locked: widget.locked),
+          onDrop: (paths) => unawaited(_dropped(paths)),
+          child: child,
+        )
+      : child;
 
   // ---- Layouts ---------------------------------------------------------------
 
@@ -541,7 +596,8 @@ class _LyricsPanelState extends State<LyricsPanel>
               bare: true,
               drag: widget.desktop,
               showNext: true,
-              maxListHeight: (space.maxHeight * .5).clamp(190.0, 460.0),
+              maxListHeight:
+                  (space.maxHeight * .5).clamp(190.0, 460.0) - planAddRowHeight,
             ),
             const SizedBox(height: 20),
             _slidesHeader(),
@@ -747,7 +803,8 @@ class _LyricsPanelState extends State<LyricsPanel>
           controller: c,
           enabled: enabled,
           onExport: () => unawaited(_actions.export()),
-          onImport: () => unawaited(_actions.import()),
+          onImport: () => unawaited(_actions.openImport()),
+          onPaste: () => unawaited(_actions.openImport(paste: true)),
         ),
         const SizedBox(height: 4),
         if (browse.selecting)

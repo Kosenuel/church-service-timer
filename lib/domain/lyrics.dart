@@ -76,6 +76,12 @@ const lyricTagLength = 24;
 
 /// A song's sections and its order of play, and a set's passages.
 const lyricSectionsLimit = 40;
+
+/// A song's CCLI song number: digits, at most this many.
+const lyricCcliDigits = 12;
+
+/// A song's copyright line, in characters.
+const lyricCopyrightLimit = 200;
 const lyricSectionNameLength = 30;
 const lyricOrderLimit = 100;
 const lyricSetLimit = 30;
@@ -285,9 +291,16 @@ class LyricItem {
   /// slides of that many lines.
   final int linesPerSlide;
 
-  /// A song's optional credit line, shown in the list only; a sermon's
-  /// speaker.
+  /// A song's writers as one optional credit line, shown in the list (and in
+  /// the copyright line under its first slide when Church profile shows
+  /// it); a sermon's speaker.
   final String by;
+
+  /// A song's CCLI song number (digits only) and its copyright line, both
+  /// optional. Kept from an import or typed in the editor; shown in the
+  /// Library and the editor, and on the first slide of the song only when
+  /// Church profile says to show them (see [copyrightLine]).
+  final String ccli, copyright;
 
   /// For verses: the translation, `KJV` for looked-up verses, or what the
   /// operator typed for pasted text.
@@ -362,6 +375,8 @@ class LyricItem {
     this.words = '',
     this.linesPerSlide = 0,
     this.by = '',
+    this.ccli = '',
+    this.copyright = '',
     this.version = '',
     this.verses = const [],
     this.detail = '',
@@ -435,9 +450,24 @@ class LyricItem {
       if (d.picture != null) d.picture!.id,
   ];
 
+  /// The pictures it shows, with their turn and crop.
+  Iterable<SlidePicture> get pictures => [
+    ?picture,
+    for (final d in deck) ?d.picture,
+  ];
+
+  /// Whether a picture it shows is turned or cropped, which a version of
+  /// the app from before crops would show whole and lose.
+  bool get usesCrops => pictures.any((p) => p.cropped);
+
   /// The section names in the order they play.
   List<String> get playOrder =>
       order.isNotEmpty ? order : [for (final s in sections) s.name];
+
+  /// Whether it has a CCLI song number or a copyright line, which a version
+  /// of the app from before them would lose on saving. Saved state and
+  /// backups are then marked as newer (30 and 25), and a Library file 8.
+  bool get usesSongDetails => ccli.isNotEmpty || copyright.isNotEmpty;
 
   /// Whether it holds anything an earlier version of the app does not
   /// know, so would lose if it saved the library again.
@@ -560,6 +590,11 @@ class LyricItem {
       video == null || kind == 'picture',
       'Only a picture of the Library can be a video.',
     );
+    // A video plays whole: its first frame is not turned or cropped.
+    require(
+      video == null || !(picture?.cropped ?? false),
+      'A video cannot be turned or cropped.',
+    );
     video?.validate();
     if (kind == 'sermon') {
       require(deck.isNotEmpty, 'A sermon needs at least one slide.');
@@ -583,6 +618,19 @@ class LyricItem {
     require(
       by.runes.length <= 80 && !by.contains('\n'),
       'Keep the credit to one short line.',
+    );
+    require(
+      ccli.isEmpty || kind == 'song',
+      'Only a song has a CCLI number or a copyright line.',
+    );
+    require(
+      ccli.isEmpty || RegExp('^\\d{1,$lyricCcliDigits}\$').hasMatch(ccli),
+      'A CCLI song number is digits only, at most $lyricCcliDigits.',
+    );
+    require(
+      copyright.runes.length <= lyricCopyrightLimit &&
+          !copyright.contains('\n'),
+      'Keep the copyright to one line of $lyricCopyrightLimit characters.',
     );
     require(
       version.runes.length <= 24 && !version.contains('\n'),
@@ -705,6 +753,8 @@ class LyricItem {
   late final String searchText = [
     title,
     by,
+    ccli,
+    copyright,
     words,
     for (final s in sections) ...[s.name, s.words],
     for (final v in verses) v.text,
@@ -751,6 +801,8 @@ class LyricItem {
     String? words,
     int? linesPerSlide,
     String? by,
+    String? ccli,
+    String? copyright,
     String? version,
     List<LyricVerse>? verses,
     String? detail,
@@ -779,6 +831,8 @@ class LyricItem {
     words: words ?? this.words,
     linesPerSlide: linesPerSlide ?? this.linesPerSlide,
     by: by ?? this.by,
+    ccli: ccli ?? this.ccli,
+    copyright: copyright ?? this.copyright,
     version: version ?? this.version,
     verses: verses ?? this.verses,
     detail: detail ?? this.detail,
@@ -833,6 +887,8 @@ class LyricItem {
     if (words.isNotEmpty) 'words': words,
     if (linesPerSlide != 0) 'linesPerSlide': linesPerSlide,
     if (by.isNotEmpty) 'by': by,
+    if (ccli.isNotEmpty) 'ccli': ccli,
+    if (copyright.isNotEmpty) 'copyright': copyright,
     if (version.isNotEmpty) 'version': version,
     if (verses.isNotEmpty) 'verses': [for (final v in verses) v.toJson()],
     if (detail.isNotEmpty) 'detail': detail,
@@ -888,6 +944,8 @@ class LyricItem {
       words: j['words'] as String? ?? '',
       linesPerSlide: j['linesPerSlide'] as int? ?? 0,
       by: j['by'] as String? ?? '',
+      ccli: j['ccli'] as String? ?? '',
+      copyright: j['copyright'] as String? ?? '',
       version: j['version'] as String? ?? '',
       verses: [
         for (final v in j['verses'] as List? ?? const [])
@@ -1673,6 +1731,10 @@ class LyricsLook {
   /// from before videos would lose.
   bool get usesVideos => standbyVideo != null;
 
+  /// Whether the Standby picture is turned or cropped, which a version of
+  /// the app from before crops would show whole and lose.
+  bool get usesCrops => standbyPicture?.cropped ?? false;
+
   LyricsLook copyWith({
     KindLook? songs,
     KindLook? bible,
@@ -1939,9 +2001,26 @@ class LyricsLibrary {
   bool get usesPictures =>
       look.usesPictures || items.any((i) => i.usesPictures);
 
+  /// Whether a song has a CCLI number or a copyright line (see
+  /// [LyricItem.usesSongDetails]).
+  bool get usesSongDetails => items.any((i) => i.usesSongDetails);
+
   /// Whether it plays videos (a video of the Library, or the Standby
   /// video), which a version of the app from before them would lose.
   bool get usesVideos => look.usesVideos || items.any((i) => i.usesVideos);
+
+  /// Whether a picture it shows is turned or cropped (0.41), which a
+  /// version of the app from before crops would show whole and lose.
+  bool get usesCrops => look.usesCrops || items.any((i) => i.usesCrops);
+
+  /// The pictures it shows that are turned or cropped: each has a copy of
+  /// the part that shows ([SlidePicture.shownId]) on this device.
+  Iterable<SlidePicture> get croppedPictures => [
+    if (look.standbyPicture case final p? when p.cropped) p,
+    for (final i in items)
+      for (final p in i.pictures)
+        if (p.cropped) p,
+  ];
 
   /// Every video it plays, by id: the files kept on this device. A backup
   /// carries only their first frames (in [pictureIds]).

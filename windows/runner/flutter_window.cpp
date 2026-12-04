@@ -52,8 +52,43 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::AcceptDroppedFiles() {
   HWND window = GetHandle();
-  if (window != nullptr) {
-    DragAcceptFiles(window, TRUE);
+  if (window == nullptr || drop_target_ != nullptr) {
+    return;
+  }
+  // OLE, so the app hears of files dragged over the window (it shows
+  // where they will go) as well as of files dropped. COM is already set
+  // up for this thread in main.cpp; OLE adds the drag and drop to it.
+  if (SUCCEEDED(OleInitialize(nullptr))) {
+    ole_ready_ = true;
+    FileDropTarget* target = new FileDropTarget(
+        [this](const char* method, const std::vector<std::string>& paths) {
+          SendDrop(method, paths);
+        });
+    if (SUCCEEDED(RegisterDragDrop(window, target))) {
+      drop_target_ = target;
+      drop_window_ = window;
+      return;
+    }
+    target->Release();
+  }
+  // Without OLE, files can still be dropped.
+  DragAcceptFiles(window, TRUE);
+}
+
+void FlutterWindow::SendDrop(const char* method,
+                             const std::vector<std::string>& paths) noexcept {
+  // Called by OLE, which must not see an exception.
+  try {
+    if (!window_channel_) {
+      return;
+    }
+    flutter::EncodableList list;
+    for (const std::string& path : paths) {
+      list.push_back(flutter::EncodableValue(path));
+    }
+    window_channel_->InvokeMethod(
+        method, std::make_unique<flutter::EncodableValue>(std::move(list)));
+  } catch (...) {
   }
 }
 
@@ -82,6 +117,17 @@ void FlutterWindow::OnFilesDropped(HDROP drop) noexcept {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (drop_target_ != nullptr) {
+    RevokeDragDrop(drop_window_);
+    drop_target_->Detach();
+    drop_target_->Release();
+    drop_target_ = nullptr;
+    drop_window_ = nullptr;
+  }
+  if (ole_ready_) {
+    OleUninitialize();
+    ole_ready_ = false;
+  }
   window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

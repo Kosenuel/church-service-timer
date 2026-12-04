@@ -535,13 +535,14 @@ extension CommandPalette on HomeState {
       if (!controlsLocked && c.pairing.localControl)
         PaletteCommand(
           id: 'slides-library-import',
-          label: 'Import a Slides library file',
+          label: 'Import songs and files',
           detail:
-              'Adds its items to the Library; asks about titles here already',
+              'Several at once; checked, with songs here already, before anything is added',
           icon: Icons.download_outlined,
           group: 'This window',
-          words: 'import library songs file merge computer slides',
-          run: () => LibraryActions(context, c).import(),
+          words:
+              'import library songs file files merge computer slides paste openlp songselect chordpro opensong',
+          run: () => LibraryActions(context, c).openImport(),
         ),
       PaletteCommand(
         id: 'screens-panel',

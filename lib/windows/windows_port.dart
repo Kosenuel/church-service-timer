@@ -349,12 +349,25 @@ class WindowsPort extends DevicePort with LocalNetworkPairing {
 
   /// Files dropped on the window. A folder is marked with a closing
   /// separator, so it is never taken for a program file.
-  void filesDropped(List<String> paths) => _dropHandler?.call([
+  void filesDropped(List<String> paths) => _dropHandler?.call(_marked(paths));
+
+  void Function(List<String>? paths)? _dragHandler;
+
+  @override
+  void setFileDragHandler(void Function(List<String>? paths)? handler) =>
+      _dragHandler = handler;
+
+  /// Files dragged over the window (null: they left it, or were dropped),
+  /// marked as dropped ones are.
+  void filesDragged(List<String>? paths) =>
+      _dragHandler?.call(paths == null ? null : _marked(paths));
+
+  static List<String> _marked(List<String> paths) => [
     for (final path in paths)
-      FileSystemEntity.isDirectorySync(path)
+      path.isNotEmpty && FileSystemEntity.isDirectorySync(path)
           ? '$path${Platform.pathSeparator}'
           : path,
-  ]);
+  ];
 
   @override
   void setIncomingFileHandler(Future<void> Function()? handler) =>
@@ -421,9 +434,16 @@ class WindowsPort extends DevicePort with LocalNetworkPairing {
   Future<Json?> pickSlideMedia() async {
     final path = await dialogs.open(
       label: 'Pictures and videos (JPEG, PNG, WebP, MP4)',
-      extensions: const ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'm4v'],
+      extensions: slideMediaExtensions,
     );
     if (path == null) return null;
+    return slideMediaAt(path);
+  }
+
+  /// A picture or a video dropped on the window, read as [pickSlideMedia]
+  /// reads one picked: the same checks and the same refusals.
+  @override
+  Future<Json?> slideMediaAt(String path) async {
     if (!RegExp(r'\.(mp4|m4v)$', caseSensitive: false).hasMatch(path)) {
       return _slidePictureAt(path);
     }
@@ -546,6 +566,32 @@ class WindowsPort extends DevicePort with LocalNetworkPairing {
       extensions: const ['txt'],
     );
     return path == null ? null : readTextFile(path);
+  }
+
+  @override
+  Future<List<PickedFile>?> pickSongFiles() async {
+    final paths = await dialogs.openMany(
+      label: 'Song files',
+      extensions: const [
+        'txt',
+        'usr',
+        'bin',
+        'xml',
+        'cho',
+        'chordpro',
+        'chopro',
+        'crd',
+        'pro',
+        'json',
+      ],
+    );
+    if (paths.isEmpty) return null;
+    final picked = <PickedFile>[];
+    for (final p in paths) {
+      final r = await readPickedBytes(p, songLibraryFileLimit);
+      picked.add(PickedFile(r.name, r.bytes));
+    }
+    return picked;
   }
 
   // ---- Secrets ------------------------------------------------------------

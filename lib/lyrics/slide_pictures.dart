@@ -51,15 +51,26 @@ class SlidePictureImages {
   static bool received(String id) =>
       memory.containsKey(slidePicturePairFile(id));
 
-  static final Map<String, bool> _exists = {};
-  static bool _file(String path) => _exists[path] ??= File(path).existsSync();
+  /// The files found to be there. Only those: a file not there yet (the
+  /// copy of a picture just cropped, which the other copy of the app makes)
+  /// is looked for again the next time the screen is drawn.
+  static final Set<String> _exists = {};
+  static bool _file(String path) {
+    if (_exists.contains(path)) return true;
+    if (!File(path).existsSync()) return false;
+    _exists.add(path);
+    return true;
+  }
 
   /// Forgets what was learnt about the files, after one is added or
   /// removed.
   static void refresh() => _exists.clear();
 
   /// The picture of `pic` [pic] (a slide's or a standby's field), or its
-  /// soft copy, or null when this screen has neither.
+  /// soft copy, or null when this screen has neither. The picture is the
+  /// kept copy as it was added, which the screen turns and crops as it
+  /// draws it; the soft copy is of the part that shows, made once when it
+  /// was cropped (until it is there, the whole picture's, blurred alike).
   static ImageProvider? of(Json pic, {bool soft = false}) {
     final id = pic['id'];
     if (!slidePictureIdValid(id)) return null;
@@ -67,19 +78,33 @@ class SlidePictureImages {
     if (path is String && path.isNotEmpty && _file(path)) {
       return FileImage(File(path));
     }
+    if (soft) {
+      final shown = SlidePicture.tryRead(pic);
+      if (shown != null && shown.cropped) {
+        final own = _named(slidePictureSoftFile(shown.shownId));
+        if (own != null) return own;
+      }
+    }
     final name = soft
         ? slidePictureSoftFile(id as String)
         : slidePictureFile(id as String);
+    final named = _named(name);
+    if (named != null) return named;
+    if (!soft) {
+      final sent = memory[slidePicturePairFile(id)];
+      if (sent != null) return MemoryImage(sent);
+    }
+    return null;
+  }
+
+  /// The copy kept as [name], in memory or in the data folder.
+  static ImageProvider? _named(String name) {
     final held = memory[name];
     if (held != null) return MemoryImage(held);
     final dir = folder;
     if (dir != null) {
       final file = '$dir${Platform.pathSeparator}$name';
       if (_file(file)) return FileImage(File(file));
-    }
-    if (!soft) {
-      final sent = memory[slidePicturePairFile(id)];
-      if (sent != null) return MemoryImage(sent);
     }
     return null;
   }
@@ -182,6 +207,8 @@ class SlidePictureStore {
           sides: picture.sides,
           fx: picture.fx,
           fy: picture.fy,
+          turn: picture.turn,
+          crop: picture.crop,
         ),
         bytes: jpeg.length,
       );
@@ -211,13 +238,7 @@ class SlidePictureStore {
         height: image.height,
       );
       if (await read(slidePictureSoftFile(id)) == null) {
-        final soft = await _softOf(image);
-        final pair = base64Encode(bytes).length > slidePicturePairLimit
-            ? await _pairOf(image)
-            : null;
-        await _save(slidePictureFile(id), bytes);
-        await _save(slidePictureSoftFile(id), soft);
-        if (pair != null) await _save(slidePicturePairFile(id), pair);
+        await _keepAs(id, bytes, image);
       } else {
         SlidePictureImages.memory[slidePictureFile(id)] ??= bytes;
       }
@@ -225,6 +246,127 @@ class SlidePictureStore {
     } finally {
       image.dispose();
     }
+  }
+
+  /// Keeps [bytes] (of [image]) as picture [id], with its soft copy and,
+  /// when it is too large for one pairing message, a copy for paired
+  /// screens.
+  Future<void> _keepAs(String id, Uint8List bytes, ui.Image image) async {
+    final soft = await _softOf(image);
+    final pair = base64Encode(bytes).length > slidePicturePairLimit
+        ? await _pairOf(image)
+        : null;
+    await _save(slidePictureFile(id), bytes);
+    await _save(slidePictureSoftFile(id), soft);
+    if (pair != null) await _save(slidePicturePairFile(id), pair);
+  }
+
+  /// The turned or cropped pictures a screen may be sent the copy of the
+  /// part that shows of, by [SlidePicture.shownId].
+  final Map<String, SlidePicture> _shown = {};
+  final Map<String, Future<bool>> _making = {};
+
+  /// Makes, once, the copy of the part of [picture] that shows (turned and
+  /// cropped) under [SlidePicture.shownId], with its soft copy and a copy
+  /// for paired screens, as a picture added is kept: this computer's
+  /// screens draw the soft copy on the sides, and paired phones and web
+  /// screens (of any version) are sent the copy, so they show the picture
+  /// as it is. Made when the crop is saved, not while a service runs. True
+  /// when it is there; false when the picture's file is not on this
+  /// device. A picture neither turned nor cropped has nothing to make.
+  Future<bool> makeShown(SlidePicture picture) async {
+    if (!picture.cropped) return true;
+    final id = picture.shownId;
+    _shown[id] = picture;
+    if (await _has(slidePictureFile(id)) &&
+        await _has(slidePictureSoftFile(id))) {
+      return true;
+    }
+    // The callback returns nothing: given the future it removed, the
+    // future would wait for itself.
+    return _making[id] ??= _makeShown(picture).whenComplete(() {
+      _making.remove(id);
+    });
+  }
+
+  Future<bool> _makeShown(SlidePicture picture) async {
+    final bytes = await read(slidePictureFile(picture.id));
+    if (bytes == null) return false;
+    ui.Image? image, cut;
+    try {
+      image = await _decode(bytes);
+      cut = await _cutOf(image, picture);
+      // PNG stays PNG, so see-through parts stay so on the sides.
+      final png = _isPng(bytes)
+          ? await cut.toByteData(format: ui.ImageByteFormat.png)
+          : null;
+      final shown = png != null
+          ? png.buffer.asUint8List()
+          : await _jpegOf(cut, cut.width, cut.height, 90);
+      await _keepAs(picture.shownId, shown, cut);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      image?.dispose();
+      cut?.dispose();
+    }
+  }
+
+  /// Makes the copies of the part that shows of [pictures] that are not on
+  /// this device yet (after a restore or an import, which carry the
+  /// pictures as they were added), one at a time.
+  Future<void> makeShownAll(Iterable<SlidePicture> pictures) async {
+    for (final p in pictures.toList()) {
+      if (p.cropped) await makeShown(p);
+    }
+  }
+
+  /// Makes sure the copy [id] is here when it is the part that shows of a
+  /// turned or cropped picture this app has met: a screen asks for it.
+  Future<void> _ensure(String id) async {
+    final p = _shown[id];
+    if (p != null) await makeShown(p);
+  }
+
+  /// Notes [picture]'s copy of the part that shows, so a screen asking for
+  /// it is given it (made then if it is not here yet).
+  void noteShown(SlidePicture picture) {
+    if (picture.cropped) _shown[picture.shownId] = picture;
+  }
+
+  /// The soft copy of the part of [picture] that shows, held in memory for
+  /// the editor's screens while a crop is chosen (no file is written until
+  /// it is saved): made once for each crop, never per frame.
+  Future<void> softPreview(SlidePicture picture) async {
+    if (!picture.cropped) return;
+    final name = slidePictureSoftFile(picture.shownId);
+    if (SlidePictureImages.memory.containsKey(name) || await _has(name)) {
+      return;
+    }
+    final bytes = await read(slidePictureFile(picture.id));
+    if (bytes == null) return;
+    ui.Image? image, cut;
+    try {
+      image = await _decode(bytes);
+      cut = await _cutOf(image, picture, longest: slidePictureSoftLongest * 4);
+      SlidePictureImages.memory[name] = await _softOf(cut);
+    } catch (_) {
+      // The whole picture's soft copy shows until it is saved.
+    } finally {
+      image?.dispose();
+      cut?.dispose();
+    }
+  }
+
+  /// Whether the copy [name] is here, without reading it.
+  Future<bool> _has(String name) async {
+    if (SlidePictureImages.memory.containsKey(name)) return true;
+    final dir = SlidePictureImages.folder;
+    if (dir != null) {
+      return File('$dir${Platform.pathSeparator}$name').exists();
+    }
+    return await read(name) != null;
   }
 
   /// Keeps the pictures a backup or a library file carried (id to the
@@ -279,6 +421,7 @@ class SlidePictureStore {
   /// is not here.
   Future<Json?> pairCopy(String id) async {
     if (_pairCopies[id] case final c?) return c;
+    await _ensure(id);
     final picture =
         await read(slidePicturePairFile(id)) ??
         await read(slidePictureFile(id));
@@ -299,20 +442,77 @@ class SlidePictureStore {
     return copy;
   }
 
-  /// The file paths of [id]'s copies for the second screen (another copy
-  /// of the app on this computer), or empty where they are not files.
-  Map<String, String> paths(String id) {
+  /// A copy a web screen asks for by its id ([slidePictureFile] or
+  /// [slidePictureSoftFile]): made first when it is the part that shows of
+  /// a turned or cropped picture and is not here yet.
+  Future<Uint8List?> readShown(String id, {bool soft = false}) async {
+    await _ensure(id);
+    return read(soft ? slidePictureSoftFile(id) : slidePictureFile(id));
+  }
+
+  /// The file paths of [picture]'s copies for the second screen (another
+  /// copy of the app on this computer), or empty where they are not files:
+  /// the picture as it was added, which the screen turns and crops, and the
+  /// soft copy of the part that shows.
+  Map<String, String> paths(SlidePicture picture) {
     final dir = SlidePictureImages.folder;
     if (dir == null) return const {};
     final sep = Platform.pathSeparator;
     return {
-      'path': '$dir$sep${slidePictureFile(id)}',
-      'softPath': '$dir$sep${slidePictureSoftFile(id)}',
+      'path': '$dir$sep${slidePictureFile(picture.id)}',
+      'softPath': '$dir$sep${slidePictureSoftFile(picture.shownId)}',
     };
   }
 }
 
 bool _isPng(Uint8List b) => b.length > 3 && b[0] == 0x89 && b[1] == 0x50;
+
+/// The part of [image] that [picture] shows, turned, at its own size in
+/// the kept copy's pixels (at most [longest] on its longer side).
+Future<ui.Image> _cutOf(
+  ui.Image image,
+  SlidePicture picture, {
+  int? longest,
+}) async {
+  final full = (width: picture.shownWidth, height: picture.shownHeight);
+  final size = longest == null
+      ? full
+      : slidePictureFitWithin(full.width, full.height, longest);
+  final scale = size.width / full.width;
+  final tw = picture.turn.isOdd ? image.height : image.width;
+  final th = picture.turn.isOdd ? image.width : image.height;
+  final c = picture.crop;
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder)
+    ..scale(scale)
+    ..translate(-c.left * tw, -c.top * th);
+  // The picture turned clockwise into the box of its turned size.
+  switch (picture.turn) {
+    case 1:
+      canvas
+        ..translate(tw.toDouble(), 0)
+        ..rotate(math.pi / 2);
+    case 2:
+      canvas
+        ..translate(tw.toDouble(), th.toDouble())
+        ..rotate(math.pi);
+    case 3:
+      canvas
+        ..translate(0, th.toDouble())
+        ..rotate(math.pi * 3 / 2);
+  }
+  canvas.drawImage(
+    image,
+    ui.Offset.zero,
+    ui.Paint()..filterQuality = ui.FilterQuality.medium,
+  );
+  final drawn = recorder.endRecording();
+  try {
+    return await drawn.toImage(size.width, size.height);
+  } finally {
+    drawn.dispose();
+  }
+}
 
 Future<ui.Image> _decode(Uint8List bytes) async {
   final codec = await ui.instantiateImageCodec(bytes);
