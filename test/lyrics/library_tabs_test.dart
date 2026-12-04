@@ -363,6 +363,9 @@ void main() {
             )
             .first,
       );
+      // Whole, not just in sight: the plan's button above it moves it down.
+      await t.ensureVisible(find.byKey(k('lyrics-picker')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(k('lyrics-picker')));
       await settle(t);
       await tapTab(t, 'song');

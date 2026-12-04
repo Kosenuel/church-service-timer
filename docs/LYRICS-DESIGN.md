@@ -1468,6 +1468,56 @@ A filled slot's menu has **Change song…** and **Empty this slot** (with
 Undo). A Library item deleted from a filled slot leaves it empty, not
 gone.
 
+### Adding from the Library
+
+**Add from the Library** (`plan-add`, `_AddFromLibrary` in
+`lib/lyrics/plan_panel.dart`) is a full-width button under the rows, and under the
+buttons of an empty plan. It opens the same chooser a slot uses
+(`_ChooseDialog`, `showAddFromLibraryDialog` in `plan_templates_ui.dart`) with
+no slot: every kind, not archived, expired or not yet due, last used first, a
+search box (title, credit and words) and a row of kinds narrowing the list
+(`plan-add-kind-song`, `-scripture`, `-announcement`, `-sermon`, `-picture`,
+`-all`; only kinds the Library holds are offered; one row that scrolls
+sideways on a phone). A row for something already in the plan reads "In the
+plan" and is off; otherwise it reads **Add**, and choosing it closes the box
+and adds it at the end through `TodaysPlan.addLibraryWithUndo`, with "Added
+“X” to today’s plan." and Undo. Enter in the search box takes the first row
+that can be added.
+
+A full plan (`planLimit`, 40) lets go of its first entry already shown, else
+its first (`TodaysPlan.letGo`), as it always has. The box says so before the
+choice ("Today’s plan holds 40 things. Adding one lets go of “X”."), the
+message after says so too, and Undo (`addLibraryWithUndo`'s `undo`) takes the
+addition back and puts that entry back where it was. On a short window (a
+phone sideways) the box leaves out its explanation, and at large text on one
+the kinds as well. The wide page takes `planAddRowHeight` off the box the rows
+scroll in, so the slides under the plan stay where they were.
+
+### Starting with empty slots
+
+Starting the service from Live (`startFirst` in `lib/live/live_actions.dart`:
+the **Start first segment** button on every layout, and the same command in
+Commands) asks first when Today's plan has empty slots
+(`confirmEmptySlots`, key `empty-slots`), after the question about starting
+before a scheduled time. The title counts them ("1 slot is still empty", "4
+slots are still empty"), the text names up to three and then "and N more"
+(`emptySlotsList`): “Opening song”, “Worship song 1” and “Sermon” have nothing
+chosen yet. Empty slots are skipped on the screens. **Start anyway** starts
+and remembers that for this service (`TodaysPlan.startedAnyway`, by the
+session's id, kept in memory only), so an **Undo start** and a second start do
+not ask again; another service asks again. **Fill them first** goes to the Slides
+page and, through `PlanFocus`, scrolls to the first empty slot's **Choose**
+button and puts the keyboard on it. Closing the box (Escape, a tap outside)
+does nothing. **Fill them first** has the keyboard to begin with, so Enter
+never answers **Start anyway**. On a phone the two buttons are stacked.
+
+No plan, or no empty slot, asks nothing. Nothing starts a service by itself: a
+start time (`startsAtWall`) only drives the pre-service countdown, a paired
+phone cannot start (`PairedCommandBridge` has no start), and the Quick timer,
+the test service and practice have no plan. So there is no automatic start to
+leave unblocked; if one is ever added it must not call `confirmEmptySlots`,
+and should say what `slotsToWarnAbout` returns in a note instead.
+
 ### Stage notes and the live note
 
 **Stage note…** in a row's menu: a line for the whole item and one per
