@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
+import 'package:church_service_timer/lyrics/percent_slider.dart';
 import 'package:church_service_timer/lyrics/picture_controls.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/lyrics/slide_videos.dart';
@@ -108,10 +110,10 @@ class VideoPlayControls extends StatelessWidget {
   }
 }
 
-/// Play or Pause, Restart, and where the video on the screens is, as the
-/// operator's pane shows them while a video is up. The time is the host's
-/// own count (the screens that play it follow it), read once a second
-/// while it plays and not at all while it is paused.
+/// Play or Pause, Restart, the position slider, and where the video on the
+/// screens is, as the operator's pane shows them while a video is up. The
+/// time is the host's own count (the screens that play it follow it), read
+/// once a second while it plays and not at all while it is paused.
 class VideoTransport extends StatefulWidget {
   final LyricsController lyrics;
   final bool enabled;
@@ -179,30 +181,74 @@ class _VideoTransportState extends State<VideoTransport> {
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${slideVideoTime(at)} of ${v.length}',
-                key: const ValueKey('lyrics-video-at'),
-                style: TextStyle(fontSize: 12, color: colors.muted),
-              ),
-            ),
-            Text(
-              ended
-                  ? 'Ended · on its last frame'
-                  : v.loop
-                  ? '${slideVideoTime(left)} left · loops'
-                  : '${slideVideoTime(left)} left',
-              key: const ValueKey('lyrics-video-left'),
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
+        // Where it is: drag to a place and the screens go there when it is
+        // let go (nothing is sent while it moves); the arrow keys step 5
+        // seconds. Read once a second while it plays, as the time is.
+        HeldSlider(
+          sliderKey: const ValueKey('lyrics-video-seek'),
+          value: at.clamp(0, v.ms).toDouble(),
+          min: 0,
+          max: math.max(1, v.ms).toDouble(),
+          // Tenths of a second.
+          tidy: (x) => (x / 100).roundToDouble() * 100,
+          label: (x) => '${slideVideoTime(x.round())} of ${v.length}',
+          keyStep: 5000,
+          onSave: on
+              ? (x) async {
+                  l.seekVideo(x.round());
+                  if (mounted) setState(() {});
+                  return true;
+                }
+              : null,
+          builder: (context, slider, shown) {
+            final place = shown.round();
+            final moving = place != at.clamp(0, v.ms);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    // A slim track, as the mockup's: it is a place, not a
+                    // setting.
+                    trackHeight: 4,
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 16,
+                    ),
+                    // The track's ends line up with the buttons above and
+                    // the time under it; the knob may stand past them.
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: Semantics(label: 'Video position', child: slider),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${slideVideoTime(place)} of ${v.length}',
+                        key: const ValueKey('lyrics-video-at'),
+                        style: TextStyle(fontSize: 12, color: colors.muted),
+                      ),
+                    ),
+                    Text(
+                      moving
+                          ? 'Jumps there when let go'
+                          : ended
+                          ? 'Ended · on its last frame'
+                          : v.loop
+                          ? '${slideVideoTime(left)} left · loops'
+                          : '${slideVideoTime(left)} left',
+                      key: const ValueKey('lyrics-video-left'),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
         if (!SlideVideoFiles.has(v.id)) ...[
           const SizedBox(height: 6),

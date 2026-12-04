@@ -114,6 +114,74 @@ String slidePictureShape(int width, int height) {
   return (left: (1 - w) * x, top: (1 - h) * y, width: w, height: h);
 }
 
+/// The part of a picture that shows, as fractions (0 to 1) of the picture
+/// after its turn: the whole picture is `(0, 0, 1, 1)`.
+typedef SlidePictureCrop = ({
+  double left,
+  double top,
+  double width,
+  double height,
+});
+
+/// The whole picture: nothing cropped.
+const SlidePictureCrop slidePictureWhole = (
+  left: 0,
+  top: 0,
+  width: 1,
+  height: 1,
+);
+
+/// The smallest part of a picture a crop keeps, across and down: a
+/// twentieth, and never fewer pixels than [slidePictureCropPixels].
+const slidePictureCropLeast = .05;
+const slidePictureCropPixels = 32;
+
+/// [crop] (of a picture [width] × [height] after its turn) kept inside the
+/// picture and no smaller than the least a crop keeps, its place moved
+/// rather than its size changed where it can be.
+SlidePictureCrop slidePictureCropWithin(
+  SlidePictureCrop crop,
+  int width,
+  int height,
+) {
+  double least(int side) => side <= 0
+      ? 1
+      : math.min(
+          1,
+          math.max(slidePictureCropLeast, slidePictureCropPixels / side),
+        );
+  double sure(double v) => v.isFinite ? v : 0;
+  final w = _place(sure(crop.width).clamp(least(width), 1.0));
+  final h = _place(sure(crop.height).clamp(least(height), 1.0));
+  return (
+    left: _place(sure(crop.left).clamp(0.0, 1 - w)),
+    top: _place(sure(crop.top).clamp(0.0, 1 - h)),
+    width: w,
+    height: h,
+  );
+}
+
+/// A crop's edge to four places, as it is saved: what the editor makes is
+/// exactly what is read back.
+double _place(num v) => (v * 10000).round() / 10000;
+
+/// [crop] as the same part of the picture once it is turned [quarters]
+/// quarter turns clockwise (negative: anticlockwise), so turning a cropped
+/// picture keeps what it shows.
+SlidePictureCrop slidePictureCropTurned(SlidePictureCrop crop, int quarters) {
+  var c = crop;
+  for (var i = 0; i < quarters % 4; i++) {
+    // A quarter turn clockwise: what was on the left is at the top.
+    c = (
+      left: 1 - c.top - c.height,
+      top: c.left,
+      width: c.height,
+      height: c.width,
+    );
+  }
+  return c;
+}
+
 /// One picture as a slide or a Standby screen shows it.
 class SlidePicture {
   /// Its id ([slidePictureId]): which file it is.
@@ -128,8 +196,15 @@ class SlidePicture {
   /// A key of [slidePictureSides]: what fills the sides with Fit.
   final String sides;
 
-  /// With Fill, the point that stays in view, 0 to 1 across and down.
+  /// With Fill, the point that stays in view, 0 to 1 across and down, of
+  /// the picture as it shows (turned and cropped).
   final double fx, fy;
+
+  /// Quarter turns clockwise, 0 to 3, and the part that shows of the
+  /// picture so turned. Nothing is changed in the kept copy: every screen
+  /// turns and crops it as it draws it, and the choice can be undone.
+  final int turn;
+  final SlidePictureCrop crop;
 
   const SlidePicture({
     required this.id,
@@ -139,13 +214,57 @@ class SlidePicture {
     this.sides = 'soft',
     this.fx = .5,
     this.fy = .5,
+    this.turn = 0,
+    this.crop = slidePictureWhole,
   });
 
-  double get aspect => height <= 0 ? 1 : width / height;
+  /// Whether it is turned or cropped, which a version of the app from
+  /// before 0.41's crop would show whole and lose.
+  bool get cropped => turn != 0 || crop != slidePictureWhole;
+
+  /// The kept copy's size once turned.
+  int get turnedWidth => turn.isOdd ? height : width;
+  int get turnedHeight => turn.isOdd ? width : height;
+
+  /// The size of the part that shows, in the kept copy's pixels.
+  int get shownWidth => math.max(1, (turnedWidth * crop.width).round());
+  int get shownHeight => math.max(1, (turnedHeight * crop.height).round());
+
+  /// The shape of the picture as it shows (turned and cropped), width over
+  /// height: what Fit and Fill fit to a screen.
+  double get aspect => height <= 0 || width <= 0
+      ? 1
+      : turnedWidth * crop.width / (turnedHeight * crop.height);
   bool get fills => fit == 'fill';
 
-  /// "wide (3:2)", "upright (2:3)", "square".
-  String get shape => slidePictureShape(width, height);
+  /// "wide (3:2)", "upright (2:3)", "square": as it shows.
+  String get shape => slidePictureShape(shownWidth, shownHeight);
+
+  /// The id of the picture as it shows: its own id when it is neither
+  /// turned nor cropped, else the id of the copy made once of the part
+  /// that shows ([SlidePictureStore.makeShown]), which paired screens and
+  /// web screens are sent, so a screen of any version shows it as it is.
+  String get shownId => cropped
+      ? slidePictureId(
+          Uint8List.fromList(
+            utf8.encode('$id/$turn/${_cropKey(crop).join(',')}'),
+          ),
+        )
+      : id;
+
+  /// The picture as a screen that is sent the copy of the part that shows
+  /// draws it: [shownId], its size, and Fit or Fill as they are.
+  Json shownJson() => cropped
+      ? SlidePicture(
+          id: shownId,
+          width: shownWidth,
+          height: shownHeight,
+          fit: fit,
+          sides: sides,
+          fx: fx,
+          fy: fy,
+        ).toJson()
+      : toJson();
 
   SlidePicture copyWith({
     String? id,
@@ -155,6 +274,8 @@ class SlidePicture {
     String? sides,
     double? fx,
     double? fy,
+    int? turn,
+    SlidePictureCrop? crop,
   }) => SlidePicture(
     id: id ?? this.id,
     width: width ?? this.width,
@@ -163,7 +284,22 @@ class SlidePicture {
     sides: sides ?? this.sides,
     fx: fx ?? this.fx,
     fy: fy ?? this.fy,
+    turn: turn ?? this.turn,
+    crop: crop ?? this.crop,
   );
+
+  /// Turned a quarter more ([quarters] 1) or less (-1), showing the same
+  /// part of the picture.
+  SlidePicture turned(int quarters) {
+    final next = copyWith(turn: (turn + quarters) % 4);
+    return next.copyWith(
+      crop: slidePictureCropWithin(
+        slidePictureCropTurned(crop, quarters),
+        next.turnedWidth,
+        next.turnedHeight,
+      ),
+    );
+  }
 
   void validate() {
     require(slidePictureIdValid(id), 'Choose the picture again.');
@@ -177,7 +313,22 @@ class SlidePicture {
       fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1,
       'Choose what stays in view again.',
     );
+    require(turn >= 0 && turn <= 3, 'Turn the picture again.');
+    // Inside the picture and no smaller than a crop may be (as saved, to
+    // four places).
+    final kept = slidePictureCropWithin(crop, turnedWidth, turnedHeight);
+    require(
+      (kept.left - crop.left).abs() < 5e-4 &&
+          (kept.top - crop.top).abs() < 5e-4 &&
+          (kept.width - crop.width).abs() < 5e-4 &&
+          (kept.height - crop.height).abs() < 5e-4,
+      'Crop the picture again.',
+    );
   }
+
+  static List<double> _cropKey(SlidePictureCrop c) => [
+    for (final v in [c.left, c.top, c.width, c.height]) _place(v),
+  ];
 
   /// Saved, and on the wire as a slide's or a standby's `pic`. Each choice
   /// is left out at its default.
@@ -189,6 +340,8 @@ class SlidePicture {
     if (sides != 'soft') 'sides': sides,
     if (fills && fx != .5) 'fx': _round(fx),
     if (fills && fy != .5) 'fy': _round(fy),
+    if (turn != 0) 'turn': turn,
+    if (crop != slidePictureWhole) 'crop': _cropKey(crop),
   };
 
   static double _round(double v) => (v * 1000).round() / 1000;
@@ -216,6 +369,13 @@ class SlidePicture {
           : 'soft',
       fx: at('fx'),
       fy: at('fy'),
+      turn:
+          raw['turn'] is int &&
+              (raw['turn'] as int) >= 0 &&
+              (raw['turn'] as int) <= 3
+          ? raw['turn'] as int
+          : 0,
+      crop: _readCrop(raw['crop']),
     );
     try {
       p.validate();
@@ -223,6 +383,16 @@ class SlidePicture {
       return null;
     }
     return p;
+  }
+
+  /// A saved crop, or the whole picture where it is not one: the picture
+  /// then shows whole rather than not at all.
+  static SlidePictureCrop _readCrop(Object? raw) {
+    if (raw is! List || raw.length != 4 || raw.any((v) => v is! num)) {
+      return slidePictureWhole;
+    }
+    final v = [for (final n in raw) (n as num).toDouble()];
+    return (left: v[0], top: v[1], width: v[2], height: v[3]);
   }
 
   @override
@@ -234,9 +404,12 @@ class SlidePicture {
       other.fit == fit &&
       other.sides == sides &&
       other.fx == fx &&
-      other.fy == fy;
+      other.fy == fy &&
+      other.turn == turn &&
+      other.crop == crop;
   @override
-  int get hashCode => Object.hash(id, width, height, fit, sides, fx, fy);
+  int get hashCode =>
+      Object.hash(id, width, height, fit, sides, fx, fy, turn, crop);
 }
 
 /// A picture file as it travels in a backup or a library file: its id to

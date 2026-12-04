@@ -19,14 +19,27 @@ String? droppedProgramFile(List<String> paths) {
 }
 
 /// Passes files dropped on the window to [onDrop]: the runner sends
-/// `filesDropped` with the list of paths.
+/// `filesDropped` with the list of paths. Files dragged over the window go
+/// to [onDrag]: the runner sends `dragEntered` with their paths when they
+/// come over it and `dragExited` when they leave it without being dropped
+/// (null). A drop ends the drag too.
 void listenForDroppedFiles(
   void Function(List<String> paths) onDrop, {
+  void Function(List<String>? paths)? onDrag,
   MethodChannel channel = windowChannel,
 }) {
   channel.setMethodCallHandler((call) async {
-    if (call.method != 'filesDropped') return;
-    final paths = call.arguments;
-    if (paths is List) onDrop(paths.whereType<String>().toList());
+    final paths = call.arguments is List
+        ? (call.arguments as List).whereType<String>().toList()
+        : const <String>[];
+    switch (call.method) {
+      case 'filesDropped':
+        onDrag?.call(null);
+        onDrop(paths);
+      case 'dragEntered':
+        onDrag?.call(paths);
+      case 'dragExited':
+        onDrag?.call(null);
+    }
   });
 }

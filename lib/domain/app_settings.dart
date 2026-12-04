@@ -438,6 +438,8 @@ String exportBackup(
       state.templates.any((t) => isStock(t.display.end));
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
+    // Version 22 only while a picture is turned or cropped; the pictures
+    // travel as they were added, with the turn and the crop beside them.
     // Version 21 only while the words of verses are in the bottom band.
     // Version 20 only when the library plays videos (0.41); the videos
     // themselves never travel, only their first frames. A backup with
@@ -456,7 +458,9 @@ String exportBackup(
     // by choice has to say it is not older. Version 13 only with scenes, 12 only with stored songs, 11 only with saved looks, 10 only with a church logo, 9 only with program history or a
     // segment library, 8 only with sealed passwords, so plain backups
     // remain readable by earlier versions.
-    'schemaVersion': state.lyrics.look.usesBand
+    'schemaVersion': state.lyrics.usesCrops
+        ? 22
+        : state.lyrics.look.usesBand
         ? 21
         : state.lyrics.usesVideos
         ? 20
@@ -561,6 +565,7 @@ AppState importBackup(String raw, Stamp now) {
             19,
             20,
             21,
+            22,
           }.contains(envelope['schemaVersion']),
       'Choose a supported Church Service Timer backup.',
     );

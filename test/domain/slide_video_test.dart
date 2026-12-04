@@ -462,7 +462,7 @@ void main() {
       expect(readLibraryFile(file).items.last.video, sunrise);
       // A file from a newer version still is refused.
       expect(
-        () => readLibraryFile(jsonEncode({...j, 'schemaVersion': 6})),
+        () => readLibraryFile(jsonEncode({...j, 'schemaVersion': 99})),
         throwsA(isA<RuleError>()),
       );
     });
@@ -471,11 +471,11 @@ void main() {
       final a = AppState.fresh(epoch)..lyrics = LyricsLibrary(items: [item]);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
       expect(
-        () => importBackup(jsonEncode({...raw, 'schemaVersion': 22}), epoch),
+        () => importBackup(jsonEncode({...raw, 'schemaVersion': 99}), epoch),
         throwsA(isA<RuleError>()),
       );
       expect(
-        () => AppState.fromJson({...a.toJson(), 'version': 27}, now: epoch),
+        () => AppState.fromJson({...a.toJson(), 'version': 99}, now: epoch),
         throwsA(isA<RuleError>()),
       );
     });

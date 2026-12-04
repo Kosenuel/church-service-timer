@@ -518,18 +518,18 @@ void main() {
     test('a newer library file or backup is still refused', () {
       final file = jsonEncode({
         'type': libraryFileType,
-        'schemaVersion': 6,
+        'schemaVersion': 99,
         'items': const [],
       });
       expect(() => readLibraryFile(file), throwsA(isA<RuleError>()));
       final a = AppState.fresh(epoch);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
-      raw['schemaVersion'] = 22;
+      raw['schemaVersion'] = 99;
       expect(
         () => importBackup(jsonEncode(raw), epoch),
         throwsA(isA<RuleError>()),
       );
-      final state = a.toJson()..['version'] = 27;
+      final state = a.toJson()..['version'] = 99;
       expect(
         () => AppState.fromJson(state, now: epoch),
         throwsA(isA<RuleError>()),

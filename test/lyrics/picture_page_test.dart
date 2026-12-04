@@ -88,6 +88,20 @@ Future<void> letPickingFinish(WidgetTester t) async {
   await letPicturesDecode(t);
 }
 
+/// Lets the picture work under way (decoding, copies made in another
+/// isolate) run outside the test's clock until [done] is true: as long as
+/// a busy machine takes, up to a minute, rather than a fixed time.
+Future<void> letWorkFinish(WidgetTester t, bool Function() done) async {
+  for (var i = 0; i < 240 && !done(); i++) {
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 250)),
+    );
+    await t.pump(const Duration(milliseconds: 50));
+  }
+  await settle(t);
+  await letPicturesDecode(t);
+}
+
 /// Brings [f] into view by its nearest scroll only (the pane's own on a
 /// computer, where the page itself never scrolls), [at] from the top.
 Future<void> bring(WidgetTester t, Finder f, {double at = .1}) async {
@@ -227,6 +241,8 @@ void main() {
     testWidgets('a tap on the small picture moves the point', (t) async {
       final p = await withPictures(t);
       await editPicture(t, p.c, 'church');
+      // Under Crop and rotate: brought into view first.
+      await bring(t, find.byKey(k('picture-pad')), at: .3);
       final pad = t.getRect(find.byKey(k('picture-pad')));
       await t.tapAt(pad.topLeft + Offset(pad.width * .2, pad.height * .8));
       await t.pump();
@@ -276,7 +292,10 @@ void main() {
         'Big poster',
       );
       await t.tap(find.byKey(k('lyrics-add-picture')));
-      await letPickingFinish(t);
+      await letWorkFinish(
+        t,
+        () => find.byKey(k('picture-heavy')).evaluate().isNotEmpty,
+      );
       expect(find.byKey(k('picture-heavy')), findsOneWidget);
       expect(find.text('Big poster is a heavy file'), findsOneWidget);
       expect(t.takeException(), isNull);
@@ -285,7 +304,11 @@ void main() {
         matchesGoldenFile('../goldens/picture-editor-heavy-1366.png'),
       );
       await t.tap(find.byKey(k('picture-lighter')));
-      await letPickingFinish(t);
+      // Made lighter in another isolate: the note goes when it is done.
+      await letWorkFinish(
+        t,
+        () => find.byKey(k('picture-heavy')).evaluate().isEmpty,
+      );
       expect(find.byKey(k('picture-heavy')), findsNothing);
       await t.tap(find.byKey(k('picture-editor-save')));
       await settle(t);

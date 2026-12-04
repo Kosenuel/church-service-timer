@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/lyric_stage.dart';
+import 'package:church_service_timer/lyrics/picture_stage.dart';
 import 'package:church_service_timer/lyrics/slide_pictures.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -224,15 +225,15 @@ class _PictureShapeControlsState extends State<PictureShapeControls> {
                     fit: StackFit.expand,
                     children: [
                       if (image != null)
-                        Image(
+                        SlidePictureCut(
+                          picture: p,
+                          size: Size(w, h),
                           image: ResizeImage(
                             image,
                             width: 480,
                             height: 480,
                             policy: ResizeImagePolicy.fit,
                           ),
-                          fit: BoxFit.fill,
-                          gaplessPlayback: true,
                         )
                       else
                         const ColoredBox(color: Colors.black),
