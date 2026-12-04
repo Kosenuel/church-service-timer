@@ -16,7 +16,9 @@ import 'package:church_service_timer/shared/ui_tools.dart';
 
 class WarningSettingsPanel extends StatelessWidget {
   final DisplaySettings settings;
-  final Future<void> Function(DisplaySettings) onSave;
+
+  /// Saves the warnings; false when that failed.
+  final Future<bool> Function(DisplaySettings) onSave;
   final bool busy;
   final String title;
   final String? scope;
@@ -37,14 +39,14 @@ class WarningSettingsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = settings;
     final colors = appColors(context);
-    Future<void> save(List<WarningRule> rules) => onSave(d.withWarnings(rules));
-    Future<void> toggle(int index, bool on) {
+    Future<bool> save(List<WarningRule> rules) => onSave(d.withWarnings(rules));
+    Future<void> toggle(int index, bool on) async {
       final rules = [...d.warnings];
       rules[index] = WarningRule.fromJson({
         ...rules[index].toJson(),
         'enabled': on,
       });
-      return save(rules);
+      await save(rules);
     }
 
     /// Asks first; true when the warning was deleted.
@@ -73,8 +75,7 @@ class WarningSettingsPanel extends StatelessWidget {
         ),
       );
       if (yes != true) return false;
-      await save([...d.warnings]..removeAt(index));
-      return true;
+      return save([...d.warnings]..removeAt(index));
     }
 
     Future<void> edit({int? index}) async {
@@ -85,33 +86,33 @@ class WarningSettingsPanel extends StatelessWidget {
               destination: 'stage',
             )
           : d.warnings[index];
-      final next = await showDialog<WarningRule>(
-        context: context,
-        animationStyle: reduceAppMotion(context)
-            ? AnimationStyle.noAnimation
-            : null,
-        builder: (_) => WarningEditor(
-          initial: initial,
-          isNew: index == null,
-          onDelete: index == null ? null : () => delete(index),
-          stagePreviewFirst: stagePreviewFirst,
-          usedThresholds: d.warnings
-              .asMap()
-              .entries
-              .where((e) => e.key != index)
-              .map((e) => e.value.seconds)
-              .toSet(),
+      await Navigator.of(context).push<WarningRule>(
+        MaterialPageRoute(
+          builder: (_) => WarningEditor(
+            initial: initial,
+            isNew: index == null,
+            onDelete: index == null ? null : () => delete(index),
+            stagePreviewFirst: stagePreviewFirst,
+            usedThresholds: d.warnings
+                .asMap()
+                .entries
+                .where((e) => e.key != index)
+                .map((e) => e.value.seconds)
+                .toSet(),
+            // Saved from the editor, so it stays open with the problem
+            // shown when the warnings could not be saved.
+            onSave: (rule) {
+              final rules = [...d.warnings];
+              if (index == null) {
+                rules.add(rule);
+              } else {
+                rules[index] = rule;
+              }
+              return onSave(d.withWarnings(rules));
+            },
+          ),
         ),
       );
-      if (next != null && context.mounted) {
-        final rules = [...d.warnings];
-        if (index == null) {
-          rules.add(next);
-        } else {
-          rules[index] = next;
-        }
-        await onSave(d.withWarnings(rules));
-      }
     }
 
     Widget card(int index) {

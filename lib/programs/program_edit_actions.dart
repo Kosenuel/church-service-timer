@@ -42,12 +42,27 @@ extension ProgramEditActions on HomeState {
       MaterialPageRoute(
         builder: (_) => TemplateEditor(
           initial: editorInitial,
+          saved: initial,
           creating: index == null,
           reports: c.state.reports,
           onDraftChanged: (value) => c.queueEditDraft(draftKey, value),
           draftController: c,
           defaultEnd: c.state.defaults.end,
           stagePreviewFirst: c.previewsAsStageScreen,
+          // Saved from the editor, so a failure leaves the person there with
+          // the problem shown. The draft goes with the saved program.
+          onSave: (program) async {
+            await c.flushEditDrafts();
+            final ok = await c.commit((draft, at) {
+              draft.saveTemplate(
+                program,
+                replacing: index == null ? null : draft.templateIndex(initial),
+                replacedAt: at.wall,
+              );
+              draft.editDrafts.remove(draftKey);
+            });
+            return ok ? null : c.error ?? 'The program could not be saved.';
+          },
           existingNames: c.state.templates
               .asMap()
               .entries
@@ -58,20 +73,7 @@ extension ProgramEditActions on HomeState {
       ),
     );
     await c.flushEditDrafts();
-    if (result == null) return null;
-    final ok = await c.commit((draft, at) {
-      draft.saveTemplate(
-        result,
-        replacing: index == null ? null : draft.templateIndex(initial),
-        replacedAt: at.wall,
-      );
-      draft.editDrafts.remove(draftKey);
-    });
-    if (!ok) {
-      if (mounted)
-        await showError(c.error ?? 'The program could not be saved.');
-      return null;
-    }
+    // Already saved by the editor, or null when it was left without saving.
     return result;
   }
 

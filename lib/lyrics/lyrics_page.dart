@@ -571,7 +571,8 @@ class _LyricsPanelState extends State<LyricsPanel>
               bare: true,
               drag: widget.desktop,
               showNext: true,
-              maxListHeight: (space.maxHeight * .5).clamp(190.0, 460.0),
+              maxListHeight:
+                  (space.maxHeight * .5).clamp(190.0, 460.0) - planAddRowHeight,
             ),
             const SizedBox(height: 20),
             _slidesHeader(),

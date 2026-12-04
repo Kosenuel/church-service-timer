@@ -1468,6 +1468,56 @@ A filled slot's menu has **Change song…** and **Empty this slot** (with
 Undo). A Library item deleted from a filled slot leaves it empty, not
 gone.
 
+### Adding from the Library
+
+**Add from the Library** (`plan-add`, `_AddFromLibrary` in
+`lib/lyrics/plan_panel.dart`) is a full-width button under the rows, and under the
+buttons of an empty plan. It opens the same chooser a slot uses
+(`_ChooseDialog`, `showAddFromLibraryDialog` in `plan_templates_ui.dart`) with
+no slot: every kind, not archived, expired or not yet due, last used first, a
+search box (title, credit and words) and a row of kinds narrowing the list
+(`plan-add-kind-song`, `-scripture`, `-announcement`, `-sermon`, `-picture`,
+`-all`; only kinds the Library holds are offered; one row that scrolls
+sideways on a phone). A row for something already in the plan reads "In the
+plan" and is off; otherwise it reads **Add**, and choosing it closes the box
+and adds it at the end through `TodaysPlan.addLibraryWithUndo`, with "Added
+“X” to today’s plan." and Undo. Enter in the search box takes the first row
+that can be added.
+
+A full plan (`planLimit`, 40) lets go of its first entry already shown, else
+its first (`TodaysPlan.letGo`), as it always has. The box says so before the
+choice ("Today’s plan holds 40 things. Adding one lets go of “X”."), the
+message after says so too, and Undo (`addLibraryWithUndo`'s `undo`) takes the
+addition back and puts that entry back where it was. On a short window (a
+phone sideways) the box leaves out its explanation, and at large text on one
+the kinds as well. The wide page takes `planAddRowHeight` off the box the rows
+scroll in, so the slides under the plan stay where they were.
+
+### Starting with empty slots
+
+Starting the service from Live (`startFirst` in `lib/live/live_actions.dart`:
+the **Start first segment** button on every layout, and the same command in
+Commands) asks first when Today's plan has empty slots
+(`confirmEmptySlots`, key `empty-slots`), after the question about starting
+before a scheduled time. The title counts them ("1 slot is still empty", "4
+slots are still empty"), the text names up to three and then "and N more"
+(`emptySlotsList`): “Opening song”, “Worship song 1” and “Sermon” have nothing
+chosen yet. Empty slots are skipped on the screens. **Start anyway** starts
+and remembers that for this service (`TodaysPlan.startedAnyway`, by the
+session's id, kept in memory only), so an **Undo start** and a second start do
+not ask again; another service asks again. **Fill them first** goes to the Slides
+page and, through `PlanFocus`, scrolls to the first empty slot's **Choose**
+button and puts the keyboard on it. Closing the box (Escape, a tap outside)
+does nothing. **Fill them first** has the keyboard to begin with, so Enter
+never answers **Start anyway**. On a phone the two buttons are stacked.
+
+No plan, or no empty slot, asks nothing. Nothing starts a service by itself: a
+start time (`startsAtWall`) only drives the pre-service countdown, a paired
+phone cannot start (`PairedCommandBridge` has no start), and the Quick timer,
+the test service and practice have no plan. So there is no automatic start to
+leave unblocked; if one is ever added it must not call `confirmEmptySlots`,
+and should say what `slotsToWarnAbout` returns in a note instead.
+
 ### Stage notes and the live note
 
 **Stage note…** in a row's menu: a line for the whole item and one per
@@ -2154,11 +2204,12 @@ Phase 2 (not this branch):
 
 ## The Save button and the Library tabs (0.41)
 
-### The Save button (`lib/lyrics/editor_save.dart`)
+### The Save button (`lib/shared/editor_save.dart`)
 
-The song, slide (sermon and announcement) and picture or video editors share
-one top-bar button, `EditorSaveButton`, and one page wrapper,
-`EditorSavePage`; none draws its own. The button is a normal-height pill
+The song, slide (sermon and announcement) and picture or video editors, and
+the four pages outside Slides described under "The same Save elsewhere"
+below, share one top-bar button, `EditorSaveButton`, one top bar,
+`editorAppBar`, and one page wrapper, `EditorSavePage`; none draws its own. The button is a normal-height pill
 level with Undo and the menu (a pill in Flat; in a finish it takes that
 finish's own button shape, from the filled-button theme). While nothing has
 changed it is outlined, cannot be pressed, and a muted "Saved" stands to its
@@ -2184,6 +2235,57 @@ missing) stays in the editor with the problem shown. The song editor had no
 such question before; the slide and picture editors asked only Keep editing
 or Leave. The song editor's second Save at the foot of its form is gone: the
 bar is always in view.
+
+### The same Save elsewhere
+
+The program editor (`lib/programs/template_editor.dart`), the automatic
+warning editor (`lib/settings/warning_editor.dart`), Church profile
+(`lib/settings/church_profile_page.dart`) and the Appearance page
+(`AppearancePage` in `lib/settings/settings_views.dart`) use the same three
+shared widgets, so the top bar is the same in every finish and on a phone: the
+back arrow, the title one line long from the same inset, the page's own
+actions (the warning's **⋮** menu with Delete), then Save 16 px from the edge.
+Each decides "changed" by comparing with what the page opened with, not by a
+flag: the program's name, group, segments and end screen (as JSON; a kept
+draft that is reopened is compared with the saved program, so it counts as
+unsaved), the warning (as JSON), the church name, logo and banner, and the
+theme and appearance settings. A new program counts as unsaved once anything
+differs from an empty one; a new warning is unsaved from the start when its
+time is free (it is valid as it is).
+
+Saving never closes the page before it worked. The program editor and the
+warning editor are given an `onSave` by their caller (the program's commit,
+`saveWarningsWithUndo`) that says whether it worked; on failure the page stays,
+with the reason shown (under the form, and in a message) and the same Save
+works again once the cause is gone. Church profile and Appearance commit
+themselves and show the reason above the form. Validation problems (a program
+name already used, a warning time another warning has, text that does not fit)
+stay in the page the same way.
+
+The leave question says it in the page's own words (`question` and
+`discardNote` on `EditorSavePage`; the defaults are the Slides editors', "the
+Library and the screens stay as they were"): "Save the changes to this
+program?", "...to this warning?", "...to this church profile?", "...to the
+appearance?", each with what Discard means for that page.
+
+Discard in the program editor also drops the draft the app was keeping
+(`onDiscard` on `EditorSavePage`); the draft is also dropped as soon as the
+page equals the saved program again. The program editor shows "draft saved"
+beside its running length while there are changes. Appearance previews changes
+live; Discard, like Back, puts the app back as it was.
+
+The warning editor became a page (a box on a computer before; the phone had a
+full-screen box): two columns from 980 wide, one below, on a panel of the
+finish. Its Delete is in the menu beside Save, as in the picture editor.
+
+Left as they were, on purpose: the upcoming segments of a running service (the
+program editor's `upcomingOnly` form, a dialog on a computer) keeps its bottom
+**Review rundown changes** button, because it opens a second question before
+anything is applied; the segment editor, the end screen, text composer, scene
+name, look name and quick-message boxes are dialogs with their own Save/Cancel
+row; the quick-message preset page keeps its **Save preset** because the same
+composer sends messages and has Test; Segment library, Program details and
+Service reports are not edit-then-save pages.
 
 ### The Library tabs (`lib/lyrics/library_tabs.dart`)
 
