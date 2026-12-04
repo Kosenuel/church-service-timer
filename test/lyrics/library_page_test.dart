@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
@@ -14,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show settle;
+import '../support/look_edit.dart';
 
 // Managing the Slides Library on the page: sort, tags, archived and expired
 // items, ticking rows and changing them together with Undo, the keys, song
@@ -171,7 +170,7 @@ Future<AppController> openLibrary(
         .savedAll([for (final i in library()) i.copyWith(updated: day(11, 1))])
         .withUsed({for (final e in used.entries) e.key: day(11, e.value)}),
   );
-  await c.lyrics.setLook(c.lyrics.look.copyWith(dim: 40));
+  await c.lyrics.setLook(c.lyrics.look.edited(dim: 40));
   if (running) {
     await c.act(
       'load',
@@ -975,104 +974,6 @@ void main() {
       final one = readLibraryFile(port.exported.values.single).items.single;
       expect(one.title, 'Great Is Thy Faithfulness');
       expect(one.order, faithfulness().order);
-    });
-
-    testWidgets('imports, asking about titles here already', (t) async {
-      final c = await openLibrary(t);
-      final port = c.port as LibraryPort;
-      final incoming = [
-        LyricItem(
-          id: 'other1',
-          kind: 'song',
-          title: 'Way Maker',
-          words: 'Their words',
-          tags: const ['worship'],
-        ),
-        LyricItem(
-          id: 'other2',
-          kind: 'song',
-          title: 'Blessed Assurance',
-          words: 'Blessed assurance',
-        ),
-      ];
-      port.file = {
-        'name': 'library.json',
-        'content': exportLibraryFile(incoming, today.millisecondsSinceEpoch),
-      };
-      await tap(t, 'lyrics-library-menu');
-      await t.tap(find.byKey(k('lyrics-library-import')));
-      await settle(t);
-      expect(find.byKey(k('library-clash')), findsOneWidget);
-      expect(find.textContaining('“Way Maker”'), findsOneWidget);
-      await golden(t, 'library-import-clash-1366');
-      // Replace: the one here takes the file's words, keeps its id and is
-      // kept as an earlier version; the new song is added.
-      await t.tap(find.byKey(k('library-clash-replace')));
-      await settle(t);
-      expect(c.state.lyrics.byId('way')!.words, 'Their words');
-      expect(c.state.lyricHistory.of('way').first.words, contains('Way maker'));
-      expect(
-        c.state.lyrics.items.where((i) => i.title == 'Blessed Assurance'),
-        hasLength(1),
-      );
-      expect(
-        find.textContaining('Imported: added 1 item, replaced 1'),
-        findsOneWidget,
-      );
-      // Undo takes the whole import back.
-      await chord(t, LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.keyZ);
-      expect(c.state.lyrics.byId('way')!.words, isNot('Their words'));
-      expect(c.state.lyrics.items, hasLength(8));
-      // Skip leaves the clash out; Keep both keeps the two.
-      await tap(t, 'lyrics-library-menu');
-      await t.tap(find.byKey(k('lyrics-library-import')));
-      await settle(t);
-      await t.tap(find.byKey(k('library-clash-skip')));
-      await settle(t);
-      expect(c.state.lyrics.items, hasLength(9));
-      await tap(t, 'lyrics-library-menu');
-      await t.tap(find.byKey(k('lyrics-library-import')));
-      await settle(t);
-      await t.tap(find.byKey(k('library-clash-both')));
-      await settle(t);
-      expect(
-        c.state.lyrics.items.where((i) => i.title == 'Way Maker'),
-        hasLength(2),
-      );
-      // A file that is not a library says so and changes nothing.
-      port.file = {
-        'name': 'x.json',
-        'content': jsonEncode({'type': 'other'}),
-      };
-      await tap(t, 'lyrics-library-menu');
-      await t.tap(find.byKey(k('lyrics-library-import')));
-      await settle(t);
-      expect(find.textContaining('not a Slides library file'), findsOneWidget);
-    });
-
-    testWidgets('the import question on a phone', (t) async {
-      final c = await openLibrary(
-        t,
-        size: const Size(360, 780),
-        desktop: false,
-      );
-      (c.port as LibraryPort).file = {
-        'name': 'library.json',
-        'content': exportLibraryFile([
-          LyricItem(id: 'o', kind: 'song', title: 'Way Maker', words: 'x'),
-          LyricItem(
-            id: 'p',
-            kind: 'song',
-            title: 'Old Rugged Cross',
-            words: 'y',
-          ),
-        ], today.millisecondsSinceEpoch),
-      };
-      await openSheet(t);
-      await tap(t, 'lyrics-library-menu');
-      await t.tap(find.byKey(k('lyrics-library-import')));
-      await settle(t);
-      await golden(t, 'library-import-clash-phone');
     });
   });
 

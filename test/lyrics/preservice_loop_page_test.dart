@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
+import '../support/look_edit.dart';
 import '../support/pictures.dart';
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show openLyrics, settle;
@@ -559,7 +560,7 @@ void main() {
             );
             await c.act('schedule', value: startTime);
             await c.lyrics.setLook(
-              c.lyrics.look.copyWith(background: 'midnight', motion: 'still'),
+              c.lyrics.look.edited(background: 'midnight', motion: 'still'),
             );
             return c;
           }))!;

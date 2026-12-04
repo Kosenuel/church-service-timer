@@ -11,6 +11,7 @@ import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show openLyrics, settle;
 import 'standby_test.dart' show logoPng;
+import '../support/look_edit.dart';
 
 // The "On the screens now" pane: state pill, slide marks, status line,
 // Next box, buttons, Panic's choice and the strip of settings.
@@ -256,7 +257,7 @@ void main() {
       final c = await page(t, show: false);
       await t.runAsync(() => c.lyrics.save(psalm()));
       await t.runAsync(
-        () => c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '1')),
+        () => c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: '1')),
       );
       c.lyrics.selectedId = 'psalm';
       c.lyrics.show('psalm', 2);
@@ -321,7 +322,7 @@ void main() {
       final c = await page(t, show: false);
       await t.runAsync(() => c.lyrics.save(psalm()));
       await t.runAsync(
-        () => c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '1')),
+        () => c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: '1')),
       );
       c.lyrics.selectedId = 'psalm';
       c.lyrics.show('psalm', 2);
@@ -832,6 +833,9 @@ void main() {
       await t.tap(find.byKey(k('lyrics-look-header')));
       await settle(t);
       expect(find.byKey(k('lyrics-look-body')), findsOneWidget);
+      // The open Look is scrolled into view: the strip may be above it.
+      await t.ensureVisible(find.byKey(k('lyrics-standby-header')));
+      await settle(t);
       await t.tap(find.byKey(k('lyrics-standby-header')));
       await settle(t);
       expect(find.byKey(k('lyrics-look-body')), findsNothing);
@@ -978,7 +982,7 @@ void main() {
       final c = await page(t, show: false);
       await t.runAsync(() => c.lyrics.save(psalm()));
       await t.runAsync(
-        () => c.lyrics.setLook(c.lyrics.look.copyWith(versesPerSlide: '1')),
+        () => c.lyrics.setLook(c.lyrics.look.edited(versesPerSlide: '1')),
       );
       c.lyrics.selectedId = 'psalm';
       c.lyrics.show('psalm', 2);

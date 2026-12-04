@@ -47,6 +47,12 @@ class FakePort extends DevicePort {
   @override
   Future<Map<String, dynamic>?> pickFile() async => null;
 
+  /// The files Import songs and files is handed: null as if none was
+  /// chosen.
+  List<PickedFile>? songFiles;
+  @override
+  Future<List<PickedFile>?> pickSongFiles() async => songFiles;
+
   /// What the picture picker hands back: null as if no file was chosen.
   Json? slidePicture;
   @override
@@ -59,6 +65,28 @@ class FakePort extends DevicePort {
   Json? slideMedia;
   @override
   Future<Json?> pickSlideMedia() async => slideMedia ?? slidePicture;
+
+  /// What the app does with files dropped on and dragged over the window,
+  /// as it hands them to the port: a test calls these as the runner would.
+  void Function(List<String> paths)? dropHandler;
+  void Function(List<String>? paths)? dragHandler;
+  @override
+  void setFileDropHandler(void Function(List<String> paths)? handler) =>
+      dropHandler = handler;
+  @override
+  void setFileDragHandler(void Function(List<String>? paths)? handler) =>
+      dragHandler = handler;
+
+  /// Files dropped on the window, by path: what reading one hands back (a
+  /// picture or a video as the picker hands it), or the [RuleError] it
+  /// is refused with. A path not here reads as nothing.
+  final Map<String, Object> dropped = {};
+  @override
+  Future<Json?> slideMediaAt(String path) async {
+    final f = dropped[path];
+    if (f is RuleError) throw f;
+    return f as Json?;
+  }
 
   /// Videos by path, read from memory as a file would be.
   final Map<String, Uint8List> videoBytes = {};

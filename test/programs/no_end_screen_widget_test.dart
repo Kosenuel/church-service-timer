@@ -81,7 +81,7 @@ void main() {
   }
 
   Future<void> save(WidgetTester t) async {
-    await t.tap(find.text('Save changes').last);
+    await t.tap(find.byKey(const ValueKey('program-editor-save')));
     await t.pumpAndSettle();
   }
 

@@ -6,6 +6,8 @@ import 'package:church_service_timer/domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
+import '../support/look_edit.dart';
+import '../support/versions.dart';
 
 // The bottom band for verse words: the look's data, the versions it marks,
 // and the cut that makes songs and Bible passages fit it. See
@@ -40,9 +42,9 @@ void main() {
   group('the look', () {
     test('is full screen by default and saves nothing about the band', () {
       const look = LyricsLook();
-      expect(look.place, 'full');
+      expect(look.songs.place, 'full');
       expect(look.usesBand, isFalse);
-      expect(look.cutMode, 'fill');
+      expect(look.songs.cutMode, 'fill');
       final json = look.toJson();
       for (final key in [
         'place',
@@ -58,7 +60,7 @@ void main() {
     });
 
     test('keeps what was chosen and reads old data as full screen', () {
-      final look = const LyricsLook().copyWith(
+      final look = const LyricsLook().edited(
         place: 'band',
         bandHeight: 'quarter',
         bandLines: 2,
@@ -69,10 +71,10 @@ void main() {
         jsonDecode(jsonEncode(look.toJson())) as Map<String, dynamic>,
       );
       expect(back.usesBand, isTrue);
-      expect(back.bandHeight, 'quarter');
-      expect(back.bandOpacity, 40);
+      expect(back.songs.bandHeight, 'quarter');
+      expect(back.songs.bandOpacity, 40);
       expect(back.bandOnGreen, isTrue);
-      expect(back.cutMode, 'fill@quarter2');
+      expect(back.songs.cutMode, 'fill@quarter2');
       // Missing or odd values are the defaults.
       final odd = LyricsLook.fromJson({
         'place': 'sideways',
@@ -82,27 +84,27 @@ void main() {
         'bandOnGreen': 'yes',
       });
       // Any whole percent from 0 to 100 is kept (the slider moves by 1%).
-      expect(LyricsLook.fromJson({'bandOpacity': 33}).bandOpacity, 33);
-      expect(odd.place, 'full');
-      expect(odd.bandHeight, 'third');
-      expect(odd.bandLines, 3);
-      expect(odd.bandOpacity, bandOpacityDefault);
+      expect(LyricsLook.fromJson({'bandOpacity': 33}).songs.bandOpacity, 33);
+      expect(odd.songs.place, 'full');
+      expect(odd.songs.bandHeight, 'third');
+      expect(odd.songs.bandLines, 3);
+      expect(odd.songs.bandOpacity, bandOpacityDefault);
       expect(odd.bandOnGreen, isFalse);
     });
 
     test('a quarter band holds two lines whatever was asked', () {
-      final look = const LyricsLook().copyWith(
+      final look = const LyricsLook().edited(
         place: 'band',
         bandHeight: 'quarter',
         bandLines: 3,
       );
-      expect(look.band.lines, 2);
-      expect(look.cutMode, 'fill@quarter2');
+      expect(look.songs.band.lines, 2);
+      expect(look.songs.cutMode, 'fill@quarter2');
       expect(BandShape.readable('quarter', 3), isFalse);
       expect(BandShape.readable('quarter', 2), isTrue);
       expect(BandShape.readable('third', 3), isTrue);
       // Asking for the third back gives three again.
-      expect(look.copyWith(bandHeight: 'third').band.lines, 3);
+      expect(look.edited(bandHeight: 'third').songs.band.lines, 3);
     });
 
     test('the sizes are the mockup\'s and never below the smallest', () {
@@ -136,7 +138,7 @@ void main() {
         lessThan(19),
       );
       // Choosing the band's details while it is not in use marks nothing.
-      await c.lyrics.setLook(c.lyrics.look.copyWith(bandOpacity: 40));
+      await c.lyrics.setLook(c.lyrics.look.edited(bandOpacity: 40));
       expect(c.state.toJson()['version'], lessThan(24));
     });
 
@@ -145,7 +147,7 @@ void main() {
       () async {
         final c = await app();
         await c.lyrics.setLook(
-          c.lyrics.look.copyWith(
+          c.lyrics.look.edited(
             place: 'band',
             bandHeight: 'quarter',
             bandOpacity: 55,
@@ -160,32 +162,34 @@ void main() {
           jsonDecode(jsonEncode(c.state.toJson())) as Map<String, dynamic>,
         );
         expect(reread.lyrics.look.usesBand, isTrue);
-        expect(reread.lyrics.look.bandHeight, 'quarter');
+        expect(reread.lyrics.look.songs.bandHeight, 'quarter');
         // An empty library still carries the look, so a restore keeps it.
         final restored = importBackup(raw, c.now);
         expect(restored.lyrics.look.usesBand, isTrue);
-        expect(restored.lyrics.look.bandOpacity, 55);
+        expect(restored.lyrics.look.songs.bandOpacity, 55);
         // Back to full screen: nothing is marked any more.
-        await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'full'));
+        await c.lyrics.setLook(c.lyrics.look.edited(place: 'full'));
         expect(c.state.toJson()['version'], lessThan(24));
       },
     );
 
     test('a version after the band is refused', () async {
       final c = await app();
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
       final json = c.state.toJson();
       expect(json['version'], 26);
       // Far past any number a version built beside this one may take.
       expect(
-        () => AppState.fromJson({...json, 'version': 1000}),
+        () => AppState.fromJson({...json, 'version': newerState}),
         throwsA(isA<RuleError>()),
       );
       final backup =
           jsonDecode(exportBackup(c.state, c.now)) as Map<String, dynamic>;
       expect(
-        () =>
-            importBackup(jsonEncode({...backup, 'schemaVersion': 1000}), c.now),
+        () => importBackup(
+          jsonEncode({...backup, 'schemaVersion': newerBackup}),
+          c.now,
+        ),
         throwsA(isA<RuleError>()),
       );
     });
@@ -194,7 +198,7 @@ void main() {
       final c = await app();
       await c.notice.setSpeed('fast');
       expect(c.state.toJson()['version'], 24);
-      await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+      await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
       expect(c.state.toJson()['version'], 26);
       expect(
         (jsonDecode(exportBackup(c.state, c.now)) as Map)['schemaVersion'],
@@ -349,9 +353,12 @@ void main() {
     });
 
     test('the same cut for the same look, and the look makes the mode', () {
-      const look = LyricsLook(place: 'band', versesPerSlide: '2');
-      expect(look.cutMode, '2@third3');
-      expect(const LyricsLook(versesPerSlide: '2').cutMode, '2');
+      final look = const LyricsLook().edited(
+        place: 'band',
+        versesPerSlide: '2',
+      );
+      expect(look.songs.cutMode, '2@third3');
+      expect(const LyricsLook().edited(versesPerSlide: '2').songs.cutMode, '2');
     });
 
     test('a quote of the band reference', () {

@@ -7,6 +7,8 @@ import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/live/desktop_live.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/library_tabs.dart';
+import 'package:church_service_timer/lyrics/media_drop.dart';
+import 'package:church_service_timer/lyrics/picture_editor.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
 import 'package:church_service_timer/lyrics/lyric_photos.dart';
@@ -266,6 +268,31 @@ class _LyricsPanelState extends State<LyricsPanel>
   /// background's.
   String? _bgGroup;
 
+  /// The tab Look and Background show while the look is different for
+  /// songs and Bible passages: the kind on the screens when they open, and
+  /// it follows what is sent; the operator can choose the other. Not saved.
+  LookKind _lookTab = LookKind.songs;
+
+  /// The look on the screens at the last build, to follow a change of it.
+  LookKind? _lookSeen;
+
+  /// The look the Look and Background sections change: the tab's, or with
+  /// the switch off the one look.
+  LookKind get _editing => c.lyrics.look.perKind ? _lookTab : LookKind.songs;
+
+  /// Shows [kind]'s tab, with the picker on its background's group.
+  void _showTab(LookKind kind) {
+    if (kind == _lookTab) return;
+    _lookTab = kind;
+    _bgGroup = null;
+  }
+
+  /// Opens Look on the tab of the look in force (the status line's tag).
+  void _openLook(LookKind kind) {
+    setState(() => _showTab(kind));
+    c.lyrics.setPaneSection('look');
+  }
+
   /// The box also searches the Bible; see scripture_search.dart.
   late final _bible = ScriptureSearchController(c);
 
@@ -427,25 +454,78 @@ class _LyricsPanelState extends State<LyricsPanel>
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _focus,
-    autofocus: true,
-    onKeyEvent: _keys,
-    child: AnimatedBuilder(
-      animation: Listenable.merge([
+  /// Whether files dropped on the page are being added now: a second drop
+  /// waits for the first.
+  bool _dropping = false;
+
+  /// Pictures and videos dropped on the page (a computer): see
+  /// [dropOnSlides]. What was added is chosen in the Library, on a tab
+  /// that shows it.
+  Future<void> _dropped(List<String> paths) async {
+    if (_dropping) {
+      showAppSnack(
+        ScaffoldMessenger.of(context),
+        appSnackBar(
+          content: const Text(
+            'Still adding the files dropped before. Drop these again in a moment.',
+          ),
+        ),
+      );
+      return;
+    }
+    _dropping = true;
+    try {
+      final added = await dropOnSlides(
+        context,
         c,
-        c.liveClock,
-        TodaysPlan.of(c),
-        LibraryBrowse.of(c),
-      ]),
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, space) => space.maxWidth >= LyricsPanel.wideWidth
-            ? _wide(space)
-            : _narrow(space),
+        paths,
+        locked: widget.locked,
+        openEditor: (pick) => openPictureEditor(context, c, pick: pick),
+      );
+      if (!mounted || added.isEmpty) return;
+      if (_kind != 'picture' && _kind != 'all') {
+        _tab.index = _tabs.indexOf('picture');
+      }
+      setState(() => c.lyrics.selectedId = added.last);
+    } finally {
+      _dropping = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _dropArea(
+    Focus(
+      focusNode: _focus,
+      autofocus: true,
+      onKeyEvent: _keys,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([
+          c,
+          c.liveClock,
+          TodaysPlan.of(c),
+          LibraryBrowse.of(c),
+        ]),
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, space) => space.maxWidth >= LyricsPanel.wideWidth
+              ? _wide(space)
+              : _narrow(space),
+        ),
       ),
     ),
   );
+
+  /// On a computer, pictures and videos dropped on the window are added to
+  /// the Library, and while files are dragged over it the page says what a
+  /// drop would do.
+  Widget _dropArea(Widget child) => widget.desktop
+      ? MediaDropArea(
+          keyPrefix: 'slides-drop',
+          busy: () => _dropping,
+          describe: (paths) => slidesDropWords(paths, locked: widget.locked),
+          onDrop: (paths) => unawaited(_dropped(paths)),
+          child: child,
+        )
+      : child;
 
   // ---- Layouts ---------------------------------------------------------------
 
@@ -521,7 +601,8 @@ class _LyricsPanelState extends State<LyricsPanel>
               bare: true,
               drag: widget.desktop,
               showNext: true,
-              maxListHeight: (space.maxHeight * .5).clamp(190.0, 460.0),
+              maxListHeight:
+                  (space.maxHeight * .5).clamp(190.0, 460.0) - planAddRowHeight,
             ),
             const SizedBox(height: 20),
             _slidesHeader(),
@@ -727,7 +808,8 @@ class _LyricsPanelState extends State<LyricsPanel>
           controller: c,
           enabled: enabled,
           onExport: () => unawaited(_actions.export()),
-          onImport: () => unawaited(_actions.import()),
+          onImport: () => unawaited(_actions.openImport()),
+          onPaste: () => unawaited(_actions.openImport(paste: true)),
         ),
         const SizedBox(height: 4),
         if (browse.selecting)
@@ -1347,7 +1429,7 @@ class _LyricsPanelState extends State<LyricsPanel>
                 ),
               ),
               Text(
-                item.summaryFor(c.lyrics.look.cutMode),
+                item.summaryFor(c.lyrics.look.cutModeFor(item)),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: colors.muted),
@@ -1572,6 +1654,15 @@ class _LyricsPanelState extends State<LyricsPanel>
         : 'No slide on the screens';
     // A video says whether its sound plays, where a slide says its place.
     final video = l.shownVideo;
+    // With a look for each kind, which one the screens use now.
+    final kind = l.lookOnScreens;
+    final tag = !l.look.perKind
+        ? null
+        : kind != null
+        ? lookKindName(kind)
+        : l.noLookOnScreens
+        ? 'No look'
+        : null;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: _short ? 2 : 4),
       child: SlidesStatusLine(
@@ -1584,6 +1675,9 @@ class _LyricsPanelState extends State<LyricsPanel>
             ? 'sound on'
             : 'no sound',
         beyond: l.beyond && !l.black,
+        look: tag,
+        lookQuiet: kind == null,
+        onLook: kind == null || !enabled ? null : () => _openLook(kind),
       ),
     );
   }
@@ -1999,6 +2093,17 @@ class _LyricsPanelState extends State<LyricsPanel>
         !second.host.open;
     final names = _targetNames();
     final open = l.paneSection;
+    // Look and Background follow what is sent: their tab turns to the kind
+    // that went up.
+    final onScreens = l.lookOnScreens;
+    if (onScreens != _lookSeen) {
+      _lookSeen = onScreens;
+      if (onScreens != null) _showTab(onScreens);
+    }
+    // The cells name the look of what is on the screens (the Songs look
+    // with nothing that has a look up).
+    final shownKind = onScreens ?? LookKind.songs;
+    final shownLook = look.of(shownKind);
     SlidesSettingCell cell(
       String id,
       String key,
@@ -2012,7 +2117,16 @@ class _LyricsPanelState extends State<LyricsPanel>
       value: value,
       open: open == id,
       valueColor: color,
-      onTap: () => l.togglePaneSection(id),
+      onTap: () {
+        // Opening Look or Background lands on the tab of what is on the
+        // screens.
+        if ((id == 'look' || id == 'background') &&
+            open != id &&
+            onScreens != null) {
+          setState(() => _showTab(onScreens));
+        }
+        l.togglePaneSection(id);
+      },
     );
     final body = switch (open) {
       'screens' => _groupsBody(muted),
@@ -2097,9 +2211,16 @@ class _LyricsPanelState extends State<LyricsPanel>
             'background',
             'lyrics-background-row',
             'Background',
-            lyricBackgroundName(look.background),
+            look.perKind
+                ? '${lookKindShort(shownKind)}: ${lyricBackgroundName(shownLook.background)}'
+                : lyricBackgroundName(shownLook.background),
           ),
-          cell('look', 'lyrics-look', 'Look', lyricLookSummary(look)),
+          cell(
+            'look',
+            'lyrics-look',
+            'Look',
+            lyricLookSummary(look, kind: shownKind),
+          ),
           cell('standby', 'lyrics-standby', 'Standby', _standbySummary()),
         ],
       ),
@@ -2721,9 +2842,11 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   /// The background picker: a chip for each group, then its pictures.
   Widget _backgrounds(TextStyle muted) {
-    final l = c.lyrics, look = l.look;
-    final custom = look.background.startsWith('custom:');
-    final group = _bgGroup ?? lyricBackgroundGroup(look.background);
+    final l = c.lyrics, look = l.look, kind = _editing, k = look.of(kind);
+    final custom = k.background.startsWith('custom:');
+    // Your picture, as a look in use names it: either kind can show it.
+    final yours = look.backgrounds.where((b) => b.startsWith('custom:'));
+    final group = _bgGroup ?? lyricBackgroundGroup(k.background);
     const groups = {
       'designs': 'Designs',
       'nature': 'Nature',
@@ -2734,6 +2857,15 @@ class _LyricsPanelState extends State<LyricsPanel>
       key: const ValueKey('lyrics-backgrounds'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (look.perKind) ...[
+          ..._kindTabs('lyrics-bg', kind),
+          Text(
+            'One for each: songs on a photo, readings on a calm design.',
+            key: const ValueKey('lyrics-bg-why'),
+            style: muted,
+          ),
+          const SizedBox(height: 10),
+        ],
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -2765,9 +2897,11 @@ class _LyricsPanelState extends State<LyricsPanel>
                 key: ValueKey('lyrics-bg-$id'),
                 id: id,
                 name: name,
-                selected: look.background == id,
+                selected: k.background == id,
                 onTap: enabled
-                    ? () => _setLook(look.copyWith(background: id))
+                    ? () => _setLook(
+                        look.withKind(kind, k.copyWith(background: id)),
+                      )
                     : null,
               ),
             );
@@ -2781,8 +2915,8 @@ class _LyricsPanelState extends State<LyricsPanel>
                     if (p.kind == group) tile('photo:${p.id}', p.title),
                 ],
                 'yours' => [
-                  if (custom && l.pictureBytes != null)
-                    tile(look.background, 'Your picture'),
+                  if (yours.isNotEmpty && l.pictureBytes != null)
+                    tile(custom ? k.background : yours.first, 'Your picture'),
                   SizedBox(
                     width: width,
                     child: AspectRatio(
@@ -2832,10 +2966,31 @@ class _LyricsPanelState extends State<LyricsPanel>
     );
   }
 
-  /// The Look row's controls: Dim, text size, alignment, motion and the
-  /// countdown in the corner, one to a line, the name on the left.
+  /// The tabs of Look and Background, Songs and Bible passages, with what
+  /// the chosen one is for under them. [kind] is the tab shown.
+  List<Widget> _kindTabs(String keyPrefix, LookKind kind) => [
+    LookKindTabs(
+      keyPrefix: keyPrefix,
+      selected: kind,
+      onScreens: c.lyrics.lookOnScreens,
+      onSelect: (k) => setState(() => _showTab(k)),
+    ),
+    const SizedBox(height: 10),
+    LookKindNote(kind: kind),
+    const SizedBox(height: 8),
+  ];
+
+  /// The Look row's controls: the switch for a look for each kind, then
+  /// Dim, text size, alignment, motion and the countdown in the corner, one
+  /// to a line, the name on the left. With the switch on, the tab's look
+  /// (where the words sit, Dim, size, Verses per slide on the Bible tab,
+  /// Align, Drop shadow), each with why it can differ, then what is the
+  /// same for both.
   Widget _lookControls(TextStyle muted) {
-    final look = c.lyrics.look;
+    final look = c.lyrics.look, split = look.perKind;
+    final kind = _editing, k = look.of(kind);
+    // A change to the tab's look (the one look with the switch off).
+    LyricsLook edit(KindLook next) => look.withKind(kind, next);
     Widget option(String name, Widget control) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Wrap(
@@ -2846,33 +3001,159 @@ class _LyricsPanelState extends State<LyricsPanel>
         children: [Text(name), control],
       ),
     );
+    // Why a setting can differ between the kinds, or is the same for both:
+    // said only with the switch on.
+    List<Widget> why(String key, String words) => [
+      if (split) Text(words, key: ValueKey('lyrics-why-$key'), style: muted),
+    ];
     // The sliders' names in one width, so their tracks line up.
     final sliderNames = PercentSlider.widthFor(context, const [
       'Band opacity',
       'Dim',
     ]);
-    final band = look.usesBand;
-    final quarter = look.band.height == 'quarter';
+    final band = k.usesBand;
+    final quarter = k.band.height == 'quarter';
+    final behindBand = option(
+      'Behind the band',
+      _chips('band-behind', look.bandOnGreen ? 'green' : 'background', const {
+        'background': 'The background',
+        'green': 'Plain green',
+      }, (v) => look.copyWith(bandOnGreen: v == 'green')),
+    );
+    const greenNote =
+        'For a video mixer: this computer\'s second screen shows only the words on plain green, with no panel, and the mixer puts the camera behind them (key out the green). Phones and web screens keep the background. The app takes no camera in itself. Turn off Shows cues and Shows notices for the group on that screen, or they are drawn over the green too.';
+    // With a look for each kind, the note says what this tab's band holds.
+    final cutNote = !split
+        ? 'Verses are cut into more, shorter slides to fit the band, so the words never get smaller than the band\'s size. Songs and Bible passages go in the band; sermon and announcement layouts and pictures stay full screen.'
+        : kind == LookKind.bible
+        ? 'Passages are cut into more, shorter slides to fit the band, so the words never get smaller than the band\'s size. A Bible passage slide of a sermon goes in the band too; its other slides stay full screen.'
+        : 'Songs are cut into more, shorter slides to fit the band, so the words never get smaller than the band\'s size. Announcements, sermon layouts and pictures stay full screen.';
+    final motion = option(
+      'Motion',
+      _segments('motion', look.motion, const {
+        'still': 'Still',
+        'gentle': 'Gentle',
+      }, (v) => look.copyWith(motion: v)),
+    );
+    final shadow = MergeSemantics(
+      child: Row(
+        children: [
+          const Expanded(child: Text('Drop shadow')),
+          Switch(
+            key: const ValueKey('lyrics-shadow-toggle'),
+            value: k.shadow,
+            onChanged: enabled
+                ? (v) => _setLook(edit(k.copyWith(shadow: v)))
+                : null,
+          ),
+        ],
+      ),
+    );
+    final shadowNote = Text(
+      [
+        k.darkInk
+            ? 'A soft shadow behind the words, so they stay readable on bright pictures. Linen has dark words and no shadow.'
+            : 'A soft shadow behind the words, so they stay readable on bright pictures.',
+        if (split)
+          'Goes with the background: needed on a bright photo, not on a dark design.',
+      ].join(' '),
+      key: const ValueKey('lyrics-shadow-note'),
+      style: muted,
+    );
+    final chip = [
+      MergeSemantics(
+        child: Row(
+          children: [
+            const Expanded(child: Text('Countdown in the corner')),
+            Switch(
+              key: const ValueKey('lyrics-chip-toggle'),
+              value: look.chip,
+              onChanged: enabled
+                  ? (v) => _setLook(look.copyWith(chip: v))
+                  : null,
+            ),
+          ],
+        ),
+      ),
+      if (look.chip || split)
+        Text(
+          [
+            if (look.chip)
+              'A small countdown stays on the slide while a service runs.',
+            if (split)
+              'It belongs to the service, not to a song or a reading, so it does not blink on and off.',
+          ].join(' '),
+          key: const ValueKey('lyrics-chip-note'),
+          style: muted,
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        MergeSemantics(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Different for songs and Bible passages',
+                      style: TextStyle(fontWeight: FontWeight.w500),
+                    ),
+                    Text(
+                      split
+                          ? 'Two looks. Choose which to change with the tabs below.'
+                          : 'One look for everything on the screens.',
+                      key: const ValueKey('lyrics-per-kind-note'),
+                      style: muted,
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                key: const ValueKey('lyrics-per-kind'),
+                value: split,
+                onChanged: enabled
+                    ? (v) {
+                        // On, it opens on the tab of what is showing.
+                        if (v) {
+                          setState(
+                            () => _showTab(
+                              c.lyrics.lookOnScreens ?? LookKind.songs,
+                            ),
+                          );
+                        }
+                        _setLook(look.withPerKind(v));
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (split) ..._kindTabs('lyrics-look', kind),
         option(
           'Where the words sit',
           _chips(
             'place',
-            look.place,
+            k.place,
             bandPlaceChoices,
-            (v) => look.copyWith(place: v),
+            (v) => edit(k.copyWith(place: v)),
           ),
+        ),
+        ...why(
+          'place',
+          'For example a reading in a bottom band for the livestream while songs fill the screen. Band height, lines and how dark go with it.',
         ),
         if (band) ...[
           option(
             'Band height',
             _segments(
               'band-height',
-              look.bandHeight,
+              k.bandHeight,
               bandHeightChoices,
-              (v) => look.copyWith(bandHeight: v),
+              (v) => edit(k.copyWith(bandHeight: v)),
             ),
           ),
           option(
@@ -2888,12 +3169,12 @@ class _LyricsPanelState extends State<LyricsPanel>
                     label: Text('$n'),
                     // A quarter band with three lines would be smaller than
                     // the smallest size.
-                    enabled: BandShape.readable(look.bandHeight, n),
+                    enabled: BandShape.readable(k.bandHeight, n),
                   ),
               ],
-              selected: {look.band.lines},
+              selected: {k.band.lines},
               onSelectionChanged: enabled
-                  ? (v) => _setLook(look.copyWith(bandLines: v.single))
+                  ? (v) => _setLook(edit(k.copyWith(bandLines: v.single)))
                   : null,
             ),
           ),
@@ -2907,25 +3188,17 @@ class _LyricsPanelState extends State<LyricsPanel>
             sliderKey: const ValueKey('lyrics-band-opacity'),
             labelWidth: sliderNames,
             name: 'Band opacity',
-            value: look.bandOpacity,
+            value: k.bandOpacity,
             shownWhenOff: look.bandOnGreen ? 100 : null,
             onSave: enabled
-                ? (v) => c.lyrics.setLook(look.copyWith(bandOpacity: v))
+                ? (v) => c.lyrics.setLook(edit(k.copyWith(bandOpacity: v)))
                 : null,
           ),
-          option(
-            'Behind the band',
-            _chips(
-              'band-behind',
-              look.bandOnGreen ? 'green' : 'background',
-              const {'background': 'The background', 'green': 'Plain green'},
-              (v) => look.copyWith(bandOnGreen: v == 'green'),
-            ),
-          ),
+          // Plain green is how the mixer is wired: with a look for each
+          // kind it is with what both share.
+          if (!split) behindBand,
           Text(
-            look.bandOnGreen
-                ? 'For a video mixer: this computer\'s second screen shows only the words on plain green, with no panel, and the mixer puts the camera behind them (key out the green). Phones and web screens keep the background. The app takes no camera in itself. Turn off Shows cues and Shows notices for the group on that screen, or they are drawn over the green too.'
-                : 'Verses are cut into more, shorter slides to fit the band, so the words never get smaller than the band\'s size. Songs and Bible passages go in the band; sermon and announcement layouts and pictures stay full screen.',
+            look.bandOnGreen && !split ? greenNote : cutNote,
             key: const ValueKey('lyrics-band-note'),
             style: muted,
           ),
@@ -2935,120 +3208,125 @@ class _LyricsPanelState extends State<LyricsPanel>
           sliderKey: const ValueKey('lyrics-dim'),
           labelWidth: sliderNames,
           name: 'Dim',
-          value: look.dim,
+          value: k.dim,
           max: 90,
-          shownWhenOff: look.darkInk ? 0 : null,
+          shownWhenOff: k.darkInk ? 0 : null,
           onSave: enabled
-              ? (v) => c.lyrics.setLook(look.copyWith(dim: v))
+              ? (v) => c.lyrics.setLook(edit(k.copyWith(dim: v)))
               : null,
         ),
-        if (look.darkInk)
+        if (k.darkInk)
           Text('Linen has dark words and is never dimmed.', style: muted),
+        ...why('dim', 'Goes with the background.'),
         option(
           'Text size',
-          _segments('size', look.size, const {
+          _segments('size', k.size, const {
             's': 'S',
             'm': 'M',
             'l': 'L',
-          }, (v) => look.copyWith(size: v)),
+          }, (v) => edit(k.copyWith(size: v))),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Verses per slide'),
-              const SizedBox(height: 6),
-              Wrap(
-                key: const ValueKey('lyrics-verses-per-slide'),
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final e in versesPerSlideChoices.entries)
-                    ChoiceChip(
-                      key: ValueKey('lyrics-verses-${e.key}'),
-                      label: Text(
-                        e.key == 'fill' && look.usesBand
-                            ? 'Fill the band'
-                            : e.value,
+        ...why('size', 'Readings are longer than a verse of a hymn.'),
+        // Only Bible passages have verses: on the Bible tab, or with one
+        // look for everything where it has always been.
+        if (!split || kind == LookKind.bible)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Verses per slide'),
+                const SizedBox(height: 6),
+                Wrap(
+                  key: const ValueKey('lyrics-verses-per-slide'),
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final e in versesPerSlideChoices.entries)
+                      ChoiceChip(
+                        key: ValueKey('lyrics-verses-${e.key}'),
+                        label: Text(
+                          e.key == 'fill' && k.usesBand
+                              ? 'Fill the band'
+                              : e.value,
+                        ),
+                        selected: k.versesPerSlide == e.key,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: const StadiumBorder(),
+                        onSelected: enabled
+                            ? (_) => _setLook(
+                                edit(k.copyWith(versesPerSlide: e.key)),
+                              )
+                            : null,
                       ),
-                      selected: look.versesPerSlide == e.key,
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: const StadiumBorder(),
-                      onSelected: enabled
-                          ? (_) =>
-                                _setLook(look.copyWith(versesPerSlide: e.key))
-                          : null,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                look.usesBand
-                    ? 'For Bible passages from the King James Version. Fill the band takes as many whole verses as fit the band; a verse that does not fit is split at its commas, also with One verse, Two and Three. It never goes past the passage you asked for.'
-                    : 'For Bible passages from the King James Version. Fill the screen takes as many whole verses as read well; it never goes past the passage you asked for. Pasted text keeps its own slides.',
-                key: const ValueKey('lyrics-verses-note'),
-                style: muted,
-              ),
-            ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  k.usesBand
+                      ? 'For Bible passages from the King James Version. Fill the band takes as many whole verses as fit the band; a verse that does not fit is split at its commas, also with One verse, Two and Three. It never goes past the passage you asked for.'
+                      : 'For Bible passages from the King James Version. Fill the screen takes as many whole verses as read well; it never goes past the passage you asked for. Pasted text keeps its own slides.',
+                  key: const ValueKey('lyrics-verses-note'),
+                  style: muted,
+                ),
+                ...why('verses', 'Only Bible passages have verses.'),
+              ],
+            ),
           ),
-        ),
         option(
           'Align',
-          _segments('align', look.align, const {
+          _segments('align', k.align, const {
             'center': 'Centre',
             'left': 'Left',
-          }, (v) => look.copyWith(align: v)),
+          }, (v) => edit(k.copyWith(align: v))),
         ),
-        option(
-          'Motion',
-          _segments('motion', look.motion, const {
-            'still': 'Still',
-            'gentle': 'Gentle',
-          }, (v) => look.copyWith(motion: v)),
+        ...why(
+          'align',
+          'Long sentences read better from the left. Hymns look right centred.',
         ),
-        MergeSemantics(
-          child: Row(
-            children: [
-              const Expanded(child: Text('Drop shadow')),
-              Switch(
-                key: const ValueKey('lyrics-shadow-toggle'),
-                value: look.shadow,
-                onChanged: enabled
-                    ? (v) => _setLook(look.copyWith(shadow: v))
-                    : null,
-              ),
-            ],
+        if (!split) ...[
+          motion,
+          shadow,
+          shadowNote,
+          ...chip,
+        ] else ...[
+          shadow,
+          shadowNote,
+          // What both kinds share, below a line.
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 6),
+            child: DashedDivider(color: appColors(context).border),
           ),
-        ),
-        Text(
-          look.darkInk
-              ? 'A soft shadow behind the words, so they stay readable on bright pictures. Linen has dark words and no shadow.'
-              : 'A soft shadow behind the words, so they stay readable on bright pictures.',
-          key: const ValueKey('lyrics-shadow-note'),
-          style: muted,
-        ),
-        MergeSemantics(
-          child: Row(
-            children: [
-              const Expanded(child: Text('Countdown in the corner')),
-              Switch(
-                key: const ValueKey('lyrics-chip-toggle'),
-                value: look.chip,
-                onChanged: enabled
-                    ? (v) => _setLook(look.copyWith(chip: v))
-                    : null,
-              ),
-            ],
-          ),
-        ),
-        if (look.chip)
           Text(
-            'A small countdown stays on the slide while a service runs.',
-            style: muted,
+            'SAME FOR SONGS AND BIBLE PASSAGES',
+            key: const ValueKey('lyrics-look-shared'),
+            style: TextStyle(
+              fontSize: 11,
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w600,
+              color: appColors(context).muted,
+            ),
           ),
+          const SizedBox(height: 4),
+          motion,
+          ...why(
+            'motion',
+            'One setting keeps an older computer light, and a background that started and stopped moving between items would look like a fault.',
+          ),
+          ...chip,
+          if (look.usesBand) ...[
+            behindBand,
+            Text(
+              look.bandOnGreen
+                  ? greenNote
+                  : 'It is how the video mixer is wired, which does not change between items.',
+              key: const ValueKey('lyrics-band-green-note'),
+              style: muted,
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -3098,7 +3376,7 @@ class _LyricsPanelState extends State<LyricsPanel>
 
   Future<void> _pickPicture() async {
     try {
-      await c.lyrics.pickPicture();
+      await c.lyrics.pickPicture(_editing);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

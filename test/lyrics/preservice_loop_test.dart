@@ -7,6 +7,7 @@ import 'package:church_service_timer/web_stage/web_stage_server.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
+import '../support/versions.dart';
 
 // The pre-service loop: when it runs, the order the screens play, the
 // countdown, Start and Stop, a slide sent over it, Panic and Black, a
@@ -638,6 +639,68 @@ void main() {
     });
   });
 
+  group('a look for each kind, and crops', () {
+    /// Songs and Bible passages looking plainly different.
+    const songs = KindLook(background: 'midnight', dim: 30, size: 's');
+    const bible = KindLook(background: 'aurora', dim: 80, size: 'l');
+
+    test('its slides are drawn with the look the one resolver gives them: '
+        'the Songs look, the countdown slide too', () async {
+      final c = await open(
+        loop: mockLoop.copyWith(
+          entries: const [LoopEntry('welcome', seconds: 10)],
+        ),
+      );
+      await c.lyrics.setLook(
+        const LyricsLook(songs: songs, bible: bible, perKind: true),
+      );
+      final l = c.lyrics.loop;
+      setClock(c, clock(10, 0));
+      final f = room(c)!;
+      expect(f['title'], 'Welcome to Grace Chapel');
+      final welcome = c.state.lyrics.byId('welcome')!;
+      final look = c.lyrics.look.forSlide(
+        welcome,
+        c.lyrics.slidesOf(welcome).first,
+      );
+      expect(look, songs);
+      expect([f['bg'], f['dim'], f['size']], ['midnight', 30, 's']);
+      // The Songs look is shown on the pane's tag, as for Standby.
+      expect(c.lyrics.lookOnScreens, LookKind.songs);
+      // The countdown slide, which has no item, takes the Songs look too.
+      setClock(c, clock(10, 29));
+      expect(l.countOnly, isTrue);
+      final count = room(c)!;
+      expect(count['count'], isA<Map>());
+      expect([count['bg'], count['dim'], count['size']], ['midnight', 30, 's']);
+      expect(c.lyrics.lookOnScreens, LookKind.songs);
+    });
+
+    test('a turned picture is sent to paired and web screens as the part '
+        'that shows, and has no look on the pane', () async {
+      final turned = picture.copyWith(turn: 1);
+      final c = await open(
+        loop: mockLoop.copyWith(
+          entries: const [LoopEntry('front', seconds: 8)],
+        ),
+      );
+      await c.lyrics.save(
+        c.state.lyrics.byId('front')!.copyWith(picture: turned),
+      );
+      await c.lyrics.setLook(
+        const LyricsLook(songs: songs, bible: bible, perKind: true),
+      );
+      setClock(c, clock(10, 0));
+      final l = c.lyrics.loop;
+      expect(l.field(LyricTarget.stage)!['pic'], turned.shownJson());
+      expect(l.field(LyricTarget.web)!['pic'], turned.shownJson());
+      // This computer's second screen turns it as it draws it.
+      expect((l.field(LyricTarget.second)!['pic'] as Map)['turn'], 1);
+      expect(c.lyrics.lookOnScreens, isNull);
+      expect(c.lyrics.noLookOnScreens, isTrue);
+    });
+  });
+
   group('saved state and backups', () {
     test('marked 29 and 24 only while Before the service is A loop', () async {
       final c = await open();
@@ -668,17 +731,18 @@ void main() {
       );
     });
 
-    test('27, 28, 22 and 23 are read too; anything newer is refused', () async {
+    test('the versions of the features built beside it are read too; '
+        'anything newer is refused', () async {
       final c = await open();
       final json = c.state.toJson();
-      for (final v in [27, 28, 29]) {
+      for (final v in [27, 28, 29, 30]) {
         expect(
           AppState.fromJson({...json, 'version': v}).lyrics.loop.on,
           isTrue,
         );
       }
       final backup = jsonDecode(exportBackup(c.state, c.now)) as Json;
-      for (final v in [22, 23, 24]) {
+      for (final v in [22, 23, 24, 25]) {
         expect(
           importBackup(
             jsonEncode({...backup, 'schemaVersion': v}),
@@ -687,14 +751,15 @@ void main() {
           isTrue,
         );
       }
-      // Far past any number a branch built now could take.
       expect(
-        () => AppState.fromJson({...json, 'version': 1000}),
+        () => AppState.fromJson({...json, 'version': newerState}),
         throwsA(isA<RuleError>()),
       );
       expect(
-        () =>
-            importBackup(jsonEncode({...backup, 'schemaVersion': 1000}), c.now),
+        () => importBackup(
+          jsonEncode({...backup, 'schemaVersion': newerBackup}),
+          c.now,
+        ),
         throwsA(isA<RuleError>()),
       );
     });

@@ -605,7 +605,7 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.byKey(const ValueKey('theme-paper_ink')));
         await t.pumpAndSettle();
-        await t.tap(find.text('Save appearance'));
+        await t.tap(find.byKey(const ValueKey('appearance-save')));
         await t.pumpAndSettle();
         expect(c.state.themeId, 'paper_ink');
         expect(c.state.appearance.finish, 'brick');
@@ -745,7 +745,7 @@ void main() {
         );
         await t.pumpAndSettle();
         expect(c.appearanceSelection.value.finishStrength, 'subtle');
-        await t.tap(find.text('Save appearance'));
+        await t.tap(find.byKey(const ValueKey('appearance-save')));
         await t.pumpAndSettle();
         expect(c.state.appearance.finish, 'brick');
         expect(c.state.appearance.finishStrength, 'subtle');
@@ -823,7 +823,10 @@ void main() {
       await t.tap(find.byKey(const ValueKey('finish-denim')));
       await t.pumpAndSettle();
       expect(c.appearanceSelection.value.finish, 'denim');
-      await t.tap(find.text('Cancel'));
+      // Leaving asks, and Discard puts the app back as it was.
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('appearance-leave-discard')));
       await t.pumpAndSettle();
       expect(c.appearanceSelection.value.finish, 'flat');
     });

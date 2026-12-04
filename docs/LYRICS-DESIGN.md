@@ -308,7 +308,9 @@ the simulator all show it the same way, whatever version they run.
   **Stored songs**: every stored song, Bible passage set and announcement,
   searchable by title and words, most recently used first (then most
   recently saved).
-- `look`: the screen look: `background` (default `mountain_dusk`),
+- `look`: the screen look (since 0.41 a look for each kind: see A look
+  for songs and another for Bible passages; what follows is the one look,
+  and the Songs look with the switch on): `background` (default `mountain_dusk`),
   `dim` (0 to 90, default 70), `size` (`s`, `m`, `l`), `align`
   (`center`, `left`), `chip` (countdown in the corner, default on),
   `motion` (`gentle` or `still`), `versesPerSlide` (`fill`, `1`, `2` or
@@ -1076,7 +1078,8 @@ bar, the questions and the actions), the Library parts of
   the default) or **Name**, kept on this device (`slidesSort`); an undo
   button while there is something to undo (on a phone the message at the
   foot of the page is under the sheet); **Select** (or **Done**); and a menu
-  with **Export the library…** and **Import a library file…**.
+  with **Import songs and files…**, **Paste several songs…** and **Export the
+  library…** (see Importing songs).
 - **Pills**, one row that scrolls sideways: **Archived and expired · N**
   (only while there are some) and one per tag. Tags narrow the list and
   must all match. The mockup's switch "Show archived and expired" is this
@@ -1204,14 +1207,14 @@ Since 0.41 a set is read as a sermon (see Sets become sermons below), and
 no look), through the app's own export, as programs are exported
 (`DevicePort.exportFile`: the save window on Windows), named
 `slides-library-2026-11-30.json` (or `…-3-items.json` for ticked rows).
-**Import** picks a file with `pickFile` (as programs and backups are), reads
-every item it can (`readLibraryFile`; a newer schema, a backup or another
-file says so and changes nothing) and, when any has the same id or the same
-kind and title as one here (`libraryClashes`), asks once: **Keep both**
-(added under a new id), **Replace** (the one here takes the file's
-contents and keeps its id, so Today's plan still finds it; it is kept as an
-earlier version) or **Skip them**. Everything else is added (a new id when
-its own is taken). One Undo takes the whole import back. A library file
+**Import songs and files…** takes it (see Importing songs): the file is read
+(`readLibraryFile`; a newer schema, a backup or another file says so and
+changes nothing) and its items are checked beside everything else chosen, a
+clash being the same id or the same kind and title (`libraryClashes`), each
+with Skip, Replace (the one here takes the file's contents and keeps its id,
+so Today's plan still finds it; it is kept as an earlier version) or Keep
+both (added under a new id). Everything else is added (a new id when its own
+is taken). One Undo takes the whole import back. A library file
 chosen in Programs › Import says where it goes.
 
 ### Older versions of the app
@@ -1468,6 +1471,56 @@ A filled slot's menu has **Change song…** and **Empty this slot** (with
 Undo). A Library item deleted from a filled slot leaves it empty, not
 gone.
 
+### Adding from the Library
+
+**Add from the Library** (`plan-add`, `_AddFromLibrary` in
+`lib/lyrics/plan_panel.dart`) is a full-width button under the rows, and under the
+buttons of an empty plan. It opens the same chooser a slot uses
+(`_ChooseDialog`, `showAddFromLibraryDialog` in `plan_templates_ui.dart`) with
+no slot: every kind, not archived, expired or not yet due, last used first, a
+search box (title, credit and words) and a row of kinds narrowing the list
+(`plan-add-kind-song`, `-scripture`, `-announcement`, `-sermon`, `-picture`,
+`-all`; only kinds the Library holds are offered; one row that scrolls
+sideways on a phone). A row for something already in the plan reads "In the
+plan" and is off; otherwise it reads **Add**, and choosing it closes the box
+and adds it at the end through `TodaysPlan.addLibraryWithUndo`, with "Added
+“X” to today’s plan." and Undo. Enter in the search box takes the first row
+that can be added.
+
+A full plan (`planLimit`, 40) lets go of its first entry already shown, else
+its first (`TodaysPlan.letGo`), as it always has. The box says so before the
+choice ("Today’s plan holds 40 things. Adding one lets go of “X”."), the
+message after says so too, and Undo (`addLibraryWithUndo`'s `undo`) takes the
+addition back and puts that entry back where it was. On a short window (a
+phone sideways) the box leaves out its explanation, and at large text on one
+the kinds as well. The wide page takes `planAddRowHeight` off the box the rows
+scroll in, so the slides under the plan stay where they were.
+
+### Starting with empty slots
+
+Starting the service from Live (`startFirst` in `lib/live/live_actions.dart`:
+the **Start first segment** button on every layout, and the same command in
+Commands) asks first when Today's plan has empty slots
+(`confirmEmptySlots`, key `empty-slots`), after the question about starting
+before a scheduled time. The title counts them ("1 slot is still empty", "4
+slots are still empty"), the text names up to three and then "and N more"
+(`emptySlotsList`): “Opening song”, “Worship song 1” and “Sermon” have nothing
+chosen yet. Empty slots are skipped on the screens. **Start anyway** starts
+and remembers that for this service (`TodaysPlan.startedAnyway`, by the
+session's id, kept in memory only), so an **Undo start** and a second start do
+not ask again; another service asks again. **Fill them first** goes to the Slides
+page and, through `PlanFocus`, scrolls to the first empty slot's **Choose**
+button and puts the keyboard on it. Closing the box (Escape, a tap outside)
+does nothing. **Fill them first** has the keyboard to begin with, so Enter
+never answers **Start anyway**. On a phone the two buttons are stacked.
+
+No plan, or no empty slot, asks nothing. Nothing starts a service by itself: a
+start time (`startsAtWall`) only drives the pre-service countdown, a paired
+phone cannot start (`PairedCommandBridge` has no start), and the Quick timer,
+the test service and practice have no plan. So there is no automatic start to
+leave unblocked; if one is ever added it must not call `confirmEmptySlots`,
+and should say what `slotsToWarnAbout` returns in a note instead.
+
 ### Stage notes and the live note
 
 **Stage note…** in a row's menu: a line for the whole item and one per
@@ -1680,8 +1733,9 @@ as for 22, 17 and 3. Without pictures everything is written as before.
 
 ### Not in this
 
-Dragging a picture onto the window, cropping or rotating in the app, and
-more than one Standby picture. Video is the next section.
+More than one Standby picture. Dropping a file on the window and rotate
+and crop came after (see "Rotate and crop" and "Dropping files on the
+window" below). Video is the next section.
 
 ## Videos as slides (0.41)
 
@@ -1822,8 +1876,31 @@ The pane, under the status line ("Sunrise · Video", and "no sound" or
 soft sides · plays once** opens Fit or Fill, **Repeat** (Loop, Play once)
 and **Sound** (On, Off), each saved with the item; **Pause**/**Play**,
 **Restart**, and "0:03 of 0:24" with "0:21 left", read once a second while
-it plays. The mockup's position slider and "When it ends: Go to Standby,
-Next in plan" are not here: the owner chose the last frame.
+it plays. Between them, the position slider (below). "When it ends: Go
+to Standby, Next in plan" is not here: the owner chose the last frame.
+
+### Moving to a place
+
+The mockup's position slider sits under Pause/Play and Restart, over the
+time (`VideoTransport`; the held-value slider is `HeldSlider`, which
+`PercentSlider` is made of too). Dragged, it shows the place it is held at
+("0:12 of 0:24 · Jumps there when let go") and **nothing is sent until it
+is let go**; then `LyricsController.seekVideo` moves the host's count
+(`VideoRun.seek`: playing on from there if it was playing, still there if
+it was paused or had ended; past the end is the end, its last frame, and a
+loop goes round). The `vid` field's `at` and `t` change once, as on Pause
+and Play, and each screen that plays it seeks its own player: the second
+screen (another copy of the app) included. The arrow keys, once it has the
+keyboard (Tab; a click leaves the arrow keys to the slides), step 5
+seconds, each step sent. The knob and the time move once a second while it
+plays, as the time did: no per-frame Dart work.
+
+`StageVideoView` now puts a player moved to the end, or paused at the end,
+on its last frame (a moment before the end) and still, where before it
+would play on; and a screen that opens after the operator has paused or
+moved the video (`at` past the start) is put exactly there, even within
+the first 1.5 s. Paired phones and web screens show the first frame, as
+before.
 
 ### Backups, Library files and another device
 
@@ -1853,6 +1930,123 @@ files made box by box in the tests. A video filmed upright is turned by
 the Android player itself; on Windows, a player that reports the sides
 swapped is turned a quarter in the view, but one turned upside down is
 not.
+
+## Rotate and crop (0.41)
+
+In the picture editor of a picture of the Library (not a video), **Crop
+and rotate** above Shape on the screens: the whole picture as it is
+turned, the part that shows outlined in the accent colour with grips at
+its corners and the middles of its edges and the rest dimmed (lines of
+thirds while it is dragged); **Rotate** Left and Right, a quarter turn at
+a time; **Crop** Free, 16:9 (the shape of a screen; its tooltip says so),
+4:3 and Square; **Reset**. The box is dragged whole or by a corner or an
+edge (held to the shape when one is chosen, about the opposite corner or
+the middle of the opposite edge), stops at the picture's edges and is
+never smaller than a twentieth of the picture or 32 px
+(`pictureCropDragged`); the arrow keys move it a hundredth (Shift: a
+tenth). Choosing a shape takes the largest box of it about the crop's
+middle; turning keeps the same part of the picture in view and a chosen
+shape (`slidePictureCropTurned`). A drag is handed over when it is let
+go; the screens in the editor show it then.
+
+### Data
+
+Nothing is changed in the kept copy. `SlidePicture` has `turn` (quarter
+turns clockwise, 0 to 3) and `crop` (`[left, top, width, height]`, 0 to 1
+of the picture after its turn, to four places), each left out at its
+default; a turn or crop that is not one reads as none, and a crop outside
+the picture or too small is not a picture (the slide shows its words).
+`aspect`, `shape`, `shownWidth` and `shownHeight` are of the part that
+shows, and Fit, Fill and the point that stays in view work on it. A video
+is never turned or cropped (`LyricItem.validate`). The editor's file line
+says "1600 × 900 · cropped from 1920 × 1280 · rotated". Only the picture
+editor offers it; the Standby picture and Picture with caption are drawn
+turned and cropped if they ever are, but offer no crop yet.
+
+### On the screens
+
+**This computer's screens** (previews, cards, the simulator, host full
+screen and the second screen, which is sent `path` of the kept copy and
+`softPath` of the cropped soft copy) turn and crop as they draw:
+`SlidePictureCut` lays the whole picture out at the size it would be,
+turns it as it is laid out (`RotatedBox`) and cuts it to the box with a
+plain clip, decoded at about the size it is drawn. A fixed transform and a
+clip, never a layer: a cropped picture costs a frame no more than a whole
+one.
+
+**The copy of the part that shows** (`SlidePictureStore.makeShown`) is
+made once, when the crop is saved, as a picture added is kept: under
+`SlidePicture.shownId` (`p` and 16 hex letters of the SHA-256 of the
+picture's id, turn and crop), `<shownId>.img` (JPEG 90, PNG when the
+picture is PNG), `<shownId>-soft.img` (the soft copy of the part that
+shows: the soft sides) and `-pair.img` when it is too large for one
+pairing message. While a crop is chosen in the editor its soft copy is
+made in memory only (`softPreview`); until the copy is here a screen uses
+the whole picture's soft copy, blurred alike.
+
+**Paired phones and web screens, of any version**, are sent the picture
+as that copy (`SlidePicture.shownJson`: the copy's id and size, Fit or
+Fill as they are, no turn or crop), so they draw it as any picture and an
+older phone or page shows it exactly as a newer one. The copy is made then
+if it is not here yet (`noteShown`, then `pairCopy` and `readShown`).
+
+At each start the copies of the cropped pictures the library and its
+earlier versions show are kept, others removed with the pictures; a copy
+not here (a library restored or carried from another device) is made in
+the background, and a restore or an import makes them before the library
+comes back.
+
+### Backups, Library files and older versions
+
+A backup and a Library file carry the picture as it was added, with the
+turn and crop beside it in the item. Saved state is **version 27**, a
+backup **schema 22** and a Library file **version 6** only while a turn or
+crop is in use (`LyricsLibrary.usesCrops`: a picture of the Library, a
+Picture with caption slide or the Standby picture turned or cropped; for a
+Library file, an item that shows one). An earlier version refuses them and
+changes nothing; without a turn or crop everything is written as before.
+
+## Dropping files on the window (0.41)
+
+**On Windows**, pictures and videos dragged from Explorer onto the window:
+the runner registers an OLE drop target on the app window
+(`windows/runner/file_drop_target.cpp`, part of Windows: no plugin and
+nothing new in the installer) and tells the app on its window channel:
+`dragEntered` with the paths, `dragExited`, `filesDropped` (the same call
+the program-file drop used). Where OLE cannot be set up the window takes
+plain dropped files as before (no highlight). Android has no window to
+drop on: nothing changes there.
+
+The app hands them to the page in front (`WindowDrops`): the Slides page,
+or an open picture editor over it; with none, the program-file drop as
+before (pictures dropped on another page are told to go to the Slides
+page). `DevicePort.setFileDragHandler` and `slideMediaAt` are the port
+(a fake in tests); `slideMediaAt` reads a dropped file exactly as the file
+window's picked one is read (Windows: the same code).
+
+- **While files are over the window** the page is washed over, outlined
+  in the accent colour (amber when nothing can be taken), with a card:
+  "Drop to add 2 pictures and 1 video to the Library · 1 file is not a
+  picture or a video and will be left out", or "Only pictures and videos
+  can be added here", or "Controls are locked".
+- **One picture or video** opens its editor exactly as + Picture does
+  after the file window (the same checks, heavy-file notes and refusals;
+  nothing is added until Save).
+- **Several** are each checked and kept the same way and added at once,
+  named after their files, while a small window counts them; then one
+  message: "Added 3 pictures to the Library. 2 were not added: Notes.docx
+  is not a picture or a video; Panorama.jpg: Choose a picture no larger
+  than 30 MB." with a heavy file named ("Hall is a heavy file (2.4 MB):
+  open it to make it lighter.", "Sunrise may stutter on this computer:
+  open it to keep it or remove it."). A heavy video dropped with others is
+  added marked heavy (its row says "may stutter here") rather than asked
+  about one by one. What was added is chosen, on the Pictures tab.
+- **On a picture editor**, the first picture or video replaces its file as
+  Change picture… does (Fit or Fill and the sides kept, the crop started
+  again); any others are named as not used.
+
+Not checked on this computer: the drop itself needs Windows (an app run
+as administrator does not get drops from Explorer, as before).
 
 ## The bottom band (0.41)
 
@@ -2062,7 +2256,14 @@ shows it at once.
 
 Each step is a `lyrics` field built by `LyricsController.slideField`,
 the one path a slide put up takes (background, Dim, size, across, motion,
-shadow from the Slides look), with key `loop:<item>:<slide>`, plus:
+shadow), with key `loop:<item>:<slide>`. Its look comes from the one
+resolver, `LyricsLook.forSlide(item, slide)`, as for a slide put up: the
+loop's announcements, pictures and videos take the Songs look, and the
+countdown slide, which has no item, `forSlide(null)`, the Songs look as
+Standby. A turned or cropped picture goes to paired and web screens as the
+copy of the part that shows, as when it is put up. While the loop shows,
+the pane's look tag (`lookOnScreens`) names the look of its slide (Songs
+for the countdown slide; none for a picture or a video). Each step gets:
 
 | | Gets |
 |---|---|
@@ -2129,6 +2330,339 @@ list is kept.
 Playback of a video in the loop needs Windows or Android and is not
 checked here (as for video slides). Where in the round the loop is does
 not survive a restart (it starts its round again).
+## A look for songs and another for Bible passages (0.41)
+
+From the approved mockup (the owner accepted every recommendation in it:
+one switch and two tabs, no third tab, the first switch-on copies the look,
+the tag and the cells, the shadow per kind and motion shared). Code:
+`KindLook` and `LyricsLook` in `lib/domain/lyrics.dart`, `LyricsController`
+(what the screens are sent, `lookOnScreens`), the Look and Background
+sections in `lyrics_page.dart`, `LookKindTabs`, `LookKindNote` and `LookTag`
+in `screens_now_parts.dart`, `lyricLookSummary` in `slides_parts.dart`.
+
+### Data
+
+The look is split in two parts. **`KindLook`** is what can differ between
+songs and Bible passages: `background`, `dim`, `size`, `align`, `shadow`,
+`place`, `bandHeight`, `bandLines`, `bandOpacity` and `versesPerSlide`.
+**`LyricsLook`** holds `songs` (a `KindLook`: the one look while the switch
+is off), `bible` (a `KindLook` or null), `perKind` (the switch) and what is
+shared: `motion`, `chip`, `bandOnGreen`, `standby`, `panic`, Send to and the
+Standby picture or video.
+
+| Setting | With the switch on | Why (the help line) |
+|---|---|---|
+| Background | one for each | Songs on a photo, readings on a calm design. |
+| Where the words sit, with the band's height, lines and opacity | one for each | A reading in a bottom band for the livestream while songs fill the screen. |
+| Dim | one for each | Goes with the background. |
+| Text size | one for each | Readings are longer than a verse of a hymn. |
+| Align | one for each | Long sentences read better from the left. Hymns look right centred. |
+| Drop shadow | one for each | Goes with the background: needed on a bright photo, not on a dark design. |
+| Verses per slide | Bible tab only | Only Bible passages have verses. With the switch off it stays where it was. |
+| Motion | shared | One setting keeps an older computer light; a background that started and stopped moving between items would look like a fault. |
+| Countdown in the corner | shared | It belongs to the service, not to a song or a reading. |
+| Behind the band (plain green) | shared | It is how the video mixer is wired. |
+| Screens, Standby, Panic | shared | Not about one kind of item. Standby and Panic use the Songs look. |
+
+The Songs look's fields are saved at the top level of `look`, where the one
+look always was, so a look that never used the switch is written byte for
+byte as before and an earlier version reads it. The Bible look is saved
+under `bible` (each field left out at its default as the top level's are),
+and `perKind: true` only while the switch is on. `songs.versesPerSlide` is
+kept but not shown while the switch is on (Verses per slide is on the Bible
+tab).
+
+- **Turned on the first time** (`withPerKind(true)` with no `bible`): the
+  Bible look is a copy of the look there is, so nothing on any screen
+  changes. **Turned off**: `bible` is kept, unused, and comes back when the
+  switch is turned on again. With the switch off every change goes to the
+  one look (`withKind` writes `songs`).
+- A missing or odd `bible` field reads as the default `KindLook`; `perKind`
+  with no `bible` (written by hand) reads as a copy of the Songs look;
+  anything but `true` is off. Saved state and backups from before it load
+  with the switch off and their one look, unchanged.
+
+### One resolver
+
+Nothing draws or cuts with `songs` or `bible` directly. Two functions decide:
+
+- **`LyricsLook.forSlide(item, slide)`**, the look a slide is drawn with
+  (`kindOf`): an item of kind `scripture` (looked up, pasted, saved, sent
+  from search or the plan) or a slide whose `kind` is `scripture` (a Bible
+  passage slide of a sermon or an announcement) takes the Bible look;
+  everything else with words takes the Songs look: songs, announcements,
+  sermon and announcement layouts (their own background and across, from
+  the slide editor, still win, as `LyricSlide.bg` and `align` always did),
+  and with no item at all Standby, Panic and Black. With the switch off both
+  are the one look. A slide editor slide asks `kindOfDeckSlide` (a Bible
+  passage layout is the Bible look).
+- **`LyricsLook.cutModeFor(item)`**, the key an item's slides are cut under:
+  a Bible passage, and an item made in the slide editor (whose only slides a
+  mode cuts are its Bible passage slides), take the Bible look's
+  `cutMode`; everything else the Songs look's. So a change to the Bible
+  look (Verses per slide, its band) never cuts a song again, and the
+  Songs look's band never cuts a passage. `LyricsController.setLook` keeps
+  the place of what is showing only when that item's own mode changed.
+
+Every consumer goes through them: `LyricsController.slidesOf` and
+`passageOf` (and so the cards, the marks, the status line, Go back, the
+plan's Next, moving on by itself), `field` (every screen: this computer's
+second screen, its copy on Live, host full screen, the simulator, paired
+phones and web screens), `bandField`, `nextField` (the Next box),
+`standbyField` (Standby and Panic: the Songs look), the Library rows, the
+plan's rows, the template editor's choices, earlier versions, the song
+editor's preview, and the slide editor's strip, preview, look rows and
+"As on the Slides page" background. Under Black the look is that of the
+slide Black hides, so Black is plain green only where that slide's look
+puts it in the band over green.
+
+### On the screens, and older screens
+
+**No new field.** Each `lyrics` and `standby` field carries `bg`, `dim`,
+`size`, `align`, `shadow` and `band` already worked out for the slide it
+holds, so a screen never needs to know which kind it is. **A paired phone
+or web page of an older version** draws a song in the Songs look and a
+passage in the Bible look exactly as this version does: the background,
+Dim, size, Align and shadow are the ones it is sent with each slide, and
+the band is drawn where it knows the band (0.41 with the band) or the same
+cut words full screen where it does not (as for the band alone). A version
+from before the shadow draws its old single shadow, as before. Nothing it
+shows is wrong; it only cannot change the look itself.
+
+**Changing background between a song and a passage** reuses the caching
+there is: drawn designs paint once into their own layer; photos and Your
+picture are Flutter image-cache entries, decoded once. `LyricBackground` now
+keeps the last background up while the next one's picture is read (a
+picture in the cache answers at once, so nothing is held then), instead of
+a dark frame between them; no frame decodes or draws anything new. The web
+page keeps the last four backgrounds it made (a canvas or a fetched image
+for each background and size) and puts a new picture up once it has loaded,
+the last one staying until then.
+
+**Your picture** is one file on this device. Picking it for one tab names
+it on that look, and a look of the other kind that showed Your picture is
+given the new name too, so every screen fetches the new one. Web screens are
+served it while any look in use names it. A backup puts Midnight in place of
+it in both looks, as before.
+
+### The pane
+
+- **The switch** is the first line of the Look section, with "One look for
+  everything on the screens." under it (the mockup's "as today" is left out:
+  it reads oddly once the switch has been there a while). Turning it on
+  opens the tab of what is showing.
+- **Tabs** (`LookKindTabs`): Songs and Bible passages, in Look and in
+  Background, only with the switch on; under them a note of who uses that
+  look (`LookKindNote`). A red dot (the LIVE colour, and "on the screens
+  now" to a screen reader) marks the tab of what is on the screens. Look and
+  Background **open on that tab**, and the tab follows when another kind is
+  sent; the operator can choose the other tab at any time. Which tab is
+  shown is not saved. A name that does not fit goes on two lines.
+- **Look with the switch on**: the tab's Where the words sit (with the
+  band's controls), Dim, Text size, Verses per slide (Bible tab only), Align
+  and Drop shadow, each with its help line; then, under a dashed line, **Same
+  for songs and Bible passages**: Motion, Countdown in the corner and, while
+  a look uses the band, Behind the band. With the switch off the section is
+  exactly as before plus the switch's line.
+- **Background with the switch on**: the tabs and the note, the help line,
+  then the picker as before for that tab's look. Your picture's tile is
+  shown on either tab while a look uses it. With the switch off there is no
+  new line (the mockup's "Turn on … in Look" line is left out, so the
+  section is unchanged for a church that does not use the switch).
+- **The tag** (`LookTag`) on the status line, only with the switch on:
+  gold **Songs look** or **Bible look** for what is on the screens (a slide,
+  or a standby screen with words, which is the Songs look); a tap opens Look
+  on that tab. A picture or a video shows a quiet **No look**, which does
+  nothing (the mockup drew it gold; quiet says it is not a look you can
+  open). Black, the countdown, the clock and nothing up show no tag.
+- **The cells**: with the switch on, Background says "Songs: Mountain dusk"
+  or "Bible: Midnight" and Look "Songs: Dim 40% · …" or "Bible: Bottom band
+  · …", for what is on the screens (the Songs look when that has no look).
+  The Look summary leaves Verses per slide out of the Songs look's.
+- Not done from the mockup: the "· Songs look" / "· Bible look" words on
+  the rows of Today's plan (that part of the page is being changed
+  elsewhere), and a line in the Standby section (it says so in the Songs
+  tab's note instead).
+
+### Saved looks and scenes
+
+**Saved looks** (Appearance, backup schema 11) are the app's own look:
+layout, theme, finish and density. **Scenes** are what each group of
+screens shows. Neither holds a slide look, so neither changes: a saved look
+or a scene never turns the switch on or off or changes a slide look, and
+every saved look and scene saved before loads as it did.
+
+### Older versions of the app
+
+Saved state is **version 28** and a backup **schema 23** only while the
+switch is on (`LyricsLook.usesPerKind`); a backup then carries `lyrics`
+even with an empty library, so a restore does not lose the Bible look. This
+version also reads **27** and **22** (another feature's numbers, built
+alongside); the accepted numbers are `readableStateVersions` and
+`backupSchemaVersions`, and the tests refuse one past the newest of them.
+An earlier version refuses state or a backup marked 28 or 23 and changes
+nothing. With the switch off nothing is marked: the Bible look kept under
+`bible` is ignored by an earlier version, which loses it if it saves the
+state again (the switch was off, so nothing on the screens changes).
+Library files carry no look and are unchanged.
+## Importing songs
+
+One way in for every kind of file, checked before anything is added. Code:
+`lib/domain/song_import*.dart` (plain Dart: the readers, the detector and
+the check), `lib/lyrics/song_import_page.dart` (the three steps),
+`LibraryActions.openImport` in `lib/lyrics/library_list.dart`, and
+`DevicePort.pickSongFiles`. Mockup: the approved Song import mockup.
+
+### Where it starts
+
+The Library's menu has **Import songs and files…**, **Paste several
+songs…** and **Export the library…** (the old **Import a library file…** is
+the first of these). The song editor keeps **Open a text file** for one
+song. The page has the steps **Choose**, **Check** and **Done**.
+
+### Choosing
+
+`DevicePort.pickSongFiles` gives a list of `PickedFile` (name and bytes, at
+most 16 MiB and one more, so a file that is too big is known to be). On a PC
+it is the Open window with several files (`FileDialogs.openMany`, the song
+endings first and every file under All files); on Android the document
+picker with `EXTRA_ALLOW_MULTIPLE` (request 51, modelled on `pickText`). The
+files are read one at a time with a frame between them. Nothing is fetched
+from the internet.
+
+### Telling what a file is (`readSongFile`)
+
+By looking inside, never by its ending alone, in this order: the first bytes
+(PDF, ZIP with `word/` or `ppt/`, old Office, SQLite, pictures), then the
+text (UTF-8 with or without a mark, UTF-16 with a mark or plainly by its
+zero bytes, otherwise Windows-1252; a NUL or many control characters is not
+text), then the start of the text: `{` and JSON is a Library file (or says
+what else it is: a backup, a newer version), `<` is XML (OpenLyrics when it
+is a `song` with `properties` or `verse`s, OpenSong when its `lyrics` is
+text, ProPresenter 6 and the rest said plainly; malformed XML is "could not
+be read, it stops at line N"), `[File]` or `[S A…]` is a SongSelect .usr,
+directives in braces (or chords in brackets in a file named .cho, .chordpro,
+.chopro, .crd or .pro) is ChordPro, anything else is plain text (SongSelect
+text when it ends with the CCLI lines). A file over 2 MB (16 MB for a Library
+file, which carries pictures) is refused in plain words, unread. Nothing
+throws: a file that cannot be read is an `ImportProblem` with what it is and
+the one step that fixes it (Word, PDF, PowerPoint, ProPresenter 6 and 7,
+EasyWorship, pictures, archives, Rich Text).
+
+### The formats (what each reader takes, and from where)
+
+- **Plain text** (`song_import_plain.dart`). Songs divided by a line of three
+  or more dashes, and after a SongSelect licence line. The first line is the
+  title, unless the file opens with a heading or its first line runs straight
+  into the words with no blank line, when the file's name is the title (and
+  it says so). Sections are `splitSongSections`: blank lines, headings, a
+  repeated part plays again. A pasted song's first line is always its title.
+  Chords are taken out and counted (`stripPlainChords`): a line of chords above
+  the words (every piece a chord symbol, bar line, slash, N.C. or x2, so "Add",
+  "Bad", "Egg" and "Am I…" stay), and `[G]`-style chords inside a line (not
+  `[Chorus]`). A line of one piece ("A", "Am") goes only when the song has
+  other lines of chords and the next line with words on it is not chords.
+- **SongSelect lyrics text.** The layout is the one OpenLP's importer
+  documents, newer and older: the title, the parts, then a block with the
+  writers, `CCLI Song # n`, the copyright (a line with © or Public Domain),
+  "For use solely with the SongSelect Terms of Use", and `CCLI License # n`.
+  The block is the song's details, never words; the licence number there is
+  the sender's, and is not kept.
+- **SongSelect .usr** (`song_import_usr.dart`; also .bin). `[S A<number>]`,
+  `Title=`, `Author=` (`|` between writers, "Last, First"), `Copyright=`,
+  `Fields=` (the parts, divided by `/t`) and `Words=` (the same parts, `/n` a
+  new line); a first line in brackets such as "(PRE-CHORUS)" names the part.
+- **OpenLyrics** (`song_import_xml.dart`). Root `song` (any namespace; the
+  official one is `http://openlyrics.info/namespace/2009/song`), `properties`
+  with `titles/title`, `authors/author`, `copyright`, `ccliNo`, `verseOrder`;
+  `lyrics/verse[@name]` with `lines`, `<br/>` for a new line (0.8; older
+  files have `line` elements). `chord` elements are dropped and counted
+  (0.9's wrap words: the words are kept), `comment` is not words. v1 is Verse
+  1, c Chorus, b Bridge, p Pre-chorus, e Ending, i Intro, o Other; v1a and
+  v1b are one section; a verse repeated in another language is left out.
+- **ChordPro** (`song_import_chordpro.dart`). `{title}`/`{t}`, `{artist}`,
+  `{composer}`, `{lyricist}`, `{copyright}`, `{ccli}`, `{meta: …}`,
+  `{start_of_verse|chorus|bridge}` and `{sov|soc|sob}` with their ends,
+  `{comment}`/`{c}` as a section mark (alone, it plays that part again),
+  `{start_of_tab}` skipped, `{new_song}` a second song, `#` comments;
+  chords in `[brackets]` are taken out and counted. `{ccli}` is not in the
+  ChordPro directive list (it is read as a custom directive, as OpenLP's and
+  OnSong's readers do), and `{meta: ccli …}` is read too.
+- **OpenSong** (`song_import_xml.dart`). Root `song` with `title`, `author`,
+  `copyright`, `ccli`, `presentation` (the order, "V1 C V2 C") and `lyrics`
+  text: a line beginning with a space is words, `[V1]`, `[C]`, `[B]`, `[P]`,
+  `[T]` mark parts, `.` begins a line of chords (counted, dropped), `;` a
+  comment, `|` a line break inside a line, `||` a new slide, `_` is drawn out
+  and removed, and a digit at the start of a line puts it in that verse.
+- **This app's Library file.** `readLibraryFile` as before, now through the
+  same check; its service templates and pictures come with its items.
+
+### The check (`SongImportPlan`)
+
+Each song is an `ImportEntry`: the item as it would be saved, notes (a tick
+for what was done, plain for what to know), and the song in the Library with
+the same title (the same id, for a Library file). Same words (the letters of
+each distinct slide, so capitals, punctuation, section names and repeats do
+not matter) choose **Skip**; different words choose **Keep both**. Unticking
+a song here already skips it; ticking it again keeps both. **Replace** keeps
+the song's id (Today's plan finds it), takes the file's words and details, and
+unites the tags; the old words are kept as an earlier version by
+`LyricsController.changeLibrary`. Every song added or replaced is given the
+tag (**imported**; empty for none; a word or two, at most 24 letters), up to
+12 tags. The same song twice among the files is added once; the other is a row under
+**Left out** ("The same song is in this import twice: only one is added", with
+its file name), counted in the summary and on Done. A song too
+long for the Library, or a file over a limit, is a problem row, not a crash.
+Adding is one `changeLibrary` with one `LibraryUndo`, so Undo, Ctrl+Z and the
+Library's Undo button all take the whole import back; the Library is
+checked against its 2,000 items before Add is allowed.
+
+### Two fields on a song
+
+`LyricItem.ccli` (digits, at most 12) and `copyright` (one line, at most 200
+characters), both optional, left out of the saved item while empty, kept in
+the song editor beside Written by, searched, and carried by Library files
+and backups. The church's own licence number and the switch are in
+`AppState` (`ccliLicence`, `showCopyright`), set in Settings › Church
+profile, left out while at their defaults.
+
+### The copyright line on the screens
+
+With the switch on, the first slide of a song (not a later slide, a verse
+past a passage, Black or a song with none of its own details) has a
+`credit` in the picture's `lyrics` field: writers, copyright, `CCLI Song #
+…`, `CCLI Licence # …` (the licence only beside a song's own details),
+joined with " · "; a longer one has its copyright, then its writers, shortened
+with "…" so the numbers stay whole (`copyrightLine`). Every screen draws it
+the same way: type 1.6% of the 16:9 width and never under 11 pixels (on a
+screen 320 pixels or more wide), at most two lines (three under 600 pixels),
+along the bottom, centred as the slide is, with a margin of 1.2% of that
+width. `LyricStage` draws it for the second screen, paired phones and
+tablets, full screen, the panel's preview and the simulator; `lyrCredit` on
+the web page does the same. Clear of everything else: the words keep clear of
+it (their room is shorter by what it needs beyond the margin they leave
+anyway), it sits above the scrolling notice and a cue at the bottom (those
+shrink the stage as they do for every slide), and above the bottom band
+(`bandLift` plus the band's height). It is not drawn over plain green, which
+a mixer keys away. A paired phone or web page of an older version ignores the
+field and shows the slide as before.
+
+### Older versions of the app
+
+Saved state is **version 30**, a backup **schema 25** and a Library file
+**version 8** only while a song has a CCLI number or a copyright, the church
+has a licence number or the switch is on; otherwise everything is written as
+before. 27 to 29 (state), 22 to 24 (backup) and 6 and 7 (Library file) are
+the numbers built beside it on other branches and are read as well. An
+earlier version refuses a newer one and changes nothing; this one refuses
+31, 26 and 9. A restore of a backup that has the licence number or the switch
+brings them back; one from before them leaves this device's as they are.
+
+### Not in this
+
+ProPresenter 7 (a closed binary format), EasyWorship's database, Word, PDF
+and PowerPoint (said plainly, with the step that works today); keeping chords; fetching anything from SongSelect or
+the internet.
 
 ## Phase split
 
@@ -2168,11 +2702,12 @@ Phase 2 (not this branch):
 
 ## The Save button and the Library tabs (0.41)
 
-### The Save button (`lib/lyrics/editor_save.dart`)
+### The Save button (`lib/shared/editor_save.dart`)
 
-The song, slide (sermon and announcement) and picture or video editors share
-one top-bar button, `EditorSaveButton`, and one page wrapper,
-`EditorSavePage`; none draws its own. The button is a normal-height pill
+The song, slide (sermon and announcement) and picture or video editors, and
+the four pages outside Slides described under "The same Save elsewhere"
+below, share one top-bar button, `EditorSaveButton`, one top bar,
+`editorAppBar`, and one page wrapper, `EditorSavePage`; none draws its own. The button is a normal-height pill
 level with Undo and the menu (a pill in Flat; in a finish it takes that
 finish's own button shape, from the filled-button theme). While nothing has
 changed it is outlined, cannot be pressed, and a muted "Saved" stands to its
@@ -2198,6 +2733,57 @@ missing) stays in the editor with the problem shown. The song editor had no
 such question before; the slide and picture editors asked only Keep editing
 or Leave. The song editor's second Save at the foot of its form is gone: the
 bar is always in view.
+
+### The same Save elsewhere
+
+The program editor (`lib/programs/template_editor.dart`), the automatic
+warning editor (`lib/settings/warning_editor.dart`), Church profile
+(`lib/settings/church_profile_page.dart`) and the Appearance page
+(`AppearancePage` in `lib/settings/settings_views.dart`) use the same three
+shared widgets, so the top bar is the same in every finish and on a phone: the
+back arrow, the title one line long from the same inset, the page's own
+actions (the warning's **⋮** menu with Delete), then Save 16 px from the edge.
+Each decides "changed" by comparing with what the page opened with, not by a
+flag: the program's name, group, segments and end screen (as JSON; a kept
+draft that is reopened is compared with the saved program, so it counts as
+unsaved), the warning (as JSON), the church name, logo and banner, and the
+theme and appearance settings. A new program counts as unsaved once anything
+differs from an empty one; a new warning is unsaved from the start when its
+time is free (it is valid as it is).
+
+Saving never closes the page before it worked. The program editor and the
+warning editor are given an `onSave` by their caller (the program's commit,
+`saveWarningsWithUndo`) that says whether it worked; on failure the page stays,
+with the reason shown (under the form, and in a message) and the same Save
+works again once the cause is gone. Church profile and Appearance commit
+themselves and show the reason above the form. Validation problems (a program
+name already used, a warning time another warning has, text that does not fit)
+stay in the page the same way.
+
+The leave question says it in the page's own words (`question` and
+`discardNote` on `EditorSavePage`; the defaults are the Slides editors', "the
+Library and the screens stay as they were"): "Save the changes to this
+program?", "...to this warning?", "...to this church profile?", "...to the
+appearance?", each with what Discard means for that page.
+
+Discard in the program editor also drops the draft the app was keeping
+(`onDiscard` on `EditorSavePage`); the draft is also dropped as soon as the
+page equals the saved program again. The program editor shows "draft saved"
+beside its running length while there are changes. Appearance previews changes
+live; Discard, like Back, puts the app back as it was.
+
+The warning editor became a page (a box on a computer before; the phone had a
+full-screen box): two columns from 980 wide, one below, on a panel of the
+finish. Its Delete is in the menu beside Save, as in the picture editor.
+
+Left as they were, on purpose: the upcoming segments of a running service (the
+program editor's `upcomingOnly` form, a dialog on a computer) keeps its bottom
+**Review rundown changes** button, because it opens a second question before
+anything is applied; the segment editor, the end screen, text composer, scene
+name, look name and quick-message boxes are dialogs with their own Save/Cancel
+row; the quick-message preset page keeps its **Save preset** because the same
+composer sends messages and has Test; Segment library, Program details and
+Service reports are not edit-then-save pages.
 
 ### The Library tabs (`lib/lyrics/library_tabs.dart`)
 

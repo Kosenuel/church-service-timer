@@ -209,7 +209,7 @@ void main() {
       await tap(t, 'Programs');
       await t.tap(find.byKey(const ValueKey('new-template')));
       await t.pumpAndSettle();
-      expect(find.text('Program editor'), findsOneWidget);
+      expect(find.text('New program'), findsOneWidget);
       expect(find.text('Youth sunday'), findsOneWidget);
       expect(find.textContaining('Warnings are shared'), findsNothing);
       await golden(t, 'program-editor');

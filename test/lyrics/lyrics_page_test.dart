@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
+import '../support/look_edit.dart';
 
 class DesktopPort extends FakePort {
   @override
@@ -97,7 +98,7 @@ Future<AppController> openLyrics(
       LyricItem(id: id, kind: 'song', title: title, words: words, by: by),
     );
   }
-  await c.lyrics.setLook(c.lyrics.look.copyWith(dim: 40));
+  await c.lyrics.setLook(c.lyrics.look.edited(dim: 40));
   if (finish != 'flat' || theme != 'royal_navy') {
     await c.commit((draft, _) {
       draft.themeId = theme;

@@ -65,6 +65,48 @@ class StageBand {
   }
 }
 
+/// The copyright line under the first slide of a song (`credit`): the
+/// writers, copyright and CCLI numbers as one line, drawn small along the
+/// bottom. Null when the field has none (a screen of an older version never
+/// shows it), or the slide is not song words.
+String? stageCredit(Json data) {
+  final c = data['credit'];
+  if (c is! String || c.trim().isEmpty || data['black'] == true) return null;
+  if (data['kind'] != 'song' || data['pic'] is Map || data['deck'] is Map) {
+    return null;
+  }
+  return c.trim();
+}
+
+/// Where and how large the copyright line is on a screen of [size]: its
+/// type (a share of the 16:9 width, never under [creditSmallest] pixels
+/// except on a small preview), the space under it and the lines it may take.
+({double font, double margin, int lines, double height}) creditGeometry(
+  Size size,
+  String text,
+  double width,
+) {
+  final u = math.min(size.width, size.height * 16 / 9);
+  final font = size.width >= 320
+      ? math.max(creditSmallest, u * creditSize)
+      : u * creditSize;
+  final margin = math.max(size.width >= 320 ? 6.0 : 2.0, u * creditMargin);
+  final lines = creditNarrow(u) ? 3 : 2;
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: lyricTextStyle(font, FontWeight.w400, Colors.white, const [], 1.3),
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: lines,
+    ellipsis: '…',
+    textScaler: TextScaler.noScaling,
+  )..layout(maxWidth: math.max(1, width));
+  final height = painter.height;
+  painter.dispose();
+  return (font: font, margin: margin, lines: lines, height: height);
+}
+
 /// The colours of a slide's words: light on the dark backgrounds, dark on
 /// Linen, and the drop shadow that keeps them readable.
 class LyricInk {
@@ -494,6 +536,7 @@ class LyricStage extends StatelessWidget {
         ? stageVid(data['vid'])
         : null;
     final band = deck == null && !whole ? StageBand.of(data) : null;
+    final credit = deck == null && !whole ? stageCredit(data) : null;
     return LayoutBuilder(
       builder: (context, space) {
         final size = space.biggest;
@@ -502,7 +545,9 @@ class LyricStage extends StatelessWidget {
           size.width,
           shadow: data['shadow'] != false,
         );
-        if (band != null) return _band(context, band, size, bg, dim, chip);
+        if (band != null) {
+          return _band(context, band, size, bg, dim, chip, credit);
+        }
         if (whole) {
           return Stack(
             key: const ValueKey('lyric-stage'),
@@ -590,10 +635,11 @@ class LyricStage extends StatelessWidget {
                           ink: ink,
                           across: '${data['align'] ?? 'center'}',
                         )
-                      : _words(size, ink),
+                      : _words(size, ink, credit),
                 ),
               ),
             ),
+            if (credit != null) _creditLine(context, credit, size, ink, 0),
             if (corner.isNotEmpty)
               DeckCorner(name: corner, size: size, ink: ink),
             if (chip != null)
@@ -620,6 +666,7 @@ class LyricStage extends StatelessWidget {
     String bg,
     num dim,
     String? chip,
+    String? credit,
   ) {
     final u = math.min(size.width, size.height * 16 / 9);
     final height = band.shape.fraction * size.height;
@@ -779,6 +826,16 @@ class LyricStage extends StatelessWidget {
             ],
           ),
         ),
+        // The copyright line sits just above the band, clear of it.
+        // (Not over plain green: the mixer keys the green away.)
+        if (credit != null && !band.green)
+          _creditLine(
+            context,
+            credit,
+            size,
+            LyricInk.of(bg, size.width, shadow: data['shadow'] != false),
+            bandLift + height,
+          ),
         if (chip != null)
           Positioned(
             right: size.width * .024,
@@ -786,6 +843,56 @@ class LyricStage extends StatelessWidget {
             child: _chip(chip, data['chipOver'] == true, size.width),
           ),
       ],
+    );
+  }
+
+  /// The copyright line, small along the bottom, [lift] up from the bottom
+  /// edge (above a band). It keeps the slide's alignment and fades with the
+  /// slide. Never smaller than [creditSmallest] on a screen this size.
+  Widget _creditLine(
+    BuildContext context,
+    String text,
+    Size size,
+    LyricInk ink,
+    double lift,
+  ) {
+    final room = lyricRoom(size);
+    final g = creditGeometry(size, text, room.width);
+    final align = data['align'] == 'left'
+        ? TextAlign.left
+        : data['align'] == 'right'
+        ? TextAlign.right
+        : TextAlign.center;
+    return Positioned(
+      left: (size.width - room.width) / 2,
+      width: room.width,
+      bottom: lift + g.margin,
+      child: FreshSwitcher(
+        duration: reduceAppMotion(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        child: KeyedSubtree(
+          key: ValueKey('credit|${data['key']}|$text'),
+          child: Opacity(
+            opacity: stale ? .4 : 1,
+            child: Text(
+              text,
+              key: const ValueKey('lyric-credit'),
+              maxLines: g.lines,
+              overflow: TextOverflow.ellipsis,
+              textAlign: align,
+              textScaler: TextScaler.noScaling,
+              style: lyricTextStyle(
+                g.font,
+                FontWeight.w400,
+                ink.detail,
+                ink.shadows,
+                1.3,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -867,19 +974,27 @@ class LyricStage extends StatelessWidget {
     );
   }
 
-  Widget _words(Size size, LyricInk ink) {
+  Widget _words(Size size, LyricInk ink, [String? credit]) {
     final blocks = lyricBlocks(data);
     if (blocks.isEmpty) return const SizedBox.expand();
     final base = lyricRoom(size);
     final padX = (size.width - base.width) / 2,
         padY = (size.height - base.height) / 2;
+    // The copyright line takes the bottom of the screen: the words keep
+    // clear of it, which only costs them size when the line is taller than
+    // the margin they leave anyway.
+    var under = 0.0;
+    if (credit != null) {
+      final g = creditGeometry(size, credit, base.width);
+      under = math.max(0.0, g.height + g.margin * 2 - padY);
+    }
     // A Bible slide often fills the height, and its first line is a long
     // one, so with the countdown chip in the corner it is set a little
     // lower, clear of the chip. (Songs and announcements keep their room.)
     final clear = data['kind'] == 'scripture' && data['chip'] is String
         ? math.max(0.0, size.width * .08 - padY)
         : 0.0;
-    final room = Size(base.width, math.max(1, base.height - clear));
+    final room = Size(base.width, math.max(1, base.height - clear - under));
     final most = lyricMostSize(size, data['size']);
     final left = data['align'] == 'left', right = data['align'] == 'right';
     final align = left
@@ -901,7 +1016,7 @@ class LyricStage extends StatelessWidget {
         ? CrossAxisAlignment.end
         : CrossAxisAlignment.center;
     return Padding(
-      padding: EdgeInsets.fromLTRB(padX, padY + clear, padX, padY),
+      padding: EdgeInsets.fromLTRB(padX, padY + clear, padX, padY + under),
       child: FittedBox(
         // Never needed when the fit is right; a last guard against any
         // overflow at all.

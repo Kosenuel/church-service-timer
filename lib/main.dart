@@ -21,6 +21,7 @@ import 'package:church_service_timer/app/platform.dart';
 import 'package:church_service_timer/windows/stage_output_app.dart';
 import 'package:church_service_timer/windows/windows_app.dart';
 import 'package:church_service_timer/windows/file_drop.dart';
+import 'package:church_service_timer/shared/window_drops.dart';
 
 import 'package:church_service_timer/settings/settings_views.dart';
 import 'package:church_service_timer/pairing/pairing_views.dart';
@@ -661,7 +662,13 @@ class HomeState extends State<Home> with WidgetsBindingObserver {
     showScreensDestination = _screensOpener;
     HardwareKeyboard.instance.addHandler(onClickerKey);
     c.port.setIncomingFileHandler(receiveIncomingFile);
-    c.port.setFileDropHandler(receiveDroppedFiles);
+    // Files dropped on the window: the page in front takes them where it
+    // can (pictures and videos on the Slides page), else a program file
+    // is imported.
+    c.port.setFileDropHandler((paths) {
+      if (!WindowDrops.drop(paths)) receiveDroppedFiles(paths);
+    });
+    c.port.setFileDragHandler(WindowDrops.drag);
     if (c.port.isDesktop) {
       _windowClose = AppLifecycleListener(onExitRequested: confirmWindowClose);
     }
@@ -731,7 +738,11 @@ class HomeState extends State<Home> with WidgetsBindingObserver {
     if (!c.ready || !mounted || paths.isEmpty) return;
     final path = droppedProgramFile(paths);
     final refusal = path == null
-        ? dropOneProgramFile
+        ? (paths.any(
+                (p) => const {'picture', 'video'}.contains(slideMediaKind(p)),
+              )
+              ? 'Pictures and videos go on the Slides page: open it, then drop them there.'
+              : dropOneProgramFile)
         : c.liveSession.active
         ? 'A service is running. End it before you import a program.'
         : controlsLocked
@@ -754,6 +765,8 @@ class HomeState extends State<Home> with WidgetsBindingObserver {
     HardwareKeyboard.instance.removeHandler(onClickerKey);
     c.port.setIncomingFileHandler(null);
     c.port.setFileDropHandler(null);
+    c.port.setFileDragHandler(null);
+    WindowDrops.drag(null);
     _windowClose?.dispose();
     c.removeListener(_followServiceCompletion);
     c.removeListener(_followMiniTimer);

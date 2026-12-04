@@ -84,7 +84,9 @@ class PreServiceLoopController {
   /// otherwise).
   List<LoopStep> get steps {
     final library = app.state.lyrics;
-    final key = (library, lyrics.look.cutMode, startsAt != null, _videoFiles);
+    // The look is in the key for how each item is cut ([LyricsLook.cutModeFor]:
+    // an announcement of slides is cut with the Bible look's mode).
+    final key = (library, lyrics.look, startsAt != null, _videoFiles);
     if (_steps != null && _stepsOf == key) return _steps!;
     _stepsOf = key;
     return _steps = stepsWith(countdowns: startsAt != null);
@@ -391,13 +393,15 @@ class PreServiceLoopController {
     if (!showing) return null;
     final s = step ?? (countOnly ? null : current);
     if (s == null || s.countdown) return _countField(target, small: small);
-    final item = app.state.lyrics.byId(s.itemId);
-    if (item == null) return null;
-    final slides = lyrics.slidesOf(item);
-    if (s.slide >= slides.length) return null;
-    final slide = slides[s.slide];
+    final shown = _slideOf(s);
+    if (shown == null) return null;
+    final (:item, :slide) = shown;
     final f = lyrics.slideField(
       target,
+      // Drawn with the look the one resolver gives it, as when it is put
+      // up: the loop's announcements, pictures and videos take the Songs
+      // look (a slide's own background and across still win).
+      kindLook: lyrics.look.forSlide(item, slide),
       key: 'loop:${s.itemId}:${s.slide}',
       kind: LyricsController.screenKind(item, slide),
       slide: slide,
@@ -407,6 +411,25 @@ class PreServiceLoopController {
     );
     if (small) f['motion'] = false;
     return f;
+  }
+
+  /// The item and slide of [s], a step of an item; null where the item is
+  /// gone or has fewer slides now.
+  ({LyricItem item, LyricSlide slide})? _slideOf(LoopStep s) {
+    final item = app.state.lyrics.byId(s.itemId);
+    if (item == null) return null;
+    final slides = lyrics.slidesOf(item);
+    if (s.slide >= slides.length) return null;
+    return (item: item, slide: slides[s.slide]);
+  }
+
+  /// The item and slide on the screens while the loop shows, for the
+  /// pane's look tag; null for the countdown slide (and while the loop
+  /// does not show).
+  ({LyricItem item, LyricSlide slide})? get shownSlide {
+    if (!showing) return null;
+    final s = countOnly ? null : current;
+    return s == null || s.countdown ? null : _slideOf(s);
   }
 
   /// The countdown slide: "The service starts in" over the time to the
@@ -421,6 +444,8 @@ class PreServiceLoopController {
     final time = soon ? '' : loopClock(left);
     final f = lyrics.slideField(
       target,
+      // No item: the Songs look, as Standby is drawn.
+      kindLook: lyrics.look.forSlide(null),
       key: 'loop:count',
       kind: 'announcement',
       slide: LyricSlide(

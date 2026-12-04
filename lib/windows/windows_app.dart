@@ -134,8 +134,9 @@ WindowsPort? startWindowsPort(List<String> arguments) {
       port.offerIncomingFile(path);
     }
   });
-  // A file dropped on the window (windows/runner/flutter_window.cpp).
-  listenForDroppedFiles(port.filesDropped);
+  // A file dragged over or dropped on the window
+  // (windows/runner/file_drop_target.cpp).
+  listenForDroppedFiles(port.filesDropped, onDrag: port.filesDragged);
   // The runner opens the window where it was last time, before Flutter
   // starts, and says so (windows/runner/main.cpp). Only if it could not is
   // the window moved from here: moving a window that is already drawing,

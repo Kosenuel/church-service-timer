@@ -22,6 +22,17 @@ String planKindName(String kind) => switch (kind) {
   _ => 'Song',
 };
 
+/// The labels of empty template slots, as a service would start without
+/// them: up to three by name, then how many more (“Opening song”,
+/// “Worship song 1”, “Sermon” and 2 more).
+String emptySlotsList(List<String> labels) {
+  final shown = [for (final l in labels.take(3)) '“$l”'];
+  final more = labels.length - shown.length;
+  if (more > 0) return '${shown.join(', ')} and $more more';
+  if (shown.length < 2) return shown.join();
+  return '${shown.sublist(0, shown.length - 1).join(', ')} and ${shown.last}';
+}
+
 /// One thing in Today's plan: a song, an announcement, a sermon or a saved
 /// Bible passage from the Library (by its id, so editing it changes it here
 /// too), a Bible passage found by search that is not in the Library, or

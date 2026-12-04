@@ -4,6 +4,7 @@ import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/slide_videos.dart';
+import 'package:church_service_timer/lyrics/song_import_page.dart';
 import 'package:church_service_timer/lyrics/plan_panel.dart';
 import 'package:church_service_timer/lyrics/todays_plan.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
@@ -238,7 +239,7 @@ class LibraryRow extends StatelessWidget {
       if (live) 'On the screens',
       // An announcement with dates says them rather than "Announcement".
       if (window.isEmpty || state != null || item.detail.isNotEmpty)
-        item.summaryFor(c.lyrics.look.cutMode),
+        item.summaryFor(c.lyrics.look.cutModeFor(item)),
       if (window.isNotEmpty && state == null) window,
       if (used != null) 'used ${libraryDayShort(used, today)}',
     ].join(' · ');
@@ -440,14 +441,16 @@ class LibraryTools extends StatelessWidget {
   final AppController controller;
   final bool enabled;
 
-  /// Export the library, or the ticked rows; import a library file.
-  final VoidCallback onExport, onImport;
+  /// Export the library, or the ticked rows; import songs and files; paste
+  /// several songs.
+  final VoidCallback onExport, onImport, onPaste;
   const LibraryTools({
     super.key,
     required this.controller,
     required this.enabled,
     required this.onExport,
     required this.onImport,
+    required this.onPaste,
   });
 
   @override
@@ -526,21 +529,31 @@ class LibraryTools extends StatelessWidget {
             ),
             PopupMenuButton<String>(
               key: const ValueKey('lyrics-library-menu'),
-              tooltip: 'Export or import the library',
+              tooltip: 'Import, paste or export songs',
               enabled: enabled,
               icon: const Icon(Icons.more_vert, size: 20),
-              onSelected: (v) => v == 'export' ? onExport() : onImport(),
+              onSelected: (v) => switch (v) {
+                'export' => onExport(),
+                'paste' => onPaste(),
+                _ => onImport(),
+              },
               itemBuilder: (_) => [
+                const PopupMenuItem(
+                  key: ValueKey('lyrics-library-import'),
+                  value: 'import',
+                  child: Text('Import songs and files…'),
+                ),
+                const PopupMenuItem(
+                  key: ValueKey('lyrics-library-paste'),
+                  value: 'paste',
+                  child: Text('Paste several songs…'),
+                ),
+                const PopupMenuDivider(),
                 PopupMenuItem(
                   key: const ValueKey('lyrics-library-export'),
                   value: 'export',
                   enabled: library.items.isNotEmpty,
                   child: const Text('Export the library…'),
-                ),
-                const PopupMenuItem(
-                  key: ValueKey('lyrics-library-import'),
-                  value: 'import',
-                  child: Text('Import a library file…'),
                 ),
               ],
             ),
@@ -1000,112 +1013,14 @@ class LibraryActions {
     }
   }
 
-  /// Picks a library file, asks what to do about titles already here, and
-  /// merges it in, with Undo.
-  Future<bool> import() async {
-    final Map<String, dynamic>? file;
-    try {
-      file = await app.port.pickFile();
-    } catch (e) {
-      _say('The file could not be opened: $e');
-      return false;
-    }
-    if (file == null || !context.mounted) return false;
-    final ({
-      List<LyricItem> items,
-      int skipped,
-      List<PlanTemplate> templates,
-      Map<String, Uint8List> pictures,
-    })
-    read;
-    try {
-      read = readLibraryFile('${file['content'] ?? ''}');
-    } on RuleError catch (e) {
-      _say(e.message);
-      return false;
-    }
-    // The pictures the file carries are kept first, so the items that show
-    // them do as soon as they are added.
-    if (read.pictures.isNotEmpty) await l.pictures.adopt(read.pictures);
-    if (!context.mounted) return false;
-    final library = app.state.lyrics;
-    final clashes = libraryClashes(library, read.items);
-    var choice = LibraryClash.keepBoth;
-    if (clashes.isNotEmpty) {
-      final picked = await showLibraryClashDialog(
-        context,
-        clashes: clashes,
-        total: read.items.length,
-      );
-      if (picked == null) return false;
-      choice = picked;
-    }
-    final ({
-      LyricsLibrary library,
-      List<String> added,
-      List<LyricItem> replaced,
-      Map<String, String> ids,
-    })
-    merged;
-    try {
-      merged = mergeLibrary(
-        library,
-        read.items,
-        choice,
-        newId: newLyricId,
-        wall: app.now.wall,
-      );
-    } on RuleError catch (e) {
-      _say(e.message);
-      return false;
-    }
-    final added = merged.added.toSet();
-    final replaced = merged.replaced;
-    final templates = importedTemplates(
-      merged.library,
-      read.templates,
-      merged.ids,
-      newId: newTemplateId,
-    );
-    if (added.isEmpty && replaced.isEmpty && templates.isEmpty) {
-      _say('Nothing new to import: every item is here already.');
-      return false;
-    }
-    final parts = [
-      if (added.isNotEmpty) 'added ${_count(added.length, 'item')}',
-      if (replaced.isNotEmpty) 'replaced ${replaced.length}',
-      if (templates.isNotEmpty)
-        'added ${_count(templates.length, 'service template')}',
-      if (read.skipped > 0) '${read.skipped} could not be read',
-    ];
-    final what = 'Imported: ${parts.join(', ')}.';
-    final newTemplates = {for (final t in templates) t.id};
-    final undo = LibraryUndo(
-      what,
-      (now) => now
-          .withoutAll(added)
-          .savedAll([
-            for (final r in replaced)
-              if (now.byId(r.id) != null) r,
-          ])
-          .withTemplates([
-            for (final t in now.templates)
-              if (!newTemplates.contains(t.id)) t,
-          ]),
-    );
-    final byId = {for (final i in merged.library.items) i.id: i};
-    final ok = await l.changeLibrary(
-      (now) => now
-          .savedAll([
-            for (final id in [...merged.added, ...replaced.map((r) => r.id)])
-              ?byId[id],
-          ])
-          .withTemplates([...now.templates, ...templates]),
-      undo: undo,
-    );
-    ok ? _say(what, undo) : _failed();
-    return ok;
-  }
+  /// Opens Import songs and files: choose files (or paste several songs),
+  /// check them, then add them as one change with Undo. Completes when the
+  /// page is closed.
+  Future<void> openImport({bool paste = false}) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SongImportPage(controller: app, paste: paste),
+    ),
+  );
 }
 
 // ---- Questions -------------------------------------------------------------------
@@ -1262,70 +1177,6 @@ class _LineDialogState extends State<_LineDialog> {
       ],
     );
   }
-}
-
-/// Asks what to do with imported items whose titles are here already:
-/// keep both, replace the ones here, or skip them.
-Future<LibraryClash?> showLibraryClashDialog(
-  BuildContext context, {
-  required List<({LyricItem incoming, LyricItem existing})> clashes,
-  required int total,
-}) {
-  final names = [for (final c in clashes.take(5)) '“${c.existing.title}”'];
-  final more = clashes.length - names.length;
-  return showDialog<LibraryClash>(
-    context: context,
-    builder: (context) {
-      final muted = TextStyle(fontSize: 13, color: appColors(context).muted);
-      return AlertDialog(
-        key: const ValueKey('library-clash'),
-        title: Text(
-          clashes.length == 1
-              ? '1 item is in the library already'
-              : '${clashes.length} items are in the library already',
-        ),
-        content: SizedBox(
-          width: 460,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'The file has ${_count(total, 'item')}. ${clashes.length == 1 ? 'This one has' : 'These have'} the same title as one here: ${names.join(', ')}${more > 0 ? ' and $more more' : ''}.',
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Keep both adds them beside the ones here. Replace puts the file’s in their place; the ones here are kept as earlier versions. Skip leaves them out. Everything else in the file is added.',
-                style: muted,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            key: const ValueKey('library-clash-cancel'),
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            key: const ValueKey('library-clash-skip'),
-            onPressed: () => Navigator.pop(context, LibraryClash.skip),
-            child: const Text('Skip them'),
-          ),
-          TextButton(
-            key: const ValueKey('library-clash-replace'),
-            onPressed: () => Navigator.pop(context, LibraryClash.replace),
-            child: const Text('Replace'),
-          ),
-          FilledButton(
-            key: const ValueKey('library-clash-both'),
-            onPressed: () => Navigator.pop(context, LibraryClash.keepBoth),
-            child: const Text('Keep both'),
-          ),
-        ],
-      );
-    },
-  );
 }
 
 /// Whether [event] is a library key the list acts on: the arrows up and

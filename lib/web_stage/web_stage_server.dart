@@ -909,6 +909,10 @@ Json webLyrics(Map l) {
         'shown': text('shown', 80),
       },
       if (l['beyond'] == true) 'beyond': true,
+      // The copyright line under the first slide of a song: writers,
+      // copyright and CCLI numbers as one line. Left out by an older host.
+      if (l['kind'] == 'song' && text('credit', 240).trim().isNotEmpty)
+        'credit': text('credit', 240).trim(),
       // The words in a band across the bottom, for verse words only. Left
       // out by an older host, and the page then draws them across the
       // screen. Never sent over green: that is for this computer's second

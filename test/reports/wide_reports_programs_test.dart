@@ -226,7 +226,7 @@ void main() {
     expect(t.widget<Text>(find.byKey(total)).data, '1 h 20 min');
     // Ordinary-size buttons, and a form that does not span the window.
     expect(
-      t.getSize(find.widgetWithText(FilledButton, 'Save changes')).width,
+      t.getSize(find.byKey(const ValueKey('program-editor-save'))).width,
       lessThan(260),
     );
     expect(

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/widget_setup.dart';
 import 'lyrics_page_test.dart' show openLyrics, settle;
 import 'slides_page_test.dart' show k, openRow;
+import '../support/look_edit.dart';
 
 // The Look section's Where the words sit and the band's controls, on the
 // Slides page: at 1366 x 768 and on an upright phone, at both text scales.
@@ -74,13 +75,13 @@ void main() {
 
   testWidgets('a quarter band offers two lines only', (t) async {
     final c = await openLyrics(t, size: const Size(1366, 1500), running: false);
-    await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+    await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
     await openRow(t, 'lyrics-look');
-    expect(c.lyrics.look.band.lines, 3);
+    expect(c.lyrics.look.songs.band.lines, 3);
     await t.tap(find.text('A quarter'));
     await settle(t);
-    expect(c.lyrics.look.bandHeight, 'quarter');
-    expect(c.lyrics.look.band.lines, 2);
+    expect(c.lyrics.look.songs.bandHeight, 'quarter');
+    expect(c.lyrics.look.songs.band.lines, 2);
     final lines = t.widget<SegmentedButton<int>>(
       find.byKey(k('lyrics-band-lines')),
     );
@@ -89,7 +90,7 @@ void main() {
     expect(find.byKey(k('lyrics-band-lines-note')), findsOneWidget);
     await t.tap(find.text('A third'));
     await settle(t);
-    expect(c.lyrics.look.band.lines, 3);
+    expect(c.lyrics.look.songs.band.lines, 3);
     expect(find.byKey(k('lyrics-band-lines-note')), findsNothing);
   });
 
@@ -97,7 +98,7 @@ void main() {
     t,
   ) async {
     final c = await openLyrics(t, size: const Size(1366, 1500), running: false);
-    await c.lyrics.setLook(c.lyrics.look.copyWith(place: 'band'));
+    await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
     await openRow(t, 'lyrics-look');
     expect(
       t.widget<Slider>(find.byKey(k('lyrics-band-opacity'))).onChanged,
@@ -117,7 +118,7 @@ void main() {
   testWidgets('the Look row says the band when it is closed', (t) async {
     final c = await openLyrics(t, size: const Size(1366, 768), running: false);
     await c.lyrics.setLook(
-      c.lyrics.look.copyWith(place: 'band', bandHeight: 'quarter'),
+      c.lyrics.look.edited(place: 'band', bandHeight: 'quarter'),
     );
     await settle(t);
     expect(find.textContaining('Bottom band · a quarter'), findsOneWidget);
@@ -134,7 +135,7 @@ void main() {
         textScale: scale,
       );
       await c.lyrics.setLook(
-        c.lyrics.look.copyWith(place: 'band', bandOpacity: 60),
+        c.lyrics.look.edited(place: 'band', bandOpacity: 60),
       );
       await openLook(t);
       await bring(t, 'lyrics-band-behind');
@@ -162,7 +163,7 @@ void main() {
         textScale: scale,
       );
       await c.lyrics.setLook(
-        c.lyrics.look.copyWith(
+        c.lyrics.look.edited(
           place: 'band',
           bandHeight: 'quarter',
           bandOnGreen: true,

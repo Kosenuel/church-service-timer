@@ -187,6 +187,12 @@ body.stale #lnote { opacity:.7; }
 #lyr .bnd .bw { flex:none; font-weight:500; line-height:1.25; overflow:hidden; }
 #lyr .bnd .bw .num { font-size:.55em; font-weight:700; color:var(--ly-accent); vertical-align:super; line-height:0; }
 #lyr.stale .bnd .in { opacity:.4; }
+#lyr .cr { position:absolute; display:none; box-sizing:border-box; overflow:hidden; text-align:center; font-family:Roboto, system-ui, "Segoe UI", sans-serif; font-weight:400; line-height:1.3; color:rgba(255,255,255,.9); text-shadow:0 .35cqw 2.1cqw rgba(0,0,0,.7), 0 .17cqw .46cqw rgba(0,0,0,.93); -webkit-box-orient:vertical; }
+#lyr.noshadow .cr, #lyr.dark .cr { text-shadow:none; }
+#lyr.dark .cr { color:#4a524c; }
+#lyr.left .cr { text-align:left; }
+#lyr.right .cr { text-align:right; }
+#lyr.stale .cr { opacity:.4; }
 #lyr .chip { position:absolute; right:2.4cqw; top:2.4cqw; background:rgba(0,0,0,.55); color:#fff; border-radius:99px; padding:.7cqw 2cqw; font-size:3cqw; font-weight:500; font-variant-numeric:tabular-nums; display:none; z-index:2; }
 #lyr .chip.over { background:#e5333a; color:#1a0000; font-weight:700; }
 #lyr.stale .words { opacity:.4; }
@@ -259,7 +265,7 @@ body.stale #app { opacity:.6; }
 <div id="notice" role="status"><b class="nt">NOTICE</b><div class="nm"><span class="nr" id="noticeRun"></span></div></div>
 <div id="lnote" role="status"><div class="lnl">FROM THE OPERATOR</div><div class="lnt" id="lnoteText"></div></div>
 <div id="cm"><div class="cmw"><div class="cmwin" id="cmWords"><div class="cml" id="cmLabel"></div><div class="cmt" id="cmText"></div><div class="cmno" id="cmNotes"></div></div></div><div class="cms" id="cmSide"><div class="cme" id="cmHead"></div><div class="cmd" id="cmTime"></div><div class="cmr" id="cmRule"></div><div class="cmn" id="cmNext"></div></div></div>
-<div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><div class="pic" id="lyrPic" style="display:none"><img class="soft" id="lyrPicSoft" alt=""><img class="main" id="lyrPicMain" alt=""></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="corner" id="lyrCorner"></div><div class="bnd" id="lyrBand"><div class="pnl" id="lyrBandPanel"></div><div class="in" id="lyrBandIn"><div class="rf" id="lyrBandRef"></div><div class="bw" id="lyrBandWords"></div></div></div><div class="chip" id="lyrChip"></div></div>
+<div id="lyr"><div class="bgl" id="lyrBg"></div><div class="fx" id="lyrFx"></div><div class="dim" id="lyrDim"></div><div class="pic" id="lyrPic" style="display:none"><img class="soft" id="lyrPicSoft" alt=""><img class="main" id="lyrPicMain" alt=""></div><img class="logo" id="lyrLogo" alt="" style="display:none"><div class="words" id="lyrWords"></div><div class="corner" id="lyrCorner"></div><div class="bnd" id="lyrBand"><div class="pnl" id="lyrBandPanel"></div><div class="in" id="lyrBandIn"><div class="rf" id="lyrBandRef"></div><div class="bw" id="lyrBandWords"></div></div></div><div class="cr" id="lyrCredit"></div><div class="chip" id="lyrChip"></div></div>
 <div id="lost" role="alert"><span class="dot"></span><span id="lostText">Connection to the host device lost · reconnecting…</span></div>
 <div id="tools"></div>
 <div id="req"><span id="reqNote"></span><button class="chip" id="reqBtn">Request</button></div>
@@ -1185,21 +1191,33 @@ function lyDraw(canvas, id) {
   else if (id === 'linen') { ctx.fillStyle = '#efe9dc'; ctx.fillRect(0, 0, w, h); const step = Math.max(3, w / 640); ctx.fillStyle = 'rgba(0,0,0,.035)'; for (let y = 0; y < h; y += step) ctx.fillRect(0, y, w, step / 3); for (let x = 0; x < w; x += step) ctx.fillRect(x, 0, step / 3, h); }
 }
 const LY_DRAWN = ['black', 'midnight', 'aurora', 'sunrise', 'mountain_dusk', 'starry_night', 'candlelight', 'ocean', 'forest_mist', 'stained_glass', 'royal_velvet', 'linen'];
+// Each background is made once for a size and kept (the last four), so going
+// from a song's background to a passage's and back draws or fetches nothing
+// again; a new picture is put up only once it is here, the last one staying
+// until then, so nothing flashes between them.
+const lyBgMade = new Map();
 function lyBackground(bg) {
   const layer = $('lyrBg'); const w = window.innerWidth, h = window.innerHeight;
   const key = bg + '|' + w + '|' + h;
   if (layer.dataset.key === key) return;
-  layer.dataset.key = key; clear(layer);
-  if (bg.startsWith('photo:') || bg.startsWith('custom:')) {
-    const img = el('img'); img.alt = '';
-    img.src = bg.startsWith('photo:') ? '/lyrics/photo?id=' + encodeURIComponent(bg.slice(6)) + '&token=' + encodeURIComponent(token) : '/lyrics/picture?name=' + encodeURIComponent(bg.slice(7)) + '&token=' + encodeURIComponent(token);
+  layer.dataset.key = key;
+  let made = lyBgMade.get(key);
+  if (made) lyBgMade.delete(key);
+  else if (bg.startsWith('photo:') || bg.startsWith('custom:')) {
+    made = el('img'); made.alt = '';
+    made.src = bg.startsWith('photo:') ? '/lyrics/photo?id=' + encodeURIComponent(bg.slice(6)) + '&token=' + encodeURIComponent(token) : '/lyrics/picture?name=' + encodeURIComponent(bg.slice(7)) + '&token=' + encodeURIComponent(token);
     // A picture the host cannot send shows Midnight.
-    img.onerror = () => { layer.dataset.key = ''; lyBackground('midnight'); };
-    layer.append(img); return;
+    made.onerror = () => { lyBgMade.delete(key); if (layer.dataset.key === key) { layer.dataset.key = ''; lyBackground('midnight'); } };
+  } else {
+    made = el('canvas'); const scale = Math.min(window.devicePixelRatio || 1, 1920 / Math.max(1, w));
+    made.width = Math.round(w * scale); made.height = Math.round(h * scale);
+    lyDraw(made, LY_DRAWN.includes(bg) ? bg : 'midnight');
   }
-  const canvas = el('canvas'); const scale = Math.min(window.devicePixelRatio || 1, 1920 / Math.max(1, w));
-  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
-  layer.append(canvas); lyDraw(canvas, LY_DRAWN.includes(bg) ? bg : 'midnight');
+  lyBgMade.set(key, made);
+  if (lyBgMade.size > 4) lyBgMade.delete(lyBgMade.keys().next().value);
+  const show = () => { if (layer.dataset.key === key && made.parentNode !== layer) { clear(layer); layer.append(made); } };
+  if (made.tagName === 'IMG' && !made.complete && layer.firstChild) { made.addEventListener('load', show, { once: true }); return; }
+  show();
 }
 function lyParticles(kind) {
   const fx = $('lyrFx'); if (fx.dataset.k === kind) return;
@@ -1247,6 +1265,7 @@ function lyBand(l, w, full, cueEdge, dark) {
   const u = Math.min(w, full * 16 / 9), op = Math.min(100, Math.max(0, Number(b.op))) / 100 || 0;
   const height = fr * full, faint = op < .5, ink = dark && faint ? '#1b2420' : '#fff';
   host.style.display = 'block'; host.style.height = height + 'px'; host.style.bottom = cueEdge === 'bottom' ? full * .2 + 'px' : '0';
+  host.dataset.top = String((cueEdge === 'bottom' ? full * .2 : 0) + height);
   const panel = $('lyrBandPanel'); panel.style.opacity = op; panel.style.display = op > 0 ? 'block' : 'none';
   const inn = $('lyrBandIn'); inn.style.left = (w - u) / 2 + 'px'; inn.style.width = u + 'px'; inn.style.padding = '0 ' + u * .025 + 'px'; inn.style.boxSizing = 'border-box'; inn.style.color = ink;
   const rf = $('lyrBandRef'); clear(rf); rf.style.width = u * .19 + 'px'; rf.style.marginRight = u * .03 + 'px'; rf.style.maxHeight = height * .9 + 'px';
@@ -1267,7 +1286,7 @@ function renderLyrics(s) {
   if (!l) { if (lyr.style.display !== 'none') { lyr.style.display = 'none'; lyr.dataset.key = ''; } return false; }
   lyr.style.display = 'block'; lyr.classList.toggle('stale', document.body.classList.contains('stale'));
   const chip = $('lyrChip');
-  if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords', 'lyrLogo', 'lyrCorner', 'lyrPic', 'lyrBand'].forEach((i) => { $(i).style.display = 'none'; }); lyr.classList.remove('whole'); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
+  if (l.black) { lyr.style.background = '#000'; ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords', 'lyrLogo', 'lyrCorner', 'lyrPic', 'lyrBand', 'lyrCredit'].forEach((i) => { $(i).style.display = 'none'; }); lyr.classList.remove('whole'); chip.style.display = 'none'; lyr.dataset.key = 'black'; return true; }
   ['lyrBg', 'lyrFx', 'lyrDim', 'lyrWords'].forEach((i) => { $(i).style.display = ''; });
   chip.style.display = l.chip ? 'block' : 'none'; chip.textContent = l.chip || ''; chip.classList.toggle('over', l.chipOver === true);
   // The layer ends above the scrolling notice; the cue band is a fifth of the
@@ -1275,7 +1294,7 @@ function renderLyrics(s) {
   const w = window.innerWidth, h = innerH(), full = window.innerHeight;
   // A cue band over the slide (see renderSlideCue): the words keep clear.
   const cueEdge = s.slideCue ? s.slideCue.position : '';
-  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.shadow, l.logo, l.logoKey, l.corner, JSON.stringify(l.deck || ''), JSON.stringify(l.pic || ''), JSON.stringify(l.band || ''), cueEdge, full, w, h].join('|');
+  const key = [l.key, l.text, l.title, l.detail, l.reference, l.passage, l.shown, l.bg, l.dim, l.size, l.align, l.motion, l.shadow, l.logo, l.logoKey, l.corner, JSON.stringify(l.deck || ''), JSON.stringify(l.pic || ''), JSON.stringify(l.band || ''), l.credit, cueEdge, full, w, h].join('|');
   if (lyr.dataset.key === key) return true;
   lyr.dataset.key = key;
   const bg = String(l.bg || 'black'), dark = bg === 'linen';
@@ -1293,6 +1312,24 @@ function renderLyrics(s) {
   corner.textContent = l.corner || ''; corner.style.display = l.corner ? 'block' : 'none';
   corner.style.left = w * .032 + 'px'; corner.style.top = basisC * .024 + 'px'; corner.style.right = w * .3 + 'px'; corner.style.fontSize = basisC * .025 + 'px';
   const padX = w * .07, padY = Math.min(w * .06, h * .1);
+  // The copyright line under the first slide of a song (small print along
+  // the bottom, as the app draws it): its type is a share of the 16:9 width,
+  // never under 11 px on a screen 320 px or more wide, two lines at most
+  // (three on a narrow screen). The words keep clear of it.
+  const cr = $('lyrCredit'), crText = typeof l.credit === 'string' && l.kind === 'song' && !l.deck && !(l.pic && l.pic.id) && l.logo !== true ? l.credit : '';
+  let crBottom = 0, crUnder = 0, crMargin = 0;
+  cr.style.display = 'none';
+  if (crText) {
+    const cu = Math.min(w, h * 16 / 9), narrow = cu < 600;
+    crMargin = Math.max(w >= 320 ? 6 : 2, cu * .012);
+    cr.textContent = crText; cr.style.display = '-webkit-box';
+    cr.style.left = padX + 'px'; cr.style.width = (w - padX * 2) + 'px';
+    cr.style.fontSize = (w >= 320 ? Math.max(11, cu * .016) : cu * .016) + 'px';
+    cr.style.webkitLineClamp = String(narrow ? 3 : 2);
+    crBottom = (cueEdge === 'bottom' ? full * .2 : 0) + crMargin;
+    crUnder = Math.max(0, cr.offsetHeight + crMargin * 2 - padY);
+    cr.style.bottom = crBottom + 'px';
+  }
   // A Bible slide is set a little lower while the countdown chip shows,
   // clear of it, as the app draws it.
   const chipClear = l.kind === 'scripture' && l.chip ? Math.max(0, w * .08 - padY) : 0;
@@ -1313,8 +1350,14 @@ function renderLyrics(s) {
   const boxed = lyPicture(l, box, w, h);
   // The words in a band across the bottom (verse words only). A page sent
   // no band draws them across the screen, as before.
-  if (lyBand(l, w, full, cueEdge, dark)) { box.style.display = 'none'; return true; }
+  if (lyBand(l, w, full, cueEdge, dark)) {
+    box.style.display = 'none';
+    // The copyright line sits just above the band.
+    if (crText) cr.style.bottom = parseFloat($('lyrBand').dataset.top || '0') + crMargin + 'px';
+    return true;
+  }
   $('lyrBand').style.display = 'none';
+  if (crText) box.style.bottom = (cueEdge === 'bottom' ? full * .2 + padY : padY) + crUnder + 'px';
   if (l.deck && l.logo !== true) { renderDeck(l, box, w, h, padY, cueEdge, boxed); return true; }
   // The pre-service loop's countdown slide: the line, the time large with
   // digits of one width, and the church's name; or Starting soon.
@@ -1351,7 +1394,7 @@ function renderLyrics(s) {
   });
   const basis = Math.min(w, h * 16 / 9);
   if (l.logo === true) lyFit(box, h * .07, Math.max(1, logoWords));
-  else lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - chipClear - (cueEdge ? full * .2 : 0));
+  else lyFit(box, basis * (l.size === 's' ? .045 : l.size === 'l' ? .064 : .054), h - padY * 2 - chipClear - crUnder - (cueEdge ? full * .2 : 0));
   return true;
 }
 // The scrolling notice, for a group that was sent one: a band across the

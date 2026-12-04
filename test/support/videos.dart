@@ -212,6 +212,7 @@ void forgetTestVideos() {
   SlideVideoFiles.kept.clear();
   SlideVideoFiles.folder = null;
   StageVideo.opener = null;
+  StageVideo.clock = () => DateTime.now().millisecondsSinceEpoch;
   StageVideo.holder.value = null;
 }
 

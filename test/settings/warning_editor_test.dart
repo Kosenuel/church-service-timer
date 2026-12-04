@@ -13,8 +13,8 @@ import '../support/fake_port.dart';
 import '../support/widget_setup.dart';
 
 /// The automatic warning editor, opened from Settings › Warnings & alerts:
-/// two columns in a wide window, one in a narrower one, and the whole
-/// screen on a phone.
+/// a page with the Save button in its top bar, two columns in a wide
+/// window and one in a narrower one.
 void main() {
   setUpAll(loadAppFonts);
   tearDown(() => desktopWording = false);
@@ -123,6 +123,25 @@ void main() {
     await frames(t);
   }
 
+  /// Whether the Save button of the open warning can be pressed.
+  bool canSaveWarning(WidgetTester t) {
+    final button = find.byKey(const ValueKey('warning-save'));
+    return switch (t.widget(button)) {
+      FilledButton(:final onPressed) => onPressed != null,
+      OutlinedButton(:final onPressed) => onPressed != null,
+      IconButton(:final onPressed) => onPressed != null,
+      final other => throw StateError('${other.runtimeType}'),
+    };
+  }
+
+  /// Opens the menu in the top bar and chooses Delete this warning.
+  Future<void> openDelete(WidgetTester t) async {
+    await t.tap(find.byKey(const ValueKey('warning-menu')));
+    await frames(t);
+    await t.tap(find.byKey(const ValueKey('warning-delete')));
+    await frames(t);
+  }
+
   Finder inEditor(Finder f) =>
       find.descendant(of: find.byType(WarningEditor), matching: f);
 
@@ -135,7 +154,7 @@ void main() {
     await warnings(t, const Size(1366, 768));
     await open(t, 1);
     expect(find.byKey(const ValueKey('warning-editor-two-columns')), findsOne);
-    expect(find.text('Edit warning'), findsOne);
+    expect(find.text('Edit warning · PLEASE WRAP UP'), findsOne);
     for (final label in [
       'WHEN',
       'WHAT IT SHOWS',
@@ -180,18 +199,14 @@ void main() {
     expect(find.text('The timer keeps running underneath.'), findsOne);
     expect(find.text('Warning on'), findsOne);
     expect(find.text('Fires in every service and rehearsal.'), findsOne);
-    expect(find.text('Delete warning'), findsOne);
-    expect(find.text('Cancel'), findsOne);
-    expect(find.text('Save warning'), findsOne);
-    // Delete at the bottom left, Save at the right.
-    expect(
-      t.getCenter(find.text('Delete warning')).dx,
-      lessThan(t.getCenter(find.text('Cancel')).dx),
-    );
-    expect(
-      t.getCenter(find.text('Delete warning')).dy,
-      moreOrLessEquals(t.getCenter(find.text('Save warning')).dy, epsilon: 1),
-    );
+    // Save is in the top bar, grey until something changes, and Delete is
+    // in the menu beside it, as in the Slides editors.
+    expect(find.byKey(const ValueKey('warning-save')), findsOne);
+    expect(canSaveWarning(t), isFalse);
+    expect(find.text('Saved'), findsOne);
+    expect(find.byKey(const ValueKey('warning-menu')), findsOne);
+    expect(find.text('Save warning'), findsNothing);
+    expect(find.text('Cancel'), findsNothing);
     final scroll = t.state<ScrollableState>(
       scrollable('warning-editor-two-columns'),
     );
@@ -252,10 +267,7 @@ void main() {
       expect(at.dy, greaterThan(y), reason: label);
       y = at.dy;
     }
-    expect(
-      t.getCenter(find.text('Delete warning')).dx,
-      lessThan(t.getCenter(find.text('Save warning')).dx),
-    );
+    expect(find.byKey(const ValueKey('warning-save')), findsOne);
     expect(t.takeException(), isNull);
   });
 
@@ -267,11 +279,18 @@ void main() {
     expect(find.byKey(const ValueKey('warning-editor-full-screen')), findsOne);
     final bar = find.byType(AppBar).last;
     expect(
-      find.descendant(of: bar, matching: find.text('Edit warning')),
+      find.descendant(
+        of: bar,
+        matching: find.text('Edit warning · PLEASE WRAP UP'),
+      ),
       findsOne,
     );
-    expect(find.descendant(of: bar, matching: find.text('Save')), findsOne);
-    expect(find.byTooltip('Cancel'), findsOne);
+    // The round tick, grey until something changes.
+    expect(
+      find.descendant(of: bar, matching: find.byIcon(Icons.check)),
+      findsOne,
+    );
+    expect(find.byType(BackButton), findsOne);
     expect(find.text('Save warning'), findsNothing);
     await shot(t, 'phone');
     await t.drag(
@@ -279,15 +298,9 @@ void main() {
       const Offset(0, -3000),
     );
     await frames(t);
-    // Delete is at the end of the content.
-    expect(find.text('Delete warning'), findsOne);
-    expect(
-      t.getTopLeft(find.text('Delete warning')).dy,
-      greaterThan(t.getTopLeft(find.text('Warning on')).dy),
-    );
     await shot(t, 'phone-end');
-    // ✕ leaves without saving.
-    await t.tap(find.byTooltip('Cancel'));
+    // Back leaves, with nothing changed there is no question.
+    await t.tap(find.byType(BackButton));
     await frames(t);
     expect(find.byType(WarningEditor), findsNothing);
   });
@@ -308,7 +321,7 @@ void main() {
       const Offset(0, -4000),
     );
     await frames(t);
-    expect(find.text('Delete warning'), findsOne);
+    expect(find.text('Warning on'), findsOne);
     expect(t.takeException(), isNull);
   });
 
@@ -317,7 +330,7 @@ void main() {
     await t.tap(find.text('Add'));
     await frames(t);
     expect(find.text('New warning'), findsOne);
-    expect(find.text('Delete warning'), findsNothing);
+    expect(find.byKey(const ValueKey('warning-menu')), findsNothing);
     await t.tap(find.byKey(const ValueKey('warning-time')));
     await t.pumpAndSettle();
     await pick(t, 2, 0);
@@ -328,13 +341,13 @@ void main() {
       ),
       findsOne,
     );
-    expect(
-      t
-          .widget<FilledButton>(find.byKey(const ValueKey('warning-save')))
-          .onPressed,
-      isNull,
-    );
     await shot(t, 'phone-clash');
+    // Save says why not, and stays in the editor.
+    await t.tap(find.byKey(const ValueKey('warning-save')));
+    await frames(t);
+    expect(find.byKey(const ValueKey('warning-error')), findsOne);
+    expect(find.byType(WarningEditor), findsOne);
+    expect(c.state.defaults.warnings, hasLength(3));
     // Another time clears it, and Save adds the warning.
     await t.tap(find.byKey(const ValueKey('warning-time')));
     await t.pumpAndSettle();
@@ -369,7 +382,7 @@ void main() {
     expect(find.text('Stays up for'), findsNWidgets(2));
     await pick(t, 0, 12);
     expect(textOf(t, 'warning-stays-up-value').data, '12 s');
-    await t.tap(find.text('Save warning'));
+    await t.tap(find.byKey(const ValueKey('warning-save')));
     await frames(t);
     final saved = c.state.defaults.warnings[1];
     expect(saved.scrollOnce, isFalse);
@@ -397,8 +410,10 @@ void main() {
     await frames(t, 2);
     expect(find.text('Warning off'), findsOne);
     expect(find.text('Kept in the list but never fires.'), findsOne);
-    // Cancel keeps it as it was.
-    await t.tap(find.text('Cancel'));
+    // Leaving asks, and Discard keeps it as it was.
+    await t.tap(find.byType(BackButton));
+    await frames(t);
+    await t.tap(find.byKey(const ValueKey('warning-editor-leave-discard')));
     await frames(t);
     expect(c.state.defaults.warnings.first.enabled, isTrue);
     expect(c.state.defaults.warnings.first.destination, 'stage');
@@ -407,7 +422,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('warning-where-operator')));
     await t.tap(find.byKey(const ValueKey('warning-enabled')));
     await frames(t, 2);
-    await t.tap(find.text('Save warning'));
+    await t.tap(find.byKey(const ValueKey('warning-save')));
     await frames(t);
     final saved = c.state.defaults.warnings.first;
     expect(saved.enabled, isFalse);
@@ -429,7 +444,7 @@ void main() {
     expect(find.text('Warning off'), findsOne);
     await t.tap(find.byKey(const ValueKey('warning-enabled')));
     await frames(t, 2);
-    await t.tap(find.text('Save warning'));
+    await t.tap(find.byKey(const ValueKey('warning-save')));
     await frames(t);
     expect(c.state.defaults.warnings.first.enabled, isTrue);
   });
@@ -437,16 +452,14 @@ void main() {
   testWidgets('Delete warning asks first, then deletes it', (t) async {
     final c = await warnings(t, const Size(1366, 768));
     await open(t, 1);
-    await t.tap(find.byKey(const ValueKey('warning-delete')));
-    await frames(t);
+    await openDelete(t);
     expect(find.text('Delete warning for all services?'), findsOne);
     // Cancel keeps it, and the editor.
     await t.tap(find.text('Cancel').last);
     await frames(t);
     expect(c.state.defaults.warnings, hasLength(3));
     expect(find.byType(WarningEditor), findsOne);
-    await t.tap(find.byKey(const ValueKey('warning-delete')));
-    await frames(t);
+    await openDelete(t);
     await t.tap(
       find.descendant(
         of: find.byType(AlertDialog),

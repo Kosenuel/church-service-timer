@@ -300,7 +300,7 @@ void main() {
   );
 
   testWidgets(
-    'Appearance previews changes, Cancel restores saved preferences, Save persists',
+    'Appearance previews changes, Discard restores saved preferences, Save persists',
     (t) async {
       size(t);
       final port = FakePort(), c = AppController(FakePort());
@@ -320,7 +320,10 @@ void main() {
       expect(c.state.appearance.density, 'automatic');
       await tap(t, 'High contrast');
       expect(c.appearanceSelection.value.highContrast, isTrue);
-      await tap(t, 'Cancel');
+      // Leaving asks, and Discard puts the app back as it was.
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+      await tap(t, 'Discard');
       expect(c.appearanceSelection.value, const AppearancePreferences());
       await tap(t, 'Appearance');
       await tap(t, 'Layout density');
@@ -332,7 +335,8 @@ void main() {
       );
       await t.pumpAndSettle();
       await shot(t, 'appearance-020');
-      await tap(t, 'Save appearance');
+      await t.tap(find.byKey(const ValueKey('appearance-save')));
+      await t.pumpAndSettle();
       expect(c.state.appearance.density, 'comfortable');
       expect(c.state.appearance.reducedMotion, isTrue);
       port.data = (c.port as FakePort).data;

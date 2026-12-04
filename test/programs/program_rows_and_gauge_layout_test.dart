@@ -327,19 +327,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.widgetWithText(ChoiceChip, 'Service'));
       await t.pumpAndSettle();
-      await t.scrollUntilVisible(
-        find.text('Save changes'),
-        300,
-        scrollable: find
-            .descendant(
-              of: find.byType(TemplateEditor),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await t.ensureVisible(find.widgetWithText(FilledButton, 'Save changes'));
-      await t.pumpAndSettle();
-      await t.tap(find.widgetWithText(FilledButton, 'Save changes'));
+      await t.tap(find.byKey(const ValueKey('program-editor-save')));
       await t.pumpAndSettle();
       expect(c.state.templates[1].type, 'service');
       expect(find.text('Practice night'), findsOneWidget);

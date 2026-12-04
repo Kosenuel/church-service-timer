@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/versions.dart';
 
 // Slides made in the slide editor (sermons, announcements of several
 // slides): layouts, continued slides, points one at a time, the look for
@@ -518,19 +519,18 @@ void main() {
     test('a newer library file or backup is still refused', () {
       final file = jsonEncode({
         'type': libraryFileType,
-        'schemaVersion': 6,
+        'schemaVersion': newerLibraryFile,
         'items': const [],
       });
       expect(() => readLibraryFile(file), throwsA(isA<RuleError>()));
       final a = AppState.fresh(epoch);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
-      // Far past any number a version built beside this one may take.
-      raw['schemaVersion'] = 1000;
+      raw['schemaVersion'] = newerBackup;
       expect(
         () => importBackup(jsonEncode(raw), epoch),
         throwsA(isA<RuleError>()),
       );
-      final state = a.toJson()..['version'] = 1000;
+      final state = a.toJson()..['version'] = newerState;
       expect(
         () => AppState.fromJson(state, now: epoch),
         throwsA(isA<RuleError>()),

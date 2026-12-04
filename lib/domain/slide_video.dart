@@ -18,6 +18,31 @@ import 'package:pointycastle/digests/sha256.dart';
 
 /// The largest video a 3rd-gen Core i5 with HD 4000 graphics plays
 /// smoothly: 1920 × 1080 (either way up) at 30 frames a second, H.264.
+/// The kinds of file a video is taken from, by their endings, and the
+/// pictures and videos the Library takes together (the file window, and
+/// files dropped on the Slides page).
+const slideVideoExtensions = ['mp4', 'm4v'];
+const slideMediaExtensions = [
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+  ...slideVideoExtensions,
+];
+
+/// What a file dropped on the Slides page is, by its ending: `picture`,
+/// `video`, `folder` (a path ending in a separator), or null for any other
+/// kind of file.
+String? slideMediaKind(String path) {
+  if (path.isEmpty) return null;
+  if (path.endsWith('/') || path.endsWith(r'\')) return 'folder';
+  final dot = path.lastIndexOf('.');
+  final end = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
+  if (slideVideoExtensions.contains(end)) return 'video';
+  if (slideMediaExtensions.contains(end)) return 'picture';
+  return null;
+}
+
 const slideVideoSmoothLong = 1920, slideVideoSmoothShort = 1080;
 const slideVideoSmoothFps = 30.5;
 
@@ -646,6 +671,23 @@ class VideoRun {
       : this;
 
   VideoRun restart(int now) => VideoRun.start(now, restarts + 1);
+
+  /// Moved to [to] milliseconds into a video [ms] long (the position
+  /// slider let go, or an arrow key): playing on from there if it was
+  /// playing, still there if it was paused or had ended. A place past the
+  /// end is the end (its last frame, when it plays once; a loop goes round
+  /// to its start).
+  VideoRun seek(int now, int ms, int to, {required bool loop}) {
+    final going = playing && !ended(now, ms, loop: loop);
+    var place = math.max(0, to);
+    if (ms > 0) place = loop ? place % ms : math.min(place, ms);
+    return VideoRun(
+      playing: going,
+      at: place,
+      since: now,
+      restarts: restarts,
+    );
+  }
 
   /// The same place, counted from [now]: when Loop is turned on or off,
   /// so the time already played is not counted again.

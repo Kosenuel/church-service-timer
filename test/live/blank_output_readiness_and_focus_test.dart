@@ -256,17 +256,8 @@ void main() {
       );
       t.testTextInput.hide();
       await tap(t, 'Save segment');
-      await t.scrollUntilVisible(
-        find.text('Save changes'),
-        300,
-        scrollable: find
-            .descendant(
-              of: find.byType(TemplateEditor),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tap(t, 'Save changes');
+      await t.tap(find.byKey(const ValueKey('program-editor-save')));
+      await t.pumpAndSettle();
       expect(c.state.templates.last.segments.first.speaker, 'Pastor Grace');
       expect(
         c.state.templates.last.segments.first.notes,
@@ -369,7 +360,10 @@ void main() {
       await t.tap(find.byKey(const ValueKey('theme-warm_ivory')));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      await tap(t, 'Cancel');
+      // Leaving the changed theme asks; Discard.
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+      await tap(t, 'Discard');
       await t.pumpWidget(const SizedBox());
     },
   );

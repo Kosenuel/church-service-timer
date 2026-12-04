@@ -46,4 +46,6 @@ export 'package:church_service_timer/domain/bible.dart';
 export 'package:church_service_timer/domain/bible_search.dart';
 export 'package:church_service_timer/domain/scripture_flow.dart';
 export 'package:church_service_timer/domain/lyric_band.dart';
+export 'package:church_service_timer/domain/lyric_credit.dart';
+export 'package:church_service_timer/domain/song_import.dart';
 export 'package:church_service_timer/domain/finish.dart';

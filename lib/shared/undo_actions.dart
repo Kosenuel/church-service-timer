@@ -46,14 +46,15 @@ extension UndoActions on HomeState {
     );
   }
 
-  Future<void> saveWarningsWithUndo(DisplaySettings next) async {
+  /// Saves the warnings with an Undo for a deletion; false when it failed.
+  Future<bool> saveWarningsWithUndo(DisplaySettings next) async {
     final before = c.state.defaults.warnings;
     final deleted = before
         .where((v) => !next.warnings.any((n) => n.seconds == v.seconds))
         .toList();
     if (!await c.setSharedWarnings(next.warnings)) {
       if (mounted) await showError(c.error ?? 'Could not save warnings.');
-      return;
+      return false;
     }
     if (deleted.length == 1 &&
         next.warnings.length == before.length - 1 &&
@@ -75,5 +76,6 @@ extension UndoActions on HomeState {
         }),
       );
     }
+    return true;
   }
 }
