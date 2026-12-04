@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/main.dart';
 import 'package:church_service_timer/lyrics/slide_editor.dart';
+import 'package:church_service_timer/lyrics/song_import_page.dart';
 import 'package:church_service_timer/lyrics/picture_editor.dart';
 import 'package:church_service_timer/lyrics/plan_print_page.dart';
 import 'package:church_service_timer/lyrics/plan_templates_ui.dart';
@@ -675,6 +676,10 @@ void main() {
           (AppController c) => ServiceTemplatesPage(app: c),
         ),
         ('Print or share the plan', (AppController c) => PlanPrintPage(app: c)),
+        (
+          'Import songs and files',
+          (AppController c) => SongImportPage(controller: c),
+        ),
       ]) {
         testWidgets('$what on $name', (t) async {
           late AppController app;

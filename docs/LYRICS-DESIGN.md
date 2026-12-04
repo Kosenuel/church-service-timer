@@ -1076,7 +1076,8 @@ bar, the questions and the actions), the Library parts of
   the default) or **Name**, kept on this device (`slidesSort`); an undo
   button while there is something to undo (on a phone the message at the
   foot of the page is under the sheet); **Select** (or **Done**); and a menu
-  with **Export the library…** and **Import a library file…**.
+  with **Import songs and files…**, **Paste several songs…** and **Export the
+  library…** (see Importing songs).
 - **Pills**, one row that scrolls sideways: **Archived and expired · N**
   (only while there are some) and one per tag. Tags narrow the list and
   must all match. The mockup's switch "Show archived and expired" is this
@@ -1204,14 +1205,14 @@ Since 0.41 a set is read as a sermon (see Sets become sermons below), and
 no look), through the app's own export, as programs are exported
 (`DevicePort.exportFile`: the save window on Windows), named
 `slides-library-2026-11-30.json` (or `…-3-items.json` for ticked rows).
-**Import** picks a file with `pickFile` (as programs and backups are), reads
-every item it can (`readLibraryFile`; a newer schema, a backup or another
-file says so and changes nothing) and, when any has the same id or the same
-kind and title as one here (`libraryClashes`), asks once: **Keep both**
-(added under a new id), **Replace** (the one here takes the file's
-contents and keeps its id, so Today's plan still finds it; it is kept as an
-earlier version) or **Skip them**. Everything else is added (a new id when
-its own is taken). One Undo takes the whole import back. A library file
+**Import songs and files…** takes it (see Importing songs): the file is read
+(`readLibraryFile`; a newer schema, a backup or another file says so and
+changes nothing) and its items are checked beside everything else chosen, a
+clash being the same id or the same kind and title (`libraryClashes`), each
+with Skip, Replace (the one here takes the file's contents and keeps its id,
+so Today's plan still finds it; it is kept as an earlier version) or Keep
+both (added under a new id). Everything else is added (a new id when its own
+is taken). One Undo takes the whole import back. A library file
 chosen in Programs › Import says where it goes.
 
 ### Older versions of the app
@@ -1974,6 +1975,159 @@ marking anything, while the band is off.
 
 A slider for the band's height (two choices), taking a camera in, and
 per-screen choices of Full screen or Band.
+
+## Importing songs
+
+One way in for every kind of file, checked before anything is added. Code:
+`lib/domain/song_import*.dart` (plain Dart: the readers, the detector and
+the check), `lib/lyrics/song_import_page.dart` (the three steps),
+`LibraryActions.openImport` in `lib/lyrics/library_list.dart`, and
+`DevicePort.pickSongFiles`. Mockup: the approved Song import mockup.
+
+### Where it starts
+
+The Library's menu has **Import songs and files…**, **Paste several
+songs…** and **Export the library…** (the old **Import a library file…** is
+the first of these). The song editor keeps **Open a text file** for one
+song. The page has the steps **Choose**, **Check** and **Done**.
+
+### Choosing
+
+`DevicePort.pickSongFiles` gives a list of `PickedFile` (name and bytes, at
+most 16 MiB and one more, so a file that is too big is known to be). On a PC
+it is the Open window with several files (`FileDialogs.openMany`, the song
+endings first and every file under All files); on Android the document
+picker with `EXTRA_ALLOW_MULTIPLE` (request 51, modelled on `pickText`). The
+files are read one at a time with a frame between them. Nothing is fetched
+from the internet.
+
+### Telling what a file is (`readSongFile`)
+
+By looking inside, never by its ending alone, in this order: the first bytes
+(PDF, ZIP with `word/` or `ppt/`, old Office, SQLite, pictures), then the
+text (UTF-8 with or without a mark, UTF-16 with a mark or plainly by its
+zero bytes, otherwise Windows-1252; a NUL or many control characters is not
+text), then the start of the text: `{` and JSON is a Library file (or says
+what else it is: a backup, a newer version), `<` is XML (OpenLyrics when it
+is a `song` with `properties` or `verse`s, OpenSong when its `lyrics` is
+text, ProPresenter 6 and the rest said plainly; malformed XML is "could not
+be read, it stops at line N"), `[File]` or `[S A…]` is a SongSelect .usr,
+directives in braces (or chords in brackets in a file named .cho, .chordpro,
+.chopro, .crd or .pro) is ChordPro, anything else is plain text (SongSelect
+text when it ends with the CCLI lines). A file over 2 MB (16 MB for a Library
+file, which carries pictures) is refused in plain words, unread. Nothing
+throws: a file that cannot be read is an `ImportProblem` with what it is and
+the one step that fixes it (Word, PDF, PowerPoint, ProPresenter 6 and 7,
+EasyWorship, pictures, archives, Rich Text).
+
+### The formats (what each reader takes, and from where)
+
+- **Plain text** (`song_import_plain.dart`). Songs divided by a line of three
+  or more dashes, and after a SongSelect licence line. The first line is the
+  title, unless the file opens with a heading or its first line runs straight
+  into the words with no blank line, when the file's name is the title (and
+  it says so). Sections are `splitSongSections`: blank lines, headings, a
+  repeated part plays again. A pasted song's first line is always its title.
+- **SongSelect lyrics text.** The layout is the one OpenLP's importer
+  documents, newer and older: the title, the parts, then a block with the
+  writers, `CCLI Song # n`, the copyright (a line with © or Public Domain),
+  "For use solely with the SongSelect Terms of Use", and `CCLI License # n`.
+  The block is the song's details, never words; the licence number there is
+  the sender's, and is not kept.
+- **SongSelect .usr** (`song_import_usr.dart`; also .bin). `[S A<number>]`,
+  `Title=`, `Author=` (`|` between writers, "Last, First"), `Copyright=`,
+  `Fields=` (the parts, divided by `/t`) and `Words=` (the same parts, `/n` a
+  new line); a first line in brackets such as "(PRE-CHORUS)" names the part.
+- **OpenLyrics** (`song_import_xml.dart`). Root `song` (any namespace; the
+  official one is `http://openlyrics.info/namespace/2009/song`), `properties`
+  with `titles/title`, `authors/author`, `copyright`, `ccliNo`, `verseOrder`;
+  `lyrics/verse[@name]` with `lines`, `<br/>` for a new line (0.8; older
+  files have `line` elements). `chord` elements are dropped and counted
+  (0.9's wrap words: the words are kept), `comment` is not words. v1 is Verse
+  1, c Chorus, b Bridge, p Pre-chorus, e Ending, i Intro, o Other; v1a and
+  v1b are one section; a verse repeated in another language is left out.
+- **ChordPro** (`song_import_chordpro.dart`). `{title}`/`{t}`, `{artist}`,
+  `{composer}`, `{lyricist}`, `{copyright}`, `{ccli}`, `{meta: …}`,
+  `{start_of_verse|chorus|bridge}` and `{sov|soc|sob}` with their ends,
+  `{comment}`/`{c}` as a section mark (alone, it plays that part again),
+  `{start_of_tab}` skipped, `{new_song}` a second song, `#` comments;
+  chords in `[brackets]` are taken out and counted. `{ccli}` is not in the
+  ChordPro directive list (it is read as a custom directive, as OpenLP's and
+  OnSong's readers do), and `{meta: ccli …}` is read too.
+- **OpenSong** (`song_import_xml.dart`). Root `song` with `title`, `author`,
+  `copyright`, `ccli`, `presentation` (the order, "V1 C V2 C") and `lyrics`
+  text: a line beginning with a space is words, `[V1]`, `[C]`, `[B]`, `[P]`,
+  `[T]` mark parts, `.` begins a line of chords (counted, dropped), `;` a
+  comment, `|` a line break inside a line, `||` a new slide, `_` is drawn out
+  and removed, and a digit at the start of a line puts it in that verse.
+- **This app's Library file.** `readLibraryFile` as before, now through the
+  same check; its service templates and pictures come with its items.
+
+### The check (`SongImportPlan`)
+
+Each song is an `ImportEntry`: the item as it would be saved, notes (a tick
+for what was done, plain for what to know), and the song in the Library with
+the same title (the same id, for a Library file). Same words (the letters of
+each distinct slide, so capitals, punctuation, section names and repeats do
+not matter) choose **Skip**; different words choose **Keep both**. Unticking
+a song here already skips it; ticking it again keeps both. **Replace** keeps
+the song's id (Today's plan finds it), takes the file's words and details, and
+unites the tags; the old words are kept as an earlier version by
+`LyricsController.changeLibrary`. Every song added or replaced is given the
+tag (**imported**; empty for none; a word or two, at most 24 letters), up to
+12 tags. The same song twice among the files is left out once. A song too
+long for the Library, or a file over a limit, is a problem row, not a crash.
+Adding is one `changeLibrary` with one `LibraryUndo`, so Undo, Ctrl+Z and the
+Library's Undo button all take the whole import back; the Library is
+checked against its 2,000 items before Add is allowed.
+
+### Two fields on a song
+
+`LyricItem.ccli` (digits, at most 12) and `copyright` (one line, at most 200
+characters), both optional, left out of the saved item while empty, kept in
+the song editor beside Written by, searched, and carried by Library files
+and backups. The church's own licence number and the switch are in
+`AppState` (`ccliLicence`, `showCopyright`), set in Settings › Church
+profile, left out while at their defaults.
+
+### The copyright line on the screens
+
+With the switch on, the first slide of a song (not a later slide, a verse
+past a passage, Black or a song with none of its own details) has a
+`credit` in the picture's `lyrics` field: writers, copyright, `CCLI Song #
+…`, `CCLI Licence # …` (the licence only beside a song's own details),
+joined with " · "; a longer one has its copyright, then its writers, shortened
+with "…" so the numbers stay whole (`copyrightLine`). Every screen draws it
+the same way: type 1.6% of the 16:9 width and never under 11 pixels (on a
+screen 320 pixels or more wide), at most two lines (three under 600 pixels),
+along the bottom, centred as the slide is, with a margin of 1.2% of that
+width. `LyricStage` draws it for the second screen, paired phones and
+tablets, full screen, the panel's preview and the simulator; `lyrCredit` on
+the web page does the same. Clear of everything else: the words keep clear of
+it (their room is shorter by what it needs beyond the margin they leave
+anyway), it sits above the scrolling notice and a cue at the bottom (those
+shrink the stage as they do for every slide), and above the bottom band
+(`bandLift` plus the band's height). It is not drawn over plain green, which
+a mixer keys away. A paired phone or web page of an older version ignores the
+field and shows the slide as before.
+
+### Older versions of the app
+
+Saved state is **version 30**, a backup **schema 25** and a Library file
+**version 8** only while a song has a CCLI number or a copyright, the church
+has a licence number or the switch is on; otherwise everything is written as
+before. 27 to 29 (state), 22 to 24 (backup) and 6 and 7 (Library file) are
+the numbers built beside it on other branches and are read as well. An
+earlier version refuses a newer one and changes nothing; this one refuses
+31, 26 and 9. A restore of a backup that has the licence number or the switch
+brings them back; one from before them leaves this device's as they are.
+
+### Not in this
+
+ProPresenter 7 (a closed binary format), EasyWorship's database, Word, PDF
+and PowerPoint (said plainly, with the step that works today); chords above
+the words in plain text; keeping chords; fetching anything from SongSelect or
+the internet.
 
 ## Phase split
 

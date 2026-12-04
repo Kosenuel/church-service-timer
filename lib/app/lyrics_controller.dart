@@ -958,6 +958,7 @@ class LyricsController {
     final bg = backgroundFor(target);
     final slide = this.slide;
     final band = _black ? null : bandField(target, item!, slide);
+    final credit = _black ? null : creditField(item!, slide);
     final green = look.usesBand && look.bandOnGreen && target.keysBand;
     return {
       'v': 1,
@@ -968,6 +969,7 @@ class LyricsController {
         'kind': screenKind(item!, slide),
         ...slide!.toJson(),
         'band': ?band,
+        'credit': ?credit,
       },
       // Black is plain green too, where the band is: the mixer then shows
       // the camera alone.
@@ -1000,6 +1002,19 @@ class LyricsController {
         'chipOver': s.overtime(now) > 0,
       },
     };
+  }
+
+  /// The `credit` of [slide]'s picture: the copyright line, on the first
+  /// slide of a song only, and only where Church profile says to show it.
+  /// A screen that does not know it shows the slide as before.
+  String? creditField(LyricItem item, LyricSlide? slide) {
+    if (!app.state.showCopyright || slide == null || slide.pic != null) {
+      return null;
+    }
+    if (_out != null || index != 0 || screenKind(item, slide) != 'song') {
+      return null;
+    }
+    return copyrightLine(item, app.state.ccliLicence);
   }
 
   /// The `band` of [slide]'s picture for [target], or null where the words

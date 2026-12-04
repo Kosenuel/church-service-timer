@@ -548,6 +548,32 @@ class WindowsPort extends DevicePort with LocalNetworkPairing {
     return path == null ? null : readTextFile(path);
   }
 
+  @override
+  Future<List<PickedFile>?> pickSongFiles() async {
+    final paths = await dialogs.openMany(
+      label: 'Song files',
+      extensions: const [
+        'txt',
+        'usr',
+        'bin',
+        'xml',
+        'cho',
+        'chordpro',
+        'chopro',
+        'crd',
+        'pro',
+        'json',
+      ],
+    );
+    if (paths.isEmpty) return null;
+    final picked = <PickedFile>[];
+    for (final p in paths) {
+      final r = await readPickedBytes(p, songLibraryFileLimit);
+      picked.add(PickedFile(r.name, r.bytes));
+    }
+    return picked;
+  }
+
   // ---- Secrets ------------------------------------------------------------
 
   @override

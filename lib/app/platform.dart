@@ -22,6 +22,13 @@ class SharedFile {
     : bytes = Uint8List.fromList(utf8.encode(content));
 }
 
+/// A file chosen by the person: its name and what is in it.
+class PickedFile {
+  final String name;
+  final Uint8List bytes;
+  const PickedFile(this.name, this.bytes);
+}
+
 abstract class DevicePort {
   /// A computer with a window, keyboard and mouse rather than a phone or
   /// tablet. Screens use it to hide what only a phone has (the camera
@@ -158,6 +165,12 @@ abstract class DevicePort {
 
   /// Picks a plain-text file of song words: `{name, content}`, or null.
   Future<Map<String, dynamic>?> pickTextFile() async => null;
+
+  /// Picks several files at once for Import songs and files: each as its
+  /// name and its bytes (at most [songLibraryFileLimit] and one more, so a
+  /// file that is too big is known to be), whatever kind it is; the app
+  /// looks inside to tell. Null when nothing was chosen.
+  Future<List<PickedFile>?> pickSongFiles() async => null;
 
   /// Picks a picture for a slide or the Standby screen: decoded at screen
   /// size (never in full), upright, metadata-free and at most
@@ -682,6 +695,19 @@ class AndroidPort extends DevicePort with LocalNetworkPairing {
   Future<Map<String, dynamic>?> pickTextFile() async {
     final result = await channel.invokeMethod<Map>('pickText');
     return result == null ? null : Map<String, dynamic>.from(result);
+  }
+
+  @override
+  Future<List<PickedFile>?> pickSongFiles() async {
+    final result = await channel.invokeMethod<List>('pickSongFiles');
+    if (result == null) return null;
+    return [
+      for (final e in result)
+        PickedFile(
+          '${(e as Map)['name']}',
+          Uint8List.fromList((e['bytes'] as List).cast<int>()),
+        ),
+    ];
   }
 
   @override

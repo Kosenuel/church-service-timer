@@ -722,7 +722,8 @@ class _LyricsPanelState extends State<LyricsPanel>
           controller: c,
           enabled: enabled,
           onExport: () => unawaited(_actions.export()),
-          onImport: () => unawaited(_actions.import()),
+          onImport: () => unawaited(_actions.openImport()),
+          onPaste: () => unawaited(_actions.openImport(paste: true)),
         ),
         const SizedBox(height: 4),
         if (browse.selecting)

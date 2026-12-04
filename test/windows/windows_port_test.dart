@@ -15,9 +15,20 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_w2_controller.dart';
 import 'desktop_clock_and_storage_test.dart' show FakeProtector;
 
-class FakeDialogs implements FileDialogs {
+class FakeDialogs extends FileDialogs {
   String? openResult, saveResult, folderResult;
+  List<String> manyResult = const [];
   final asked = <String>[];
+
+  @override
+  Future<List<String>> openMany({
+    required String label,
+    required List<String> extensions,
+  }) async {
+    asked.add('openMany ${extensions.join(',')}');
+    return manyResult;
+  }
+
   @override
   Future<String?> open({
     required String label,
@@ -159,6 +170,29 @@ void main() {
       expect(dialogs.asked.last, 'open csv,json');
     },
   );
+
+  test('several song files are read as they are, of any kind', () async {
+    final p = port();
+    // Closing the window is not an error.
+    expect(await p.pickSongFiles(), isNull);
+    final a = File('${dir.path}/amazing-grace.txt')
+      ..writeAsBytesSync([...'Amazing Grace'.codeUnits, 0x92]);
+    final b = File('${dir.path}/Worship set.pro')
+      ..writeAsBytesSync([0x0A, 0x00, 0xFF]);
+    dialogs.manyResult = [a.path, b.path];
+    final files = await p.pickSongFiles();
+    expect(files!.map((f) => f.name), ['amazing-grace.txt', 'Worship set.pro']);
+    // The bytes are not decoded here: the app looks inside.
+    expect(files.first.bytes.last, 0x92);
+    expect(files.last.bytes, [0x0A, 0x00, 0xFF]);
+    expect(dialogs.asked.last, startsWith('openMany txt,usr,bin,xml,cho'));
+    // A file over the limit is known to be, without being read whole.
+    final big = File('${dir.path}/big.txt')
+      ..writeAsBytesSync(List.filled(songLibraryFileLimit + 5000, 65));
+    dialogs.manyResult = [big.path];
+    final one = (await p.pickSongFiles())!.single;
+    expect(one.bytes.length, songLibraryFileLimit + 1);
+  });
 
   test(
     'export writes where the person chose, adding a missing extension',
