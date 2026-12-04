@@ -677,7 +677,7 @@ void main() {
         ),
         ('Print or share the plan', (AppController c) => PlanPrintPage(app: c)),
         (
-          'Import songs and files',
+          'Import songs',
           (AppController c) => SongImportPage(controller: c),
         ),
       ]) {
