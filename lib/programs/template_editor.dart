@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:church_service_timer/shared/editor_save.dart';
 import 'package:church_service_timer/shared/device_words.dart';
 import 'package:church_service_timer/shared/finish_widgets.dart';
 import 'package:flutter/material.dart';
@@ -24,8 +26,22 @@ class TemplateEditor extends StatefulWidget {
   final TextLayout? defaultEnd;
   final bool upcomingOnly;
   final bool? creating;
-  final ValueChanged<Json>? onDraftChanged;
+
+  /// Called with the draft as it changes, and with null when the draft is
+  /// not needed any more (nothing differs from the saved program, or the
+  /// changes were discarded).
+  final ValueChanged<Json?>? onDraftChanged;
   final AppController? draftController;
+
+  /// The program as it was last saved, to tell what has changed; [initial]
+  /// when it is not given. They differ when a kept draft is reopened.
+  final Timeline? saved;
+
+  /// Saves the program for good; returns what went wrong, or null when it
+  /// is saved. The editor closes on null and stays, with the problem
+  /// shown, otherwise. Without it the editor closes with the program and
+  /// the caller saves.
+  final Future<String?> Function(Timeline program)? onSave;
   final List<ServiceReport> reports;
 
   /// Whether the end screen's preview starts as a stage screen shows it.
@@ -39,6 +55,8 @@ class TemplateEditor extends StatefulWidget {
     this.creating,
     this.onDraftChanged,
     this.draftController,
+    this.saved,
+    this.onSave,
     this.reports = const [],
     this.stagePreviewFirst = false,
   });
@@ -58,23 +76,60 @@ class TemplateEditorState extends State<TemplateEditor> {
   late TextLayout lastEndScreen;
   late String templateType;
   String? error;
+  bool saving = false;
 
-  /// Whether anything has been changed yet; "Draft saved" waits for it.
-  bool touched = false;
+  /// The program as it opened, to compare with: what would be saved now.
+  late final String _opened;
+
+  static String _snapshot(
+    String name,
+    String type,
+    List<Segment> segments,
+    TextLayout? end,
+  ) => jsonEncode([
+    name,
+    type,
+    [for (final s in segments) s.toJson()],
+    end?.toJson(),
+  ]);
+
+  /// Whether what is on screen differs from the saved program. Typing a
+  /// name back, or putting a segment back, makes it the same again.
+  bool get unsaved =>
+      !widget.upcomingOnly &&
+      _snapshot(name.text, templateType, segments, endScreen) != _opened;
+
+  /// Keeps the draft up to date while there are changes, and drops it when
+  /// there are none.
   void saveDraft() {
-    if (!touched && mounted) setState(() => touched = true);
+    if (mounted) setState(() {});
     _saveDraft();
   }
 
-  void _saveDraft() => widget.onDraftChanged?.call({
-    'name': name.text,
-    'type': templateType,
-    'segments': [for (final s in segments) s.toJson()],
-    'end': endScreen?.toJson(),
-  });
+  /// Whether a draft is being kept now, so it is dropped once, not again
+  /// on every click in a box.
+  bool _draftKept = false;
+
+  void _saveDraft() {
+    final onDraft = widget.onDraftChanged;
+    if (onDraft == null) return;
+    if (unsaved) {
+      _draftKept = true;
+      onDraft({
+        'name': name.text,
+        'type': templateType,
+        'segments': [for (final s in segments) s.toJson()],
+        'end': endScreen?.toJson(),
+      });
+    } else if (_draftKept) {
+      _draftKept = false;
+      onDraft(null);
+    }
+  }
+
   void change(VoidCallback action) {
     setState(action);
-    saveDraft();
+    _saveDraft();
   }
 
   @override
@@ -85,6 +140,15 @@ class TemplateEditorState extends State<TemplateEditor> {
     endScreen = widget.initial.display.end;
     lastEndScreen = endScreen ?? widget.defaultEnd ?? defaultEndScreen;
     templateType = widget.initial.type;
+    final saved = widget.saved ?? widget.initial;
+    _opened = _snapshot(
+      saved.name,
+      saved.type,
+      saved.segments,
+      saved.display.end,
+    );
+    // A draft that was kept is still there until it is dropped.
+    _draftKept = unsaved;
     name.addListener(saveDraft);
   }
 
@@ -325,7 +389,8 @@ class TemplateEditorState extends State<TemplateEditor> {
     }
   }
 
-  void save() {
+  Future<void> save() async {
+    if (saving) return;
     try {
       if (widget.upcomingOnly) {
         require(segments.length <= 200, 'Keep at most 200 segments.');
@@ -356,9 +421,32 @@ class TemplateEditorState extends State<TemplateEditor> {
         'A program with this name already exists.',
       );
       validateTimelinePixels(t, signFit: SignFit.of(context));
-      Navigator.pop(context, t);
+      final onSave = widget.onSave;
+      if (onSave == null) {
+        Navigator.pop(context, t);
+        return;
+      }
+      setState(() {
+        saving = true;
+        error = null;
+      });
+      final problem = await onSave(t);
+      if (!mounted) return;
+      if (problem == null) {
+        Navigator.pop(context, t);
+      } else {
+        setState(() {
+          saving = false;
+          error = problem;
+        });
+      }
     } catch (e) {
-      change(() => error = e.toString());
+      if (mounted) {
+        setState(() {
+          saving = false;
+          error = e.toString();
+        });
+      }
     }
   }
 
@@ -802,28 +890,36 @@ class TemplateEditorState extends State<TemplateEditor> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text(
-                    '${plural(segments.length, 'segment')} · planned length',
-                    style: muted,
+                  AnimatedBuilder(
+                    animation: draft ?? const AlwaysStoppedAnimation(0),
+                    builder: (context, _) => Text(
+                      [
+                        '${plural(segments.length, 'segment')} · planned length',
+                        // The changes are also kept as a draft, in case the
+                        // app closes before Save.
+                        if (draft != null &&
+                            unsaved &&
+                            draft.draftError == null)
+                          'draft saved',
+                      ].join(' · '),
+                      style: muted,
+                    ),
                   ),
                 ],
               ),
             ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 50),
-                padding: const EdgeInsets.symmetric(horizontal: 22),
+            // The program editor saves from the top bar; the upcoming
+            // segments are reviewed, then confirmed, so keep this button.
+            if (widget.upcomingOnly)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 50),
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                ),
+                onPressed: save,
+                icon: const Icon(Icons.check),
+                label: const Text('Review rundown changes'),
               ),
-              onPressed: save,
-              icon: const Icon(Icons.check),
-              label: Text(
-                widget.upcomingOnly
-                    ? 'Review rundown changes'
-                    : creating
-                    ? 'Create program'
-                    : 'Save changes',
-              ),
-            ),
           ],
         ),
       ],
@@ -852,36 +948,48 @@ class TemplateEditorState extends State<TemplateEditor> {
         ),
       ),
     );
-    return Scaffold(
-      appBar: AppBar(
-        flexibleSpace: finishBar(context),
-        title: Text(
-          widget.upcomingOnly ? 'Upcoming segments' : 'Program editor',
-        ),
-        actions: [
-          if (draft != null && touched)
-            AnimatedBuilder(
-              animation: draft,
-              builder: (context, _) => draft.draftError == null
-                  ? Padding(
-                      padding: const EdgeInsets.only(right: 16),
-                      child: Center(
-                        child: Text(
-                          'Draft saved',
-                          style: TextStyle(fontSize: 12, color: colors.muted),
-                        ),
-                      ),
-                    )
-                  : TextButton(
-                      onPressed: draft.flushEditDrafts,
-                      child: Text(draft.draftError!),
-                    ),
+    final runningBar = draft?.liveSession.active == true
+        ? RunningServiceBar.forContext(context, controller: draft!)
+        : null;
+    final page = Scaffold(
+      appBar: widget.upcomingOnly
+          ? AppBar(
+              flexibleSpace: finishBar(context),
+              title: const Text('Upcoming segments'),
+              bottom: runningBar,
+            )
+          : editorAppBar(
+              context,
+              title: creating
+                  ? 'New program'
+                  : name.text.trim().isEmpty
+                  ? 'Edit program'
+                  : 'Edit program · ${name.text.trim()}',
+              titleKey: const ValueKey('program-editor-title'),
+              // A draft that could not be kept says so, and tapping tries
+              // again.
+              actions: [
+                if (draft != null)
+                  AnimatedBuilder(
+                    animation: draft,
+                    builder: (context, _) => draft.draftError == null
+                        ? const SizedBox.shrink()
+                        : TextButton(
+                            onPressed: draft.flushEditDrafts,
+                            child: Text(draft.draftError!),
+                          ),
+                  ),
+              ],
+              save: EditorSaveButton(
+                buttonKey: const ValueKey('program-editor-save'),
+                unsaved: unsaved,
+                fresh: creating,
+                saving: saving,
+                onSave: save,
+                what: 'program',
+              ),
+              bottom: runningBar,
             ),
-        ],
-        bottom: draft?.liveSession.active == true
-            ? RunningServiceBar.forContext(context, controller: draft!)
-            : null,
-      ),
       body: wide
           ? SplitPage(
               mainMaxWidth: double.infinity,
@@ -939,6 +1047,20 @@ class TemplateEditorState extends State<TemplateEditor> {
               ),
             ),
       bottomNavigationBar: wide ? null : bar,
+    );
+    if (widget.upcomingOnly) return page;
+    return EditorSavePage(
+      unsaved: unsaved,
+      saving: saving,
+      onSave: save,
+      onDiscard: () {
+        _draftKept = false;
+        widget.onDraftChanged?.call(null);
+      },
+      keyPrefix: 'program-editor',
+      what: 'program',
+      discardNote: 'If you discard them, the program stays as it was saved.',
+      child: page,
     );
   }
 }

@@ -929,7 +929,7 @@ void main() {
     await press(t, find.byKey(const ValueKey('desktop-layout-dial')));
     expect(c.appearanceSelection.value.desktopLayout, 'dial');
     expect(c.themeSelection.value, 'royal_navy');
-    await t.tap(find.text('Save appearance'));
+    await t.tap(find.byKey(const ValueKey('appearance-save')));
     await t.pumpAndSettle();
     expect(c.state.appearance.desktopLayout, 'dial');
     expect(c.state.themeId, 'royal_navy');
@@ -1508,7 +1508,7 @@ void main() {
     await press(t, find.byKey(const ValueKey('desktop-layout-three_panes')));
     expect(c.themeSelection.value, 'midnight_lime');
     await press(t, find.byKey(const ValueKey('desktop-layout-classic')));
-    await t.tap(find.text('Save appearance'));
+    await t.tap(find.byKey(const ValueKey('appearance-save')));
     await t.pumpAndSettle();
     expect(c.state.appearance.desktopLayout, 'classic');
     expect(c.state.themeId, 'midnight_lime');
@@ -1532,7 +1532,8 @@ void main() {
       find.byKey(const ValueKey('desktop-layout-section')),
       findsOneWidget,
     );
-    await t.tap(find.text('Cancel'));
+    // Nothing changed, so Back leaves without asking.
+    await t.tap(find.byType(BackButton));
     await t.pumpAndSettle();
     // Appearance still opens on Theme, with a pointer to the other tab.
     await press(t, find.text('Appearance'));
@@ -1547,12 +1548,15 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Cancel leaves the layout and theme as they were', (t) async {
+  testWidgets('Discard leaves the layout and theme as they were', (t) async {
     final (c, _) = await running(t, theme: 'graphite');
     await openLayoutSettings(t);
     await press(t, find.byKey(const ValueKey('desktop-layout-classic')));
     await press(t, find.byKey(const ValueKey('desktop-layout-three_panes')));
-    await t.tap(find.text('Cancel'));
+    // Leaving asks, and Discard puts them back.
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Discard'));
     await t.pumpAndSettle();
     expect(c.state.appearance.desktopLayout, 'three_panes');
     expect(c.state.themeId, 'graphite');
@@ -1628,7 +1632,7 @@ void main() {
     await t.tap(find.text('Layout & accessibility'));
     await t.pumpAndSettle();
     await press(t, find.byKey(const ValueKey('reset-look')));
-    await t.tap(find.text('Save appearance'));
+    await t.tap(find.byKey(const ValueKey('appearance-save')));
     await t.pumpAndSettle();
     expect(c.state.themeId, 'midnight_lime');
     expect(c.state.appearance.desktopLayout, 'mission_control');

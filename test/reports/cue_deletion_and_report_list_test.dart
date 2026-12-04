@@ -162,12 +162,7 @@ void main() {
       await t.enterText(find.widgetWithText(TextField, 'Display text'), 'AMEN');
       await t.tap(find.widgetWithText(FilledButton, 'Use end screen'));
       await t.pumpAndSettle();
-      await t.scrollUntilVisible(
-        find.text('Save changes'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await t.tap(find.text('Save changes'));
+      await t.tap(find.byKey(const ValueKey('program-editor-save')));
       await t.pumpAndSettle();
       expect(c.state.templates.first.display.end!.text, 'AMEN');
       expect(c.state.templates.first.display.end!.bold, true);

@@ -10,12 +10,15 @@ import 'package:church_service_timer/live/running_service_bar.dart';
 import 'package:church_service_timer/settings/image_crop_page.dart';
 import 'package:church_service_timer/shared/app_theme.dart';
 import 'package:church_service_timer/shared/church_banner.dart';
+import 'package:church_service_timer/shared/editor_save.dart';
 import 'package:flutter/material.dart';
 
 /// Church profile: the logo shown at the top of every page, the church
 /// name and the banner used on printouts and reports. Photos are cropped
 /// in the app to the shape each one needs: square for the logo, 3:1 for
-/// the banner. Nothing is kept until Save.
+/// the banner. Nothing is kept until Save, which is in the top bar like
+/// the Slides editors', with Ctrl+S and a question when leaving with
+/// changes.
 class ChurchProfilePage extends StatefulWidget {
   final AppController controller;
   const ChurchProfilePage({super.key, required this.controller});
@@ -30,11 +33,23 @@ class _ChurchProfilePageState extends State<ChurchProfilePage> {
   )..addListener(() => setState(() {}));
   late String logo = c.state.churchLogo;
   late String banner = c.state.churchBanner;
-  String? logoError, bannerError, error;
+
+  /// What the profile was when the page opened, to tell what has changed.
+  late final String _openedName = c.state.churchName,
+      _openedLogo = c.state.churchLogo,
+      _openedBanner = c.state.churchBanner;
+  String? logoError, bannerError, error, saveError;
   String? picking;
   bool saving = false;
 
   bool get busy => saving || picking != null;
+
+  /// Whether the name, logo or banner differs from when the page opened.
+  /// Typing the name back, or choosing the old logo back, is no change.
+  bool get unsaved =>
+      name.text != _openedName ||
+      logo != _openedLogo ||
+      banner != _openedBanner;
 
   @override
   void dispose() {
@@ -94,6 +109,7 @@ class _ChurchProfilePageState extends State<ChurchProfilePage> {
     setState(() {
       saving = true;
       error = null;
+      saveError = null;
     });
     final saved = await c.commit((draft, _) {
       draft.churchName = value;
@@ -104,10 +120,12 @@ class _ChurchProfilePageState extends State<ChurchProfilePage> {
     if (saved) {
       Navigator.pop(context);
     } else {
+      final why = c.error ?? 'Could not save. Try again.';
       setState(() {
         saving = false;
-        error = c.error ?? 'Could not save. Try again.';
+        saveError = why;
       });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(why)));
     }
   }
 
@@ -165,9 +183,16 @@ class _ChurchProfilePageState extends State<ChurchProfilePage> {
         ? 'Church Service Timer'
         : name.text.trim();
     final wide = isWideWindow(context);
-    final appBar = AppBar(
-      flexibleSpace: finishBar(context),
-      title: const Text('Church profile'),
+    final appBar = editorAppBar(
+      context,
+      title: 'Church profile',
+      save: EditorSaveButton(
+        buttonKey: const ValueKey('save-church-profile'),
+        unsaved: unsaved,
+        saving: busy,
+        onSave: save,
+        what: 'church profile',
+      ),
       bottom: c.liveSession.active
           ? RunningServiceBar.forContext(context, controller: c)
           : null,
@@ -293,67 +318,56 @@ class _ChurchProfilePageState extends State<ChurchProfilePage> {
         problem(bannerError),
       ],
     );
-    final saveLabel = Text(saving ? 'Saving…' : 'Save church profile');
+    final failure = saveError == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              saveError!,
+              key: const ValueKey('profile-save-error'),
+              style: TextStyle(color: colors.warning),
+            ),
+          );
+    Widget page(Widget child) => EditorSavePage(
+      unsaved: unsaved,
+      saving: busy,
+      onSave: save,
+      keyPrefix: 'church-profile',
+      what: 'church profile',
+      discardNote:
+          'If you discard them, the church name, logo and banner stay as they were saved.',
+      child: child,
+    );
     if (wide) {
-      return Scaffold(
-        appBar: appBar,
-        body: SafeArea(
-          bottom: false,
-          child: SplitPage(
-            mainMaxWidth: 704,
-            main: SingleChildScrollView(
-              primary: false,
-              padding: const EdgeInsets.fromLTRB(32, 28, 32, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [nameSection, logoSection, bannerSection],
-              ),
-            ),
-            side: SidePane(
-              title: 'Preview',
-              note:
-                  'How your church appears as you change it. Nothing is kept until you save.',
-              children: [
-                PaneBlock(
-                  heading: 'Top of each page',
-                  detail: 'The logo and name, at the top left of the app.',
-                  child: headerPreview,
+      return page(
+        Scaffold(
+          appBar: appBar,
+          body: SafeArea(
+            bottom: false,
+            child: SplitPage(
+              mainMaxWidth: 704,
+              main: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.fromLTRB(32, 28, 32, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [?failure, nameSection, logoSection, bannerSection],
                 ),
-                PaneBlock(
-                  heading: 'Printed services and reports',
-                  detail: 'The banner across the top of the page.',
-                  child: bannerPreview,
-                ),
-              ],
-            ),
-          ),
-        ),
-        bottomNavigationBar: FinishBarPlate(
-          child: SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: colors.border)),
               ),
-              child: Row(
+              side: SidePane(
+                title: 'Preview',
+                note:
+                    'How your church appears as you change it. Nothing is kept until you save.',
                 children: [
-                  const Spacer(),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(120, 46),
-                    ),
-                    onPressed: busy ? null : () => Navigator.pop(context),
-                    child: const Text('Cancel'),
+                  PaneBlock(
+                    heading: 'Top of each page',
+                    detail: 'The logo and name, at the top left of the app.',
+                    child: headerPreview,
                   ),
-                  const SizedBox(width: 10),
-                  FilledButton(
-                    key: const ValueKey('save-church-profile'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(220, 46),
-                    ),
-                    onPressed: busy ? null : save,
-                    child: saveLabel,
+                  PaneBlock(
+                    heading: 'Printed services and reports',
+                    detail: 'The banner across the top of the page.',
+                    child: bannerPreview,
                   ),
                 ],
               ),
@@ -362,42 +376,33 @@ class _ChurchProfilePageState extends State<ChurchProfilePage> {
         ),
       );
     }
-    return Scaffold(
-      appBar: appBar,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: headerPreview,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 18),
-                    child: Text(
+    return page(
+      Scaffold(
+        appBar: appBar,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // On a card of its own, so its words are not straight on
+                    // the finish.
+                    section(
+                      'Top of each page',
                       deviceText(
                         'Preview of the top of each page. Tap the logo there to come back here.',
                       ),
-                      style: TextStyle(color: colors.muted, fontSize: 12),
+                      [headerPreview],
                     ),
-                  ),
-                  logoSection,
-                  nameSection,
-                  bannerSection,
-                  FilledButton(
-                    key: const ValueKey('save-church-profile'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    onPressed: busy ? null : save,
-                    child: saveLabel,
-                  ),
-                ],
+                    ?failure,
+                    logoSection,
+                    nameSection,
+                    bannerSection,
+                  ],
+                ),
               ),
             ),
           ),

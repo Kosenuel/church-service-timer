@@ -246,7 +246,9 @@ void main() {
     await t.tap(find.text('Church profile'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Grace Chapel');
-    await t.tap(find.text('Save church profile'));
+    // Save turns bright on the frame after the change.
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('save-church-profile')));
     await t.pumpAndSettle();
     expect(c.state.churchName, 'Grace Chapel');
     expect(find.text('Grace Chapel'), findsNWidgets(2));
@@ -277,7 +279,10 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('../goldens/appearance-phone.png'),
       );
+      // Leaving asks; Discard puts the theme back.
       await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Discard'));
       await t.pumpAndSettle();
       expect(c.themeSelection.value, 'midnight_lime');
       await t.tap(find.text('Appearance'));
@@ -286,9 +291,9 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('theme-slate_teal')));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('Save appearance'));
+      await t.ensureVisible(find.byKey(const ValueKey('appearance-save')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Save appearance'));
+      await t.tap(find.byKey(const ValueKey('appearance-save')));
       await t.pumpAndSettle();
       expect(c.state.themeId, 'slate_teal');
       expect(c.themeSelection.value, 'slate_teal');

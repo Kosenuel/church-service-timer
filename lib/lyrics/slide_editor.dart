@@ -5,7 +5,7 @@ import 'package:church_service_timer/app/controller.dart';
 import 'package:church_service_timer/app/lyrics_controller.dart';
 import 'package:church_service_timer/domain/domain.dart';
 import 'package:church_service_timer/lyrics/bible_loader.dart';
-import 'package:church_service_timer/lyrics/editor_save.dart';
+import 'package:church_service_timer/shared/editor_save.dart';
 import 'package:church_service_timer/lyrics/library_list.dart';
 import 'package:church_service_timer/lyrics/lyric_backgrounds.dart';
 import 'package:church_service_timer/lyrics/lyric_editors.dart';
