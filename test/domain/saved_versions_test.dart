@@ -8,7 +8,8 @@ import '../support/versions.dart';
 
 // Several features mark the saved state, backups and Library files as newer
 // only while they are in use: crop and turn (state 27, backup 22, Library
-// file 6), a look per kind (28, 23), song import (30, 25, 8). With several
+// file 6), a look per kind (28, 23), the pre-service loop (29, 24), song
+// import (30, 25, 8). With several
 // in use at once the highest number is written, so an older version that
 // knows only one of them refuses the data rather than lose the others, and
 // this version reads every one of them back.
@@ -46,16 +47,23 @@ const split = LyricsLook(
   perKind: true,
 );
 
+/// Before the service set to A loop, showing the church front.
+const loop = PreServiceLoop(
+  on: true,
+  entries: [LoopEntry('front', seconds: 8)],
+);
+
 AppState stateWith({
   bool crop = false,
   bool perKind = false,
+  bool preLoop = false,
   bool songImport = false,
 }) {
   final a = AppState.fresh(epoch);
   a.lyrics = LyricsLibrary(
     items: [if (crop) front, if (songImport) amazing],
     look: perKind ? split : const LyricsLook(),
-  );
+  ).withLoop(preLoop ? loop : const PreServiceLoop());
   if (songImport) a.ccliLicence = '1234567';
   return a;
 }
@@ -70,6 +78,8 @@ void main() {
     expect(backupVersion(stateWith(crop: true)), 22);
     expect(stateVersion(stateWith(perKind: true)), 28);
     expect(backupVersion(stateWith(perKind: true)), 23);
+    expect(stateVersion(stateWith(preLoop: true)), 29);
+    expect(backupVersion(stateWith(preLoop: true)), 24);
     expect(stateVersion(stateWith(songImport: true)), 30);
     expect(backupVersion(stateWith(songImport: true)), 25);
   });
@@ -81,15 +91,28 @@ void main() {
     expect(backupVersion(stateWith(crop: true, songImport: true)), 25);
     expect(stateVersion(stateWith(perKind: true, songImport: true)), 30);
     expect(backupVersion(stateWith(perKind: true, songImport: true)), 25);
+    expect(stateVersion(stateWith(crop: true, preLoop: true)), 29);
+    expect(backupVersion(stateWith(crop: true, preLoop: true)), 24);
+    expect(stateVersion(stateWith(perKind: true, preLoop: true)), 29);
+    expect(backupVersion(stateWith(perKind: true, preLoop: true)), 24);
+    expect(stateVersion(stateWith(preLoop: true, songImport: true)), 30);
+    expect(backupVersion(stateWith(preLoop: true, songImport: true)), 25);
   });
 
   group('everything at once', () {
-    final all = stateWith(crop: true, perKind: true, songImport: true);
+    final all = stateWith(
+      crop: true,
+      perKind: true,
+      preLoop: true,
+      songImport: true,
+    );
 
     void expectAll(AppState back) {
       expect(back.lyrics.byId('front')!.picture, turned);
       expect(back.lyrics.look.perKind, isTrue);
       expect(back.lyrics.look.bible, split.bible);
+      expect(back.lyrics.loop.on, isTrue);
+      expect(back.lyrics.loop.entries.single.id, 'front');
       final song = back.lyrics.byId('amazing')!;
       expect(song.ccli, '22025');
       expect(song.copyright, 'Public Domain');
@@ -114,10 +137,10 @@ void main() {
   });
 
   test('every version a feature writes is one this version reads', () {
-    for (final v in [27, 28, 30]) {
+    for (final v in [27, 28, 29, 30]) {
       expect(readableStateVersions, contains(v));
     }
-    for (final v in [22, 23, 25]) {
+    for (final v in [22, 23, 24, 25]) {
       expect(backupSchemaVersions, contains(v));
     }
   });

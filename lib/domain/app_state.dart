@@ -208,6 +208,11 @@ class AppState {
   /// device; not part of backups.
   String slidesSort;
 
+  /// Start the loop or Stop pressed on this device for the pre-service
+  /// loop, so a restart before the service resumes as it was. Local to
+  /// this device; not part of backups. Forgotten when a service starts.
+  LoopRun? loopRun;
+
   /// Earlier saved versions of Library items, for Restore an earlier
   /// version. Local to this device; not part of backups (a backup carries
   /// the library as it is, and five versions of a thousand songs would
@@ -279,6 +284,7 @@ class AppState {
     this.bibleEnterSends = true,
     this.todaysPlan,
     this.slidesSort = 'used',
+    this.loopRun,
     this.lyricHistory = const LyricHistory(),
     this.lyrics = const LyricsLibrary(),
     this.screens,
@@ -499,6 +505,7 @@ class AppState {
       slidesSort: librarySorts.containsKey(j['slidesSort'])
           ? j['slidesSort'] as String
           : 'used',
+      loopRun: LoopRun.tryRead(j['loopRun']),
       lyricHistory: LyricHistory.tryRead(j['lyricHistory']),
       // Missing in saved data from before lyrics: an empty library.
       lyrics: LyricsLibrary.fromJson(j['lyrics']),
@@ -664,12 +671,16 @@ class AppState {
     // version would show whole and lose on saving.
     // 28 while the look is different for songs and Bible passages, which an
     // earlier version would draw with one look and lose on saving.
+    // 29 while Before the service is set to A loop (the pre-service loop),
+    // which an earlier version would lose.
     // 30 while a song has a CCLI number or a copyright line, the church
     // has a CCLI licence number or the copyright switch is on, which the
-    // versions before it would lose (29 is a version built beside it).
+    // versions before it would lose.
     // The highest version in use wins.
     'version': usesSongImport
         ? 30
+        : lyrics.usesLoop
+        ? 29
         : lyrics.look.usesPerKind
         ? 28
         : lyrics.usesCrops
@@ -735,11 +746,13 @@ class AppState {
     if (todaysPlan != null && !todaysPlan!.isEmpty)
       'todaysPlan': todaysPlan!.toJson(),
     if (slidesSort != 'used') 'slidesSort': slidesSort,
+    if (loopRun != null) 'loopRun': loopRun!.toJson(),
     if (lyricsToo && !lyricHistory.isEmpty)
       'lyricHistory': lyricHistory.toJson(),
     if (lyricsToo &&
         (!lyrics.isEmpty ||
             lyrics.lastUsed.isNotEmpty ||
+            !lyrics.loop.isDefault ||
             jsonEncode(lyrics.look.toJson()) !=
                 jsonEncode(const LyricsLook().toJson())))
       'lyrics': lyrics.toJson(),

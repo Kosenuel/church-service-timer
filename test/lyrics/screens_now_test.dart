@@ -841,7 +841,9 @@ void main() {
       expect(find.byKey(k('lyrics-look-body')), findsNothing);
       expect(find.byKey(k('lyrics-standby-body')), findsOneWidget);
       expect(find.byKey(k('lyrics-standby-controls')), findsOneWidget);
-      // Again closes it.
+      // Again closes it. (The section is tall: its header has scrolled up.)
+      await t.ensureVisible(find.byKey(k('lyrics-standby-header')));
+      await t.pump();
       await t.tap(find.byKey(k('lyrics-standby-header')));
       await settle(t);
       expect(find.byKey(k('lyrics-standby-body')), findsNothing);

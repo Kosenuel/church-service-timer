@@ -33,6 +33,7 @@ export 'package:church_service_timer/domain/program_files.dart';
 export 'package:church_service_timer/domain/quick_timer.dart';
 export 'package:church_service_timer/domain/desktop_layout.dart';
 export 'package:church_service_timer/domain/lyrics.dart';
+export 'package:church_service_timer/domain/preservice_loop.dart';
 export 'package:church_service_timer/domain/slide_picture.dart';
 export 'package:church_service_timer/domain/slide_video.dart';
 export 'package:church_service_timer/domain/lyrics_plan.dart';

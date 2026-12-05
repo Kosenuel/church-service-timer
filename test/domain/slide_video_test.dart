@@ -473,6 +473,7 @@ void main() {
     test('a newer backup or saved state is refused', () {
       final a = AppState.fresh(epoch)..lyrics = LyricsLibrary(items: [item]);
       final raw = jsonDecode(exportBackup(a, epoch)) as Json;
+      // Far past any number a version built beside this one may take.
       expect(
         () => importBackup(
           jsonEncode({...raw, 'schemaVersion': newerBackup}),

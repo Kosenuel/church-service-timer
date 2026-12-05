@@ -167,6 +167,11 @@ kind)` adds to the snapshot a screen would get anyway:
   screen understands it.
 - `stageShow`: the group's choice (new; older screens ignore it).
 - `lyrics`: the slide, only for a group showing `slides` (as Send to did).
+  With nothing put up before the service, it is the pre-service loop's
+  step (a slide of an item, or its countdown slide) for every group showing
+  `slides` that the loop's **Shows on** does not leave out
+  (`PreServiceLoopController.fieldFor`); a group showing `monitor` keeps
+  its countdown. See docs/LYRICS-DESIGN.md, "The pre-service loop".
 - `confidence`: only for a group showing `monitor` while a slide (not
   Black) is up: `{v, key, kind, label, text, title, detail, reference,
   next: {label, line}}`. Older screens ignore it and show the countdown in

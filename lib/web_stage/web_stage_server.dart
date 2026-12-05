@@ -953,11 +953,32 @@ Json webLyrics(Map l) {
     'motion': l['motion'] != false,
     // A picture with no word on it (an older host) has the shadow.
     'shadow': l['shadow'] != false,
+    // The countdown slide of the pre-service loop: the time and the
+    // church's name, drawn large by the page. An older page draws the
+    // slide's words (the line, the time, the name) as an announcement.
+    if (l['count'] case final Map count) 'count': webLoopCount(count),
+    // The countdown in the corner: a service's time left, or before the
+    // service the loop's time to the start.
     if (l['chip'] case final String chip
-        when RegExp(r'^[+-]?\d{1,3}(:\d\d){1,2}$').hasMatch(chip)) ...{
+        when RegExp(
+          r'^(?:[+-]?\d{1,3}(:\d\d){1,2}|Starts in \d{1,3}(:\d\d){1,2}|Starting soon)$',
+        ).hasMatch(chip)) ...{
       'chip': chip,
       'chipOver': l['chipOver'] == true,
     },
+  };
+}
+
+/// The loop's countdown slide as the web page gets it: the time (absent
+/// for Starting soon) and the church's name, checked.
+Json webLoopCount(Map c) {
+  final time = c['time'], church = c['church'];
+  return {
+    if (time is String && RegExp(r'^\d{1,3}(:\d\d){1,2}$').hasMatch(time))
+      'time': time,
+    'church': church is String
+        ? (church.length > 120 ? church.substring(0, 120) : church)
+        : '',
   };
 }
 

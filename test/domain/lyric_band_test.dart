@@ -178,6 +178,7 @@ void main() {
       await c.lyrics.setLook(c.lyrics.look.edited(place: 'band'));
       final json = c.state.toJson();
       expect(json['version'], 26);
+      // Far past any number a version built beside this one may take.
       expect(
         () => AppState.fromJson({...json, 'version': newerState}),
         throwsA(isA<RuleError>()),

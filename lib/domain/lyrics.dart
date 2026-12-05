@@ -1864,11 +1864,16 @@ class LyricsLibrary {
   /// Service templates (since 0.41), in the order they were made. Kept
   /// with the library because their fixed items are Library items.
   final List<PlanTemplate> templates;
+
+  /// The pre-service loop (since 0.41): the Standby before the service.
+  /// Kept with the library because its items are Library items.
+  final PreServiceLoop loop;
   const LyricsLibrary({
     this.items = const [],
     this.look = const LyricsLook(),
     this.lastUsed = const {},
     this.templates = const [],
+    this.loop = const PreServiceLoop(),
   });
 
   /// Nothing to back up: no items and no templates.
@@ -1910,12 +1915,25 @@ class LyricsLibrary {
     LyricsLook? look,
     Map<String, int>? lastUsed,
     List<PlanTemplate>? templates,
+    PreServiceLoop? loop,
   }) => LyricsLibrary(
     items: items ?? this.items,
     look: look ?? this.look,
     lastUsed: lastUsed ?? this.lastUsed,
     templates: templates ?? this.templates,
+    loop: loop ?? this.loop,
   );
+
+  /// With [next] as the pre-service loop, checked.
+  LyricsLibrary withLoop(PreServiceLoop next) {
+    next.validate();
+    return _with(loop: next);
+  }
+
+  /// Whether Before the service is set to A loop, which a version of the
+  /// app from before it would lose: saved state and backups are then
+  /// marked as newer.
+  bool get usesLoop => loop.on;
 
   /// With [next] as the templates: each checked, at most
   /// [planTemplateLimit], and at most one the default (the first marked).
@@ -2047,6 +2065,7 @@ class LyricsLibrary {
     if (lastUsed.isNotEmpty) 'lastUsed': lastUsed,
     if (templates.isNotEmpty)
       'templates': [for (final t in templates) t.toJson()],
+    if (!loop.isDefault) 'loop': loop.toJson(),
   };
 
   /// The look for a backup: Your picture stays on this device, so a
@@ -2099,6 +2118,7 @@ class LyricsLibrary {
               e.key as String: e.value as int,
       },
       templates: readPlanTemplates(j['templates']),
+      loop: PreServiceLoop.fromJson(j['loop']),
     );
   }
 }

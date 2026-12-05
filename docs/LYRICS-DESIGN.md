@@ -2169,6 +2169,167 @@ marking anything, while the band is off.
 A slider for the band's height (two choices), taking a camera in, and
 per-screen choices of Full screen or Band.
 
+## The pre-service loop (0.41)
+
+For the half hour before the service, the screens cycle through
+announcements, pictures and videos of the Library with the time to the
+start in view, start by themselves, and leave the moment Start is pressed
+on Live. Approved mockup: "Before the service: a loop that runs by
+itself", with every recommendation in it. Code: `lib/domain/preservice_loop.dart`
+(plain Dart: what is saved, the order the screens play, when it runs),
+`lib/app/lyrics_loop.dart` (`PreServiceLoopController`, a part of the
+lyrics controller: where the screens are, what each screen is sent),
+`lib/lyrics/loop_parts.dart` (the loop's list and choices, the pane's
+bar), `lib/lyrics/loop_stage.dart` (the countdown slide).
+
+### It is the Standby before the service
+
+The Standby section has two lines: **Before the service** (**Same as
+during**, or **A loop**) and **During the service** (the Standby choices
+as before; with A loop they fold to one line with **Change**). The loop
+shows only while nothing is put up (`LyricsController.nothingUp`: no
+slide, not Black, no Panic screen), whether or not Clear was pressed:
+before the service nothing has usually been put up yet. So a slide sent
+takes over, Black and Panic behave as ever, and Clear (or Go back to a
+cleared state) brings the loop back **at the step it was on**, counted
+afresh. Next and Previous step the loop by hand while it shows (in its
+last minutes they do nothing); a mark under the preview goes to that
+step. When it stops (Stop, the service starts, nothing left in it) with
+nothing up, the screens go on to the Standby of the service (`_standby`
+is set, so the During choice shows).
+
+### What it plays (`loopSteps`)
+
+The items in their order: an announcement plays every slide (each slide
+whole: points shown one at a time are shown together), each for the
+item's seconds (3 to 120, 8 to begin with); a picture shows for its
+seconds; a video plays to its end with no sound where it plays (below),
+otherwise its first frame shows for its seconds. With a start time set, a
+**countdown slide** (8 s) follows every N items (3; 1 to 9) and ends each
+round. With no start time there is nothing to count down to: no
+countdown slides and no corner. Items deleted from the Library (or that
+are no longer an announcement or a picture) are passed over; the
+builder names them once ("“Carol service” was deleted from the Library,
+so the loop leaves it out") with **OK**, which takes them out of the
+list. Kept by id, an Undo of the delete brings them back. A loop with
+nothing it can play does not run, and the screens show the Standby of the
+service.
+
+### When it runs (`loopRuns`)
+
+Only before the service (no service running or ended) with A loop set.
+**By itself** (the default) from N minutes (30; 5 to 60) before the start
+time set on Live, or **Only when I press Start the loop**. With no start
+time it waits for the press. **Start the loop** on the pane runs it at
+any time (and clears a slide that is up, so it is seen); **Stop** ends it
+and it does not start by itself again for that start time (a different
+start time does). The press is kept on this device only
+(`AppState.loopRun`, like `dismissedHints`: not in backups), so a
+restart before the service resumes as it was; a press more than 12 hours
+old, or a start time more than 3 hours past, is not held. The loop ends
+**the moment the service starts**: `AppController.commit` forgets the
+press in the save that makes the session active, and the loop follows the
+saved state at once (`check()`, run after every save and on the host's
+tick). Nothing in the Start flow was changed. **The app never starts a
+service by itself**: past the start time the countdown says **Starting
+soon** until Start is pressed.
+
+The last M minutes (2; 1 to 10, can be turned off) show only the
+countdown slide; past the start time with them off, the items go on with
+Starting soon in the corner.
+
+### One clock
+
+The host counts, once a second, on the clock that moves an announcement
+on by itself (`LyricsController._autoTimer`, now `_counting`): the two
+never run at once, as the loop shows only with nothing up. Every change of
+step (by itself or by hand) counts from the start again. The phases
+(start by itself, last minutes, Starting soon) follow the wall clock
+against the start time, checked a few times a second by the host's tick,
+so a clock set back or forward simply moves the loop to where it should
+be; nothing is counted from the wall clock between steps. Where in the
+round it is, is memory only: a restart starts the round again. Every
+screen is sent the step the host is on, so a screen that joins mid-loop
+shows it at once.
+
+### What each screen gets
+
+Each step is a `lyrics` field built by `LyricsController.slideField`,
+the one path a slide put up takes (background, Dim, size, across, motion,
+shadow), with key `loop:<item>:<slide>`. Its look comes from the one
+resolver, `LyricsLook.forSlide(item, slide)`, as for a slide put up: the
+loop's announcements, pictures and videos take the Songs look, and the
+countdown slide, which has no item, `forSlide(null)`, the Songs look as
+Standby. A turned or cropped picture goes to paired and web screens as the
+copy of the part that shows, as when it is put up. While the loop shows,
+the pane's look tag (`lookOnScreens`) names the look of its slide (Songs
+for the countdown slide; none for a picture or a video). Each step gets:
+
+| | Gets |
+|---|---|
+| A slide of an item | the slide as when it is put up; `chip`: "Starts in 17:59" or "Starting soon" (the corner, unless turned off) |
+| The countdown slide | `kind: announcement`, `title` "The service starts in", `text` the time ("17:59"), `detail` the church's name, and `count: {v, time, church}` |
+| Starting soon | `title` absent, `text` "Starting soon", `detail` the name, `count: {v, church}` (no `time`) |
+| A video that plays | `vid` (played once, no sound) only to this computer's second screen and host full screen with no second screen, as a video slide; every other screen, the previews and the Next box draw its first frame |
+
+This version draws `count` as `LoopCountWords`: the line in capitals, the
+time large in places of one width (`ClockText`), the name under it, over
+the slide's background; it is one picture as the time counts and changes
+only to Starting soon. The web page draws it the same in its script
+(`webLyrics` passes `count` checked, and the corner's "Starts in …" and
+"Starting soon"). **An older paired screen or web page** does not know
+`count` and draws the countdown slide as an announcement: "The service
+starts in" as the title, the time as the words and the church's name as
+the small line, refreshed each second (an older paired screen cross-fades
+the time each second); Starting soon is the words "Starting soon" over
+the name. It draws the corner's text as its countdown chip ("Starts in
+17:59"), and the items as the announcements and pictures they are. A
+group showing Slides and timer keeps its countdown (no `confidence`
+field, as with nothing up). A group left out with **Shows on** gets what
+it would without the loop. The LED sign is not touched: it shows its own
+pre-service clock, countdown and STARTING SOON as before.
+
+### Videos in the loop
+
+Behind **Play videos in the loop (try this on your PC first)**, off to
+begin with, because the owner has not yet seen a video play well on the
+church's PC. Off, a video's row says "Video · its first frame, still" and
+it shows for its seconds; on, "Video · 0:24, no sound" with **To its
+end**, and its step lasts the video's length (a video whose file is not on
+this device shows its first frame for its seconds, "file not here"). The
+video is `VideoRun` as for a video slide (`_playing` names the loop's
+step), so one player, on the real screen only.
+
+### The pane
+
+STANDBY pill, the preview in a gold frame, gold marks for the round's
+steps, "Standby · Loop · Youth camp · slide 1 of 3" with "2 of 10", the
+Next box ("Youth camp · slide 2 of 3", "By itself in 7 s" or "When the
+video ends, in 12 s"; in the last minutes "Countdown until 10:30" or
+"Starting soon, until Start", "Press Start on Live to end the loop"), and
+the **PRE-SERVICE LOOP** bar under Clear, Black, Panic and Go back while
+the screens are before the service and set to A loop: "Running · ends
+when the service starts" with **Stop**, or "Not running · starts at
+10:00" with **Start the loop**. After Start on Live it says "The loop
+ended at 10:31, when the service started…" until a slide is put up. The
+Standby cell says "Loop until 10:30".
+
+### Saved, backups and older versions
+
+`PreServiceLoop` is saved with the library (`lyrics.loop`, each setting
+only when not the default, so a loop never set up is not saved) and
+carried by backups. Saved state is **version 29** and a backup **schema
+24** only while Before the service is A loop (`LyricsLibrary.usesLoop`);
+an earlier version refuses them and changes nothing. 27 and 28 (state)
+and 22 and 23 (backup) are the numbers of features built beside the loop
+and are read too. Set back to Same as during, nothing is marked and the
+list is kept.
+
+### Not in this
+
+Playback of a video in the loop needs Windows or Android and is not
+checked here (as for video slides). Where in the round the loop is does
+not survive a restart (it starts its round again).
 ## A look for songs and another for Bible passages (0.41)
 
 From the approved mockup (the owner accepted every recommendation in it:

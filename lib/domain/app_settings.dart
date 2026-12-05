@@ -352,6 +352,7 @@ String exportBackup(
     ..remove('bibleEnterSends')
     ..remove('todaysPlan')
     ..remove('slidesSort')
+    ..remove('loopRun')
     ..remove('lyricHistory')
     ..remove('settingsLock')
     ..remove('clickerControls')
@@ -387,10 +388,12 @@ String exportBackup(
   // backups stay readable by earlier versions. Your picture stays here.
   // The band is carried with the look even in an empty library, so a restore
   // does not put the words back across the screen; so is a look for each
-  // kind, so a restore does not draw passages with the Songs look.
+  // kind, so a restore does not draw passages with the Songs look. The
+  // pre-service loop likewise, once it is set up.
   if (!state.lyrics.isEmpty ||
       state.lyrics.look.usesBand ||
-      state.lyrics.look.usesPerKind) {
+      state.lyrics.look.usesPerKind ||
+      !state.lyrics.loop.isDefault) {
     data['lyrics'] = state.lyrics.toBackupJson();
   }
   // The pictures the library and the Standby picture show, as base64, by
@@ -450,8 +453,9 @@ String exportBackup(
   final result = const JsonEncoder.withIndent('  ').convert({
     'type': 'church-service-timer-backup',
     // Version 25 only while a song has a CCLI number or a copyright line,
-    // the church has a CCLI licence number or the copyright switch is on
-    // (24 is a version built beside it).
+    // the church has a CCLI licence number or the copyright switch is on.
+    // Version 24 only while Before the service is set to A loop (the
+    // pre-service loop).
     // Version 23 only while the look is different for songs and Bible
     // passages.
     // Version 22 only while a picture is turned or cropped; the pictures
@@ -477,6 +481,8 @@ String exportBackup(
     // remain readable by earlier versions.
     'schemaVersion': state.usesSongImport
         ? 25
+        : state.lyrics.usesLoop
+        ? 24
         : state.lyrics.look.usesPerKind
         ? 23
         : state.lyrics.usesCrops
