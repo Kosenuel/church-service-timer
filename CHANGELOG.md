@@ -71,6 +71,25 @@ Newest first. Each release links to its full guide in `docs/history/`. Dates are
 - **A backup with sermons needs this version or later.** Once you save a sermon, or an announcement of slides, this phone or PC's saved data, its backups and Library files are marked as newer: an older version of the app refuses them and changes nothing. Sets you already had, and announcements of one plain slide, do not mark anything newer.
 - **The Screens page now starts with three groups: Church Auditorium, Stage Screens and Web Screens.** After you update, your **Stage** group is called **Stage Screens** (phones and tablets still join it when you pair them), and a new **Web Screens** group is added after it. Web screens, meaning browsers that are open or that remember a group, move out of Church Auditorium into Web Screens, and a browser opened from the plain web address joins Web Screens from now on (**New web screens** in Screens points at it). A web link for a particular group still puts the browser in that group. Web Screens starts showing what Church Auditorium shows, with **Shows cues** off. Groups you added yourself keep their names and follow after the three, and a group you had already renamed keeps your name. If you deleted Stage, it is not brought back, and web screens you had already moved to a group of your own stay there. Your scenes, programs and quick message groups carry on working. A scene saved before this leaves Web Screens as it is; save it again to include it. Browsers that are already open need a reload to join Web Screens. This changes the saved settings, so an earlier version of the app will not open them, and the Slides page now reads **2 groups** where it said **Church Auditorium**, because web screens are a group of their own.
 
+## 0.41.0-beta.4, 5/December/2026
+
+A fourth test version of 0.41. It adds six pieces. Please try these on the PC and phone; the first three have never been run on a real device:
+
+- **Dropping files onto the app (PC).** Drag two or three pictures and a video from File Explorer onto the Slides page. Look for the outline and the card while you drag, and the message afterwards. Drop a Word file too: it should be refused politely.
+- **The video position slider.** Send a video to the screens and drag the slider under Pause. The screens should jump there when you let go.
+- **Song import with real files.** In the Library's menu choose **Import songs and files…** and pick a few of your church's own song files, several at once. Check the titles, sections and that chords are gone. Try **Paste several songs…** too. If a file is read wrongly, please send it to me.
+- **Rotate and crop.** Open a picture, try **Rotate** and the **Crop** box, save, and send it to the screens and to a paired phone.
+- **A look for songs and another for Bible passages.** In **Look**, turn on **Different for songs and Bible passages**. Nothing should change at first. Then change the Bible passages tab (a different background, or the bottom band) and send a song, then a passage.
+- **The pre-service loop.** In **Standby**, set **Before the service** to **A loop**, add a few announcements and a picture, set a start time on Live about ten minutes ahead, and watch: items in turn, the countdown, **Starting soon** past the start time, and the loop ending when you press Start. If videos play well on your PC, turn on **Play videos in the loop** and try one.
+- **Add from the Library.** The new button under Today's plan.
+- **Empty slots at Start.** Start a plan from a template, leave a slot empty, and press **Start first segment**: it should ask first.
+- **The Save button everywhere.** The program editor, a warning, Church profile and Appearance now have the same **Save** in the top bar. Change something and press Back: it should ask **Save, Discard or Keep editing**. The program editor no longer keeps a draft when you press Back and choose Discard.
+- **The copyright line.** In Settings, Church profile, type a CCLI licence number and turn on **Show the copyright line on the screens**; give a song a CCLI song number and send it.
+
+Once you use the new features, this version's saved data and backups are not opened by 0.40 or by earlier 0.41 test versions.
+
+The full notes for these are under **Unreleased** above and move into 0.41.0.
+
 ## 0.41.0-beta.3, 3/December/2026
 
 A third test version of 0.41, with the fixes from your beta.2 feedback. Please try these on the PC and phone:
